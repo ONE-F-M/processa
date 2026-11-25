@@ -151,7 +151,7 @@ export function monthColumns(months) {
 }
 
 export function nameOf(node) {
-	return node.kind === "more" ? `${node.count} more users` : node.name || node.label
+	return node.name || node.label
 }
 
 // Counts on a department row, the department on a top-level person or process row, nothing on an agent.

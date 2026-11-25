@@ -115,7 +115,7 @@ function onCardClick(row) {
 	if (row.hasChildren) emit("toggle", row.path)
 }
 function showsShareLine(row) {
-	return row.depth === 1 && row.node.kind !== "more"
+	return row.depth === 1
 }
 function shareLine(row) {
 	const share = `${fmtPct(row.node.share, 0)} of ${isChat.value ? "chat" : "process"} spend`
