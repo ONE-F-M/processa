@@ -1,5 +1,6 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Move one record to the new map: a new instance from the replay, history and ToDos moved, old retired."""
+"""Move one record to the new map: a new instance from the replay, history and ToDos moved, old retired.
+Also gives the waiting steps of migrated records the assignee and ToDo their map names."""
 
 import json
 import re
@@ -8,21 +9,30 @@ from uuid import UUID
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import now_datetime, sbool
+from frappe.utils.csvutils import to_csv
 from rq.timeouts import JobTimeoutException
 
 from processa.processa_engine import engine as bpmn_engine
-from processa.processa_engine.assignment import remove_frappe_assignment, resolve_assignment, split_users
+from processa.processa_engine.assignment import (
+	add_frappe_assignment,
+	remove_frappe_assignment,
+	resolve_assignment,
+	split_users,
+	users_in_roles,
+)
 from processa.processa_engine.audit import apply_bpmn_workflow_state
 from processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_replay import (
 	OPEN_INSTANCE_STATUSES,
 	MigrationSkip,
+	TaskNotFoundException,
+	TaskState,
 	fast_forward,
 	replay,
 	state_field,
 )
 from processa.processa_engine.runtime.active_tasks import save_without_version_check, sync_active_tasks
-from processa.processa_engine.runtime.common import log_task, task_bpmn_id
+from processa.processa_engine.runtime.common import AI_HUMAN_PREFIX, log_task, task_bpmn_id
 
 if TYPE_CHECKING:
 	from processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance import (
@@ -321,3 +331,208 @@ def _retire(old: "BPMNProcessInstance", new: "BPMNProcessInstance") -> None:
 		if row.status == "Waiting":
 			frappe.db.set_value("BPMN Active Task", row.name, "status", "Cancelled", update_modified=False)
 	log_task(old, "", _("Retired"), "Retired", {"replaced_by": new.name})
+
+
+@frappe.whitelist(methods=["POST"])
+def repair_migrated_assignments(apply: bool = False) -> str:
+	"""Queue the repair of migrated records' waiting steps; changes no record unless apply. System Manager only."""
+	frappe.only_for("System Manager")
+	frappe.enqueue(
+		"processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move.run_assignment_repair",
+		queue="long",
+		timeout=3600,
+		apply=sbool(apply),
+		user=frappe.session.user,
+	)
+	return _(
+		"The repair is queued. The report is saved as a private File and you will be told when it is ready."
+	)
+
+
+def run_assignment_repair(apply: bool, user: str) -> dict:
+	"""Give each waiting step of a migrated record the assignee and ToDo a normal request gives it, with no email.
+	Changes no record unless apply; always saves a CSV report of every step it checked."""
+	report = []
+	for name, migration in _migrated_open_instances().items():
+		frappe.db.savepoint("plm_repair")
+		try:
+			report += _repair_instance(name, migration, apply)
+		except JobTimeoutException:
+			raise
+		except Exception:
+			frappe.db.rollback(save_point="plm_repair")
+			frappe.log_error(title=_("Legacy migration repair failed for {0}").format(name))
+			report.append([name, migration, "", "", "", "", "", _("Error: see the Error Log")])
+	outcomes = {}
+	for row in report:
+		key = row[-1].split(":")[0]
+		outcomes[key] = outcomes.get(key, 0) + 1
+	header = [
+		_("Instance"),
+		_("Migration"),
+		_("DocType"),
+		_("Record"),
+		_("Step"),
+		_("Assignee Before"),
+		_("Assignee After"),
+		_("Outcome"),
+	]
+	file_url = (
+		frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"legacy-migration-repair-{'applied' if apply else 'dry-run'}-{now_datetime():%Y%m%d-%H%M%S}.csv",
+				"content": to_csv([header, *report]),
+				"is_private": 1,
+			}
+		)
+		.insert()
+		.file_url
+	)
+	frappe.publish_realtime(
+		"msgprint",
+		_("Legacy migration repair ({0}) checked {1} steps. Report: {2}").format(
+			_("applied") if apply else _("dry run"), len(report), file_url
+		),
+		user=user,
+		after_commit=True,
+	)
+	return {"applied": apply, "steps": len(report), "outcomes": outcomes, "report": file_url}
+
+
+def _migrated_open_instances() -> dict:
+	"""Active instances a migration created or moved, by name, with the migration that did it."""
+	logs = frappe.get_all(
+		"BPMN Activity Log",
+		or_filters=[["action", "=", "Migrated"], ["data", "like", '%"migrated": true%']],
+		fields=["instance", "data"],
+		order_by="timestamp asc",
+	)
+	migrations = {}
+	for log in logs:
+		migrations.setdefault(log.instance, json.loads(log.data or "{}").get("migration") or "")
+	active = frappe.get_all(
+		"BPMN Process Instance",
+		filters={"name": ["in", list(migrations)], "status": "Active"},
+		pluck="name",
+		order_by="name asc",
+	)
+	return {name: migrations[name] for name in active}
+
+
+def _repair_instance(name: str, migration: str, apply: bool) -> list[list]:
+	"""One report row per waiting step of the instance; with apply, the assignees found are saved and given ToDos."""
+	instance = frappe.get_doc("BPMN Process Instance", name)
+	spec = json.loads(instance.serialized_spec or "{}")
+	instance._user_task_extensions = spec.get("user_task_extensions", {})
+	wf = bpmn_engine.restore_workflow(
+		json.loads(instance.workflow_state), instance.context_doctype, instance.context_docname
+	)
+	differs = _state_differs(instance, wf, spec)
+	report, todos = [], []
+	for row in instance.active_tasks:
+		if row.status != "Waiting" or str(row.task_id).startswith(AI_HUMAN_PREFIX):
+			continue
+		before = row.assigned_user or ""
+		outcome = differs or _fill_assignee(instance, wf, row)
+		missing = []
+		if not outcome:
+			missing = [u for u in split_users(row.assigned_user) if not _has_open_todo(instance, u)]
+			outcome = _repair_outcome(row, before, missing)
+		report.append(
+			[
+				name,
+				migration,
+				instance.context_doctype,
+				instance.context_docname,
+				row.task_name,
+				before,
+				row.assigned_user or row.assigned_role or "",
+				outcome,
+			]
+		)
+		todos.append((report[-1], row.task_name, missing))
+	if not apply:
+		return report
+	if any(r[-1] == _("Assigned") for r in report):
+		save_without_version_check(instance)
+	for line, task_name, missing in todos:
+		for user in missing:
+			add_frappe_assignment(instance, user, task_name)
+		if any(not _has_open_todo(instance, u) for u in missing):
+			line[-1] = _("Needs attention: the ToDo could not be added, see the Error Log")
+	return report
+
+
+def _state_differs(instance: "BPMNProcessInstance", wf, spec: dict) -> str:
+	"""Why the record's status is not the one the process last set; empty when they agree or nothing was set."""
+	set_states = {
+		bpmn_id: cfg["workflowState"]
+		for bpmn_id, cfg in spec.get("service_task_extensions", {}).items()
+		if cfg.get("workflowState")
+	}
+	done = [t for t in wf.get_tasks(state=TaskState.COMPLETED) if task_bpmn_id(t) in set_states]
+	field = state_field(instance.context_doctype)
+	if not done or not field:
+		return ""
+	expected = set_states[task_bpmn_id(max(done, key=lambda t: t.last_state_change))]
+	actual = frappe.db.get_value(instance.context_doctype, instance.context_docname, field)
+	if actual == expected:
+		return ""
+	return _("Needs attention: the process last set {0}, the record shows {1}").format(
+		expected, actual or _("nothing")
+	)
+
+
+def _fill_assignee(instance: "BPMNProcessInstance", wf, row) -> str:
+	"""Give a step with no assignee the one its map names, as a normal request would; the reason when it cannot."""
+	if row.assigned_user or row.assigned_role:
+		return _disabled(split_users(row.assigned_user))
+	try:
+		task = wf.get_task_from_id(UUID(row.task_id))
+	except TaskNotFoundException:
+		return _("Needs attention: the step is not in the process")
+	user = resolve_assignment(instance, task)
+	if not user:
+		return _("Needs attention: no assignee")
+	reason = _disabled(split_users(user))
+	if reason:
+		return reason
+	cfg = instance._user_task_extensions.get(task_bpmn_id(task), {})
+	pairs = instance._relief_pairs
+	row.assigned_user = user
+	row.relieved_user = ",".join(p[0] for p in pairs)
+	row.reliever_user = ",".join(p[1] for p in pairs)
+	row.task_actions = row.task_actions or cfg.get("taskActions", "")
+	row.other_allowed_users = row.other_allowed_users or users_in_roles(cfg.get("extendToRole", ""))
+	return ""
+
+
+def _disabled(users: list[str]) -> str:
+	"""The reason a step cannot go to these users, when one of them is disabled or missing."""
+	disabled = [u for u in users if not frappe.db.get_value("User", u, "enabled")]
+	return _("Needs attention: {0} is disabled or missing").format(", ".join(disabled)) if disabled else ""
+
+
+def _has_open_todo(instance: "BPMNProcessInstance", user: str) -> bool:
+	return bool(
+		frappe.db.exists(
+			"ToDo",
+			{
+				"reference_type": instance.context_doctype,
+				"reference_name": instance.context_docname,
+				"allocated_to": user,
+				"status": "Open",
+			},
+		)
+	)
+
+
+def _repair_outcome(row, before: str, missing: list[str]) -> str:
+	if not row.assigned_user:
+		return _("Assigned to role")
+	if not before:
+		return _("Assigned")
+	if missing:
+		return _("ToDo added")
+	return _("Already assigned")
