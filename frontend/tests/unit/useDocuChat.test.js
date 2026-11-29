@@ -13,18 +13,22 @@ function make(props = {}, names = {}) {
 	const autosave = {
 		saveNotes: ref(""),
 		childChanges: ref([]),
+		childTables: ref([]),
 		saveError: ref(""),
 		saveState: ref("idle"),
 	};
 	const loadIr = vi.fn();
+	const baseModified = ref("2026-11-19 10:00:00");
 	const chat = useDocuChat({
 		props: { doctype: "", processContext: null, ...props },
 		dtName: ref(names.dtName || ""),
+		dtApp: ref(names.dtApp || ""),
 		dtModule: ref(names.dtModule || ""),
 		loadIr,
+		baseModified,
 		autosave,
 	});
-	return { chat, autosave, loadIr };
+	return { chat, autosave, loadIr, baseModified };
 }
 
 beforeEach(() => {
@@ -48,11 +52,12 @@ describe("turn context", () => {
 		expect(make().chat.docuTurnContext.value.doctype).toBe("");
 	});
 
-	it("carries the target module and the process context", () => {
+	it("carries the target app, module and the process context", () => {
 		const processContext = { process: "Fleet Check" };
-		const { chat } = make({ processContext }, { dtModule: "Stock" });
+		const { chat } = make({ processContext }, { dtApp: "erpnext", dtModule: "Stock" });
 		expect(chat.docuTurnContext.value).toEqual({
 			doctype: "",
+			target_app: "erpnext",
 			target_module: "Stock",
 			process_context: processContext,
 		});
@@ -83,6 +88,35 @@ describe("schema cards", () => {
 			url: `${API}preview_doctype`,
 			params: { ir: JSON.stringify(IR) },
 		});
+	});
+
+	it("saves a card on the copy it was built from, so an older card cannot overwrite a newer save", () => {
+		frappeRequest.mockResolvedValue({});
+		const { chat, baseModified } = make();
+		chat.onDocuCardAction({
+			name: "onefm.doctype_schema",
+			action: "apply-schema",
+			value: { doctype_ir: IR, base_modified: "2026-11-19 09:00:00" },
+		});
+		expect(baseModified.value).toBe("2026-11-19 09:00:00");
+		chat.onDocuCardAction({
+			name: "onefm.doctype_schema",
+			action: "apply-schema",
+			value: { doctype_ir: IR },
+		});
+		expect(baseModified.value).toBe("2026-11-19 09:00:00");
+	});
+
+	it("keeps the columns of each child table from the preview", async () => {
+		const table = {
+			fieldname: "items",
+			table: "Vehicle Item",
+			columns: [{ label: "Part", change: "added" }],
+		};
+		frappeRequest.mockResolvedValue({ child_tables_preview: [table] });
+		const { chat, autosave } = make();
+		await chat.loadChildChanges(IR);
+		expect(autosave.childTables.value).toEqual([table]);
 	});
 
 	it("shows an error when the preview fails", async () => {

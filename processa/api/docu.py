@@ -29,7 +29,6 @@ from frappe import _
 from frappe.utils import get_datetime
 
 from processa.ai_agent_registry.definitions.docu.tools import (
-	DEFAULT_MODULE,
 	diff_ir,
 	DOCFIELD_ATTRS,
 	DOCFIELD_FLAGS,
@@ -59,10 +58,11 @@ def _may_change_forms() -> bool:
 	"""System Manager, a role on the Docu Agent's allowed roles, or any Process Owner."""
 	from processa.api.a2a import allowed_roles_for
 
-	roles = set(frappe.get_roles())
+	user = _requesting_user()
+	roles = set(frappe.get_roles(user))
 	if "System Manager" in roles or roles & allowed_roles_for(DOCU_AGENT):
 		return True
-	return bool(frappe.db.exists("Process", {"process_owner": frappe.session.user}))
+	return bool(frappe.db.exists("Process", {"process_owner": user}))
 
 
 def _docu_user() -> str:
@@ -105,11 +105,23 @@ def check_doctype_exists(doctype: str) -> dict:
 
 
 @frappe.whitelist()
-def list_modules() -> list:
-	"""Module Def names — for the DocType-settings module picker."""
+def list_apps() -> list:
+	"""Installed apps that own at least one module, for the app picker a new DocType needs."""
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Please sign in to use Docu."), frappe.PermissionError)
-	return frappe.get_all("Module Def", pluck="name", order_by="name asc")
+	owning = set(frappe.get_list("Module Def", pluck="app_name"))
+	return [app for app in frappe.get_installed_apps() if app in owning]
+
+
+@frappe.whitelist()
+def list_modules(app: str | None = None) -> list:
+	"""Module Defs with the app that owns each, only that app's when ``app`` is given."""
+	if frappe.session.user == "Guest":
+		frappe.throw(_("Please sign in to use Docu."), frappe.PermissionError)
+	filters = {"app_name": app} if app else {}
+	return frappe.get_list(
+		"Module Def", filters=filters, fields=["name", "app_name as app"], order_by="name asc"
+	)
 
 
 @frappe.whitelist()
@@ -140,6 +152,7 @@ def get_doctype_schema(doctype: str) -> dict:
 		frappe.throw(_("You are not allowed to use Docu."), frappe.PermissionError)
 	with as_user(_docu_user()):
 		ir = _read_doctype_ir(doctype)
+	ir["app"] = frappe.db.get_value("Module Def", ir.get("module"), "app_name") or ""
 	return {"exists": True, "doctype_ir": ir, "modified": str(frappe.db.get_value("DocType", doctype, "modified"))}
 
 
@@ -239,6 +252,9 @@ def preview_doctype(ir: str) -> dict:
 
 	changes = _child_table_changes(name, fields)
 	out["child_changes"] = [{"table": c["table"], "lines": _describe_child_change(c["diff"])} for c in changes]
+	out["child_tables_preview"] = _child_table_previews(
+		name, fields, {c["table"]: c["diff"] for c in changes}
+	)
 	out["destructive"] = out["destructive"] or any(c["diff"]["removed"] for c in changes)
 	out["warnings"] += verdict["warnings"]
 	return out
@@ -284,6 +300,11 @@ def apply_doctype(ir: str, confirm: int = 0, process: str | None = None, list_in
 	if not verdict["valid"]:
 		frappe.throw(_("The form has problems that must be fixed first:<br>") + "<br>".join(verdict["violations"]))
 
+	# 1a) A new DocType goes only into the app and module the user picked.
+	placement = _placement_question(ir_dict)
+	if placement:
+		return {"status": "needs_placement", "doctype": _name, "message": placement}
+
 	# 1b) Process-ownership routing from the Process Doctypes tables: an owner
 	#     applies at once, anyone else is logged as a Doctype Change Request,
 	#     and an unlisted DocType asks "list it in the current process?".
@@ -309,6 +330,22 @@ def apply_doctype(ir: str, confirm: int = 0, process: str | None = None, list_in
 	return result
 
 
+def _placement_question(ir_dict: dict) -> str | None:
+	"""The question to ask when a new DocType has no app and module yet; throws when the module is not in the app."""
+	name = (ir_dict.get("doctype_name") or "").strip()
+	app = (ir_dict.get("app") or "").strip()
+	module = (ir_dict.get("module") or "").strip()
+	if not (app and module):
+		if frappe.db.exists("DocType", name):
+			return None
+		return _("Open Settings and pick the app and module for “{0}” to create it.").format(name)
+	if app not in frappe.get_installed_apps():
+		frappe.throw(_("App {0} is not installed on this site.").format(app))
+	if frappe.db.get_value("Module Def", module, "app_name") != app:
+		frappe.throw(_("Module {0} is not part of the {1} app.").format(module, app))
+	return None
+
+
 def _refuse_stale_save(name: str, base_modified: str | None) -> None:
 	"""Throw when the DocType was edited after the client read it, so a stale copy cannot overwrite the edit."""
 	if not base_modified:
@@ -324,10 +361,13 @@ def _refuse_stale_save(name: str, base_modified: str | None) -> None:
 def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 	"""Apply an already-validated, already-authorised Docu IR (no routing)."""
 	name = ir_dict["doctype_name"].strip()
-	module = (ir_dict.get("module") or DEFAULT_MODULE).strip()
-	# The agent can name the business process instead of a real module, so fall back to the default.
-	if not module or not frappe.db.exists("Module Def", module):
-		module = DEFAULT_MODULE
+	placement = _placement_question(ir_dict)
+	if placement:
+		frappe.throw(placement)
+	module = (ir_dict.get("module") or "").strip()
+	# An update that names no real module keeps the DocType where it is.
+	if not frappe.db.exists("Module Def", module):
+		module = frappe.db.get_value("DocType", name, "module")
 	is_child = int(bool(ir_dict.get("is_child_table")))
 	autoname = (ir_dict.get("autoname") or "").strip()
 	fields = ir_dict.get("fields") or []
@@ -431,7 +471,10 @@ def _refused_type_changes(doctype: str, fields: list) -> list:
 			recreate.append((custom_field.name, field))
 			continue
 		frappe.throw(
-			_("{0} ({1}) is a {2} field and cannot become {3}. A {2} field can only become: {4}.").format(
+			_(
+				"{0} ({1}) is a {2} field and cannot become {3}. A {2} field can only become: {4}. "
+				"The nearest option is to add a new {3} field next to {0} and keep the old one, so its data stays."
+			).format(
 				current.label or current.fieldname,
 				current.fieldname,
 				current.fieldtype,
@@ -479,11 +522,11 @@ def _reconciles_in_place(name: str) -> bool:
 	return owned_in_source(name)
 
 
-def _field_payloads(fields: list) -> list:
+def _field_payloads(fields: list, live: list = ()) -> list:
 	"""Project the IR's fields onto DocField rows, numbered in IR order."""
 	payloads = []
 	idx = 0
-	for f in _uniquify_fieldnames(fields):
+	for f in _uniquify_fieldnames(fields, live):
 		is_layout = f.get("fieldtype") in _LAYOUT_FIELDTYPES
 		if not is_layout and not (f.get("fieldname") or "").strip():
 			continue
@@ -623,17 +666,16 @@ def _apply_doctype_settings(doc, settings: dict) -> None:
 			setattr(doc, k, val.strip() if isinstance(val, str) else (val or ""))
 
 
-def _uniquify_fieldnames(fields: list) -> list:
-	"""Give every field a unique, non-empty fieldname before it reaches Frappe.
+def _uniquify_fieldnames(fields: list, live: list = ()) -> list:
+	"""Give every field a unique, non-empty fieldname before it reaches Frappe; returns copies.
 
-	Layout breaks (Section/Column/Tab Break) in the IR carry no fieldname (or a
-	generic one). Frappe's own auto-naming derives from the label, so several
-	breaks that share a label collide (``Fieldname section_break_section appears
-	multiple times``). We assign each break a unique ``section_break_<hash>`` up
-	front — the same shape Frappe uses — and defensively de-duplicate any repeated
-	data fieldname too. Returns copies; the input dicts are not mutated.
+	A layout break without a fieldname takes the name of the live break with the same type and label.
 	"""
-	seen: set[str] = set()
+	live_breaks = {}
+	for d in live:
+		if d.fieldtype in _LAYOUT_FIELDTYPES and d.fieldname:
+			live_breaks.setdefault((d.fieldtype, d.label or ""), []).append(d.fieldname)
+	taken = set()
 	out = []
 	for f in fields:
 		if not isinstance(f, dict):
@@ -642,22 +684,24 @@ def _uniquify_fieldnames(fields: list) -> list:
 		ft = (f.get("fieldtype") or "").strip()
 		fn = (f.get("fieldname") or "").strip()
 		if ft in _LAYOUT_FIELDTYPES:
-			base = frappe.scrub(ft)  # section_break / column_break / tab_break
-			if not fn or fn in seen:
-				fn = f"{base}_{frappe.generate_hash(length=6)}"
-				while fn in seen:
-					fn = f"{base}_{frappe.generate_hash(length=6)}"
-			f["fieldname"] = fn
-		elif fn and fn in seen:
-			new = f"{fn}_{frappe.generate_hash(length=4)}"
-			while new in seen:
-				new = f"{fn}_{frappe.generate_hash(length=4)}"
-			fn = new
+			if not fn or fn in taken:
+				fn = _break_fieldname(ft, f.get("label") or "", live_breaks, taken)
 			f["fieldname"] = fn
 		if fn:
-			seen.add(fn)
+			taken.add(fn)
 		out.append(f)
 	return out
+
+
+def _break_fieldname(fieldtype: str, label: str, live_breaks: dict, taken: set) -> str:
+	"""The next unused live name for this break, else a new section_break_<hash> style name."""
+	for name in live_breaks.get((fieldtype, label), []):
+		if name not in taken:
+			return name
+	name = f"{frappe.scrub(fieldtype)}_{frappe.generate_hash(length=6)}"
+	while name in taken:
+		name = f"{frappe.scrub(fieldtype)}_{frappe.generate_hash(length=6)}"
+	return name
 
 
 import re as _re
@@ -739,6 +783,59 @@ def _child_table_changes(parent: str, fields: list) -> list:
 	return changes
 
 
+def _child_table_previews(parent: str, fields: list, diffs: dict) -> list:
+	"""Each table field's columns as the change leaves them, marked from diffs, the column changes per table."""
+	previews = []
+	for f in fields:
+		if not isinstance(f, dict) or f.get("fieldtype") not in _TABLE_FIELDTYPES:
+			continue
+		table = (f.get("options") or "").strip() or _child_doctype_name(parent, f)
+		wanted = f.get("child_fields") or []
+		exists = bool(frappe.db.exists("DocType", table))
+		editable = not exists or child_table_is_editable(table)
+		if not exists:
+			columns = [_preview_column(c, "added") for c in wanted]
+		elif editable and wanted:
+			columns = _marked_columns(wanted, diffs.get(table))
+		else:
+			columns = [_preview_column(c, "") for c in _read_doctype_ir(table)["fields"]]
+		note = (
+			"" if editable else _("{0} is a standard table, so Docu cannot change its columns.").format(table)
+		)
+		previews.append(
+			{
+				"fieldname": f.get("fieldname") or "",
+				"table": table,
+				"new": not exists,
+				"editable": editable,
+				"note": note,
+				"columns": [c for c in columns if c["fieldtype"] not in _LAYOUT_FIELDTYPES],
+			}
+		)
+	return previews
+
+
+def _marked_columns(wanted: list, diff: dict | None) -> list:
+	"""The wanted columns in order, marked added or changed, then the columns diff removes, marked removed."""
+	if not diff:
+		return [_preview_column(c, "") for c in wanted]
+	marks = {c["fieldname"]: "added" for c in diff["added"]}
+	marks.update({c["fieldname"]: "changed" for c in diff["changed"]})
+	columns = [_preview_column(c, marks.get(c.get("fieldname"), "")) for c in wanted]
+	return columns + [_preview_column(c, "removed") for c in diff["removed"]]
+
+
+def _preview_column(column: dict, change: str) -> dict:
+	return {
+		"fieldname": column.get("fieldname") or "",
+		"label": column.get("label") or column.get("fieldname") or "",
+		"fieldtype": column.get("fieldtype") or "Data",
+		"reqd": int(bool(column.get("reqd"))),
+		"options": column.get("options") or "",
+		"change": change,
+	}
+
+
 def _describe_child_change(diff: dict) -> list:
 	"""One plain line per column added, removed, renamed or changed."""
 	lines = [_("Adds column {0}.").format(_fld_label(x)) for x in diff["added"]]
@@ -805,7 +902,7 @@ def _reconcile_custom_doctype(name: str, is_child: int, autoname: str, fields: l
 	doc = frappe.get_doc("DocType", name)
 	if module and doc.module != module:
 		doc.module = module
-	doc.set("fields", _field_payloads(fields))
+	doc.set("fields", _field_payloads(fields, doc.fields))
 	_apply_doctype_settings(doc, settings)
 	_apply_doctype_permissions(doc, permissions, is_child)
 	doc.istable = is_child
@@ -829,7 +926,7 @@ def _reconcile_owned_doctype(name: str, fields: list, settings: dict = None, per
 		# earlier edit would beat the file we are about to write.
 		frappe.db.delete("Custom DocPerm", {"parent": name})
 	doc = frappe.get_doc("DocType", name)
-	doc.set("fields", _field_payloads(fields))
+	doc.set("fields", _field_payloads(fields, doc.fields))
 	_apply_doctype_settings(doc, settings)
 	_apply_doctype_permissions(doc, permissions, int(bool(doc.istable)))
 	doc.save(ignore_permissions=True)
@@ -1029,7 +1126,7 @@ def _norm_prop(prop: str, value, prop_types: dict):
 	return "" if value in (None, "") else value
 
 
-FIELD_PROPERTY_TYPES = {"depends_on": "Code", "hidden": "Check", "reqd": "Check", "read_only": "Check"}
+FIELD_PROPERTY_TYPES = {"depends_on": "Code", "label": "Data", "hidden": "Check", "reqd": "Check", "read_only": "Check"}
 _FLAG_WORDS = {
 	"hidden": ("{0} is now hidden.", "{0} is now visible."),
 	"reqd": ("{0} is now mandatory.", "{0} is now optional."),
@@ -1038,7 +1135,7 @@ _FLAG_WORDS = {
 
 
 def apply_field_properties(doctype: str, changes: list) -> list:
-	"""Set depends_on, hidden, reqd or read_only on existing fields and return one plain line per change.
+	"""Set depends_on, label, hidden, reqd or read_only on existing fields and return one plain line per change.
 
 	A custom DocType is edited in place; any other DocType gets a Property Setter.
 	"""
@@ -1050,7 +1147,7 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 	meta = frappe.get_meta(doctype)
 	for change in changes:
 		if change.get("property") not in FIELD_PROPERTY_TYPES:
-			frappe.throw(_("I can only show, hide, require or lock a field, not set {0}.").format(change.get("property")))
+			frappe.throw(_("I can only show, hide, rename, require or lock a field, not set {0}.").format(change.get("property")))
 		if not meta.get_field(change.get("fieldname")):
 			frappe.throw(_("{0} has no field named {1}.").format(doctype, change.get("fieldname")))
 
@@ -1060,7 +1157,7 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 		for change in changes:
 			fieldname, prop = change["fieldname"], change["property"]
 			value = change.get("value")
-			value = (value or "").strip() if prop == "depends_on" else int(bool(frappe.utils.sbool(value)))
+			value = (value or "").strip() if prop in ("depends_on", "label") else int(bool(frappe.utils.sbool(value)))
 			if doc:
 				doc.get("fields", {"fieldname": fieldname})[0].set(prop, value)
 			else:
@@ -1074,6 +1171,8 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 
 def _describe_property(meta, fieldname: str, prop: str, value) -> str:
 	label = meta.get_field(fieldname).label or fieldname
+	if prop == "label":
+		return _("{0} is now labelled {1}.").format(label, value)
 	if prop != "depends_on":
 		return _(_FLAG_WORDS[prop][0 if value else 1]).format(label)
 	if not value:
@@ -1328,7 +1427,7 @@ def _may_decide(rows: list, user: str) -> bool:
 
 def _gate_unlisted(name: str, ir_dict: dict):
 	"""A DocType no process lists is changed directly only by a fallback approver, or when new."""
-	if not frappe.db.exists("DocType", name) or _may_decide(_approvers_for(name), frappe.session.user):
+	if not frappe.db.exists("DocType", name) or _may_decide(_approvers_for(name), _requesting_user()):
 		return None
 	return _log_change_request(name, ir_dict)
 
@@ -1345,7 +1444,7 @@ def _route_change(ir_dict: dict, process, list_in_process):
 	- listed nowhere and not listed now -> a new DocType is applied; an existing one is
 	  logged for the fallback approvers unless the user is one.
 	"""
-	user = frappe.session.user
+	user = _requesting_user()
 	if user == "Guest":
 		frappe.throw(_("Please sign in to use Docu."), frappe.PermissionError)
 	name = (ir_dict.get("doctype_name") or "").strip()
@@ -1386,7 +1485,7 @@ def _log_change_request(name: str, ir_dict: dict) -> dict:
 	processes = [r["process_name"] for r in approvers if r.get("process_name")]
 	values = {
 		"target_doctype": name,
-		"requested_by": frappe.session.user,
+		"requested_by": _requesting_user(),
 		"status": "Pending",
 		"destructive": int(bool(d.get("removed"))),
 		"change_summary": d.get("summary") or _("No field changes"),
@@ -1395,7 +1494,7 @@ def _log_change_request(name: str, ir_dict: dict) -> dict:
 	}
 	# Autosave re-sends every edit; keep one Pending request per requester and doctype.
 	pending = frappe.db.get_value(_CHANGE_REQUEST, {
-		"target_doctype": name, "requested_by": frappe.session.user, "status": "Pending"})
+		"target_doctype": name, "requested_by": _requesting_user(), "status": "Pending"})
 	if pending:
 		doc = frappe.get_doc(_CHANGE_REQUEST, pending)
 		doc.update(values)

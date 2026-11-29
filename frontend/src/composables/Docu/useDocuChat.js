@@ -3,11 +3,12 @@ import { frappeRequest } from "frappe-ui";
 import { serverMessage } from "@/utils/serverMessage.js";
 import { DOCU_API } from "@/utils/docuApi";
 
-export function useDocuChat({ props, dtName, dtModule, loadIr, autosave }) {
-	const { saveNotes, childChanges, saveError, saveState } = autosave;
+export function useDocuChat({ props, dtName, dtApp, dtModule, loadIr, baseModified, autosave }) {
+	const { saveNotes, childChanges, childTables, saveError, saveState } = autosave;
 
 	const docuTurnContext = computed(() => ({
 		doctype: dtName.value || props.doctype || "",
+		target_app: dtApp.value || "",
 		target_module: dtModule.value || "",
 		process_context: props.processContext || null,
 	}));
@@ -20,6 +21,8 @@ export function useDocuChat({ props, dtName, dtModule, loadIr, autosave }) {
 
 	function onDocuCardAction({ name, action, value, fail }) {
 		if (name === "onefm.doctype_schema" && action === "apply-schema" && value.doctype_ir) {
+			// A card built on an older copy of the form must not save over a newer one.
+			if (value.base_modified) baseModified.value = value.base_modified;
 			loadIr(value.doctype_ir);
 			loadChildChanges(value.doctype_ir);
 		}
@@ -50,11 +53,12 @@ export function useDocuChat({ props, dtName, dtModule, loadIr, autosave }) {
 				...(res?.child_changes || []).map((c) => `${c.table}: ${c.lines.join(" ")}`),
 				...(res?.warnings || []),
 			];
+			childTables.value = res?.child_tables_preview || [];
 		} catch (e) {
 			saveError.value = serverMessage(e);
 			saveState.value = "error";
 		}
 	}
 
-	return { docuTurnContext, hostContextLine, onDocuCardAction };
+	return { docuTurnContext, hostContextLine, onDocuCardAction, loadChildChanges };
 }
