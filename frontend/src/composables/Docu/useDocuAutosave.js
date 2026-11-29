@@ -19,6 +19,7 @@ export function useDocuAutosave({
 	const canChange = ref(false);
 	const saveError = ref("");
 	const listingQuestion = ref("");
+	const placementQuestion = ref("");
 	const listingAnswer = ref(null);
 	const pendingNotice = ref("");
 	const pendingRequest = ref("");
@@ -35,11 +36,14 @@ export function useDocuAutosave({
 	);
 	const saveNotes = ref("");
 	const childChanges = ref([]);
+	// Each table field's columns from the last preview, marked added, removed or changed.
+	const childTables = ref([]);
 	// A design that failed to save, kept in this browser so the canvas can show the site's form and still offer it back.
 	const unsavedDesign = ref("");
 	let autosaveTimer = null;
 	let autosaveInFlight = false;
 	let autosaveQueued = false;
+	let currentSave = null;
 
 	async function loadCanChange() {
 		try {
@@ -55,13 +59,26 @@ export function useDocuAutosave({
 		if (autosaveTimer) clearTimeout(autosaveTimer);
 		autosaveTimer = setTimeout(runAutosave, 1500);
 	}
-	async function runAutosave() {
-		// Only save a valid design (a name + at least one real field).
-		if (!canChange.value || !dtName.value.trim() || !contentCount.value) return;
+	function runAutosave() {
 		if (autosaveInFlight) {
 			autosaveQueued = true;
-			return;
+			return currentSave;
 		}
+		currentSave = saveDesign();
+		return currentSave;
+	}
+	// Save any design still waiting, so the next chat request starts from the form as it now is.
+	async function flushAutosave() {
+		await currentSave;
+		if (!autosaveTimer && !autosaveQueued) return;
+		clearTimeout(autosaveTimer);
+		autosaveTimer = null;
+		autosaveQueued = false;
+		await runAutosave();
+	}
+	async function saveDesign() {
+		// Only save a valid design (a name + at least one real field).
+		if (!canChange.value || !dtName.value.trim() || !contentCount.value) return;
 		autosaveInFlight = true;
 		saveState.value = "saving";
 		saveError.value = "";
@@ -79,6 +96,12 @@ export function useDocuAutosave({
 					base_modified: baseModified.value || undefined,
 				},
 			});
+			placementQuestion.value = "";
+			if (res?.status === "needs_placement") {
+				placementQuestion.value = res.message;
+				saveState.value = "placement";
+				return;
+			}
 			if (res?.status === "needs_listing_decision") {
 				listingQuestion.value = res.message;
 				saveState.value = "question";
@@ -153,15 +176,18 @@ export function useDocuAutosave({
 		canChange,
 		saveError,
 		listingQuestion,
+		placementQuestion,
 		pendingNotice,
 		pendingRequest,
 		pendingParts,
 		pendingUrl,
 		saveNotes,
 		childChanges,
+		childTables,
 		unsavedDesign,
 		loadCanChange,
 		scheduleAutosave,
+		flushAutosave,
 		answerListing,
 		restoreUnsavedDesign,
 		readUnsaved,

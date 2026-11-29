@@ -20,9 +20,11 @@
 							layout="conversation"
 							:apply-targets="['apply-schema', 'apply-script']"
 							:context="docuTurnContext"
+							:context-provider="autosave.flushAutosave"
 							:host-context-line="hostContextLine"
 							:cards="cardRegistry"
 							@card-action="onDocuCardAction"
+							@turn-complete="reloadAfterTurn"
 						/>
 					</div>
 					<div class="dc-builder-panel" :inert="!canChange">
@@ -83,6 +85,7 @@ import { useDocuIr } from "@/composables/Docu/useDocuIr";
 import { useDocuSettings } from "@/composables/Docu/useDocuSettings";
 import { useDocuTree } from "@/composables/Docu/useDocuTree";
 import { cardRegistry } from "@/utils/cardRegistry";
+import { serverMessage } from "@/utils/serverMessage.js";
 
 const props = defineProps({
 	element: { type: Object, default: null },
@@ -112,17 +115,34 @@ const autosave = useDocuAutosave({
 const chat = useDocuChat({
 	props,
 	dtName: settings.dtName,
+	dtApp: settings.dtApp,
 	dtModule: settings.dtModule,
 	loadIr: ir.loadIr,
+	baseModified: ir.baseModified,
 	autosave,
 });
 
 provide(DOCU_KEY, { ...settings, ...tree, ...ir, ...autosave, ...chat });
 
-const { dtName, dtModule, dtAutoname, isChild, dtSettings, loadRoles, loadModules } = settings;
+const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, loadRoles, loadModules } =
+	settings;
 const { view, tabs, selectForm, buildTree } = tree;
 const { canChange } = autosave;
 const { docuTurnContext, hostContextLine, onDocuCardAction } = chat;
+
+// Show a failed reload in the save bar.
+async function reloadAfterTurn() {
+	try {
+		// The reloaded form is the saved one; saving it again could collide with the next request's edit.
+		if (await ir.reloadIfChangedElsewhere(dtName.value)) {
+			await nextTick();
+			autosave.stopTimers();
+		}
+	} catch (e) {
+		autosave.saveError.value = serverMessage(e);
+		autosave.saveState.value = "error";
+	}
+}
 
 function onChange() {
 	history.scheduleSnapshot();
@@ -153,12 +173,13 @@ onMounted(async () => {
 	document.body.classList.add("docu-open");
 	buildTree([]); // start with an empty tab/section/column so the canvas is usable
 	selectForm();
-	loadModules(); // populate the module picker (fire-and-forget)
+	loadModules(); // populate the app and module pickers (fire-and-forget)
 	loadRoles(); // populate the permission-rule role picker
 	await autosave.loadCanChange();
 	if (props.doctype) {
 		// A doctype is already selected on the shape: load its form builder view.
 		await ir.loadSchema(props.doctype);
+		chat.loadChildChanges(ir.currentIr()); // the columns of each child table on the saved form
 		const stored = autosave.readUnsaved();
 		if (stored && stored !== JSON.stringify(ir.currentIr()))
 			autosave.unsavedDesign.value = stored;
@@ -170,7 +191,7 @@ onMounted(async () => {
 		// Registered after an await, so it joins the component's scope to stop on unmount.
 		scope.run(() =>
 			watch(
-				[tabs, dtName, dtModule, dtAutoname, isChild, dtSettings],
+				[tabs, dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings],
 				() => {
 					history.scheduleSnapshot();
 					autosave.scheduleAutosave();

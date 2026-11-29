@@ -89,7 +89,16 @@ export function deriveLuCrusherView(value) {
 	const doc = value.document || {};
 	const scan = value.codebase_scan || {};
 	const topology = value.topology || {};
-	const processes = topology.processes || [];
+	// shapes must always be an array: the model sometimes returns a comma/newline string.
+	const processes = (Array.isArray(topology.processes) ? topology.processes : []).map((proc) => {
+		const raw = proc?.shapes;
+		const shapes = Array.isArray(raw)
+			? raw
+			: typeof raw === "string"
+				? raw.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
+				: [];
+		return { ...proc, shapes };
+	});
 
 	const swimlanes = [];
 	for (const page of doc.pages || []) {
@@ -102,6 +111,9 @@ export function deriveLuCrusherView(value) {
 	const doctypes = (scan.matched_doctypes || []).map((d) =>
 		typeof d === "string" ? { name: d, note: "" } : { name: d.doctype || d.name || "", note: d.relevance || d.reason || "" }
 	);
+	// The scan caps its list, so the count is how many matched, not how many arrived.
+	const doctypeTotal = (scan.counts || {}).doctypes ?? doctypes.length;
+	const noMatchReason = doctypes.length ? "" : scan.no_match_reason || "";
 	const hooks = (scan.hooks_found || []).map((h) => (typeof h === "string" ? h : JSON.stringify(h)).substring(0, 150));
 	const files = (scan.controller_files || []).map((f) =>
 		typeof f === "string" ? { path: f, note: "" } : { path: f.path || f.file || "", note: f.note || f.relevance || "" }
@@ -153,7 +165,7 @@ export function deriveLuCrusherView(value) {
 
 	return {
 		intent, panel, confirmed, matches, doc, scan, topology, processes, swimlanes,
-		doctypes, hooks, files, taskProcesses, promptProcesses, stageActions,
+		doctypes, doctypeTotal, noMatchReason, hooks, files, taskProcesses, promptProcesses, stageActions,
 		confirmedLabel, suggestions, hasContent, title,
 	};
 }

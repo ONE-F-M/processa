@@ -132,6 +132,7 @@ async def run_agent_loop(
 	budget_notes: bool = False,
 	temperature: float | None = None,
 	top_p: float | None = None,
+	images: list | None = None,
 ) -> tuple:
 	"""Drive the tool loop. Returns (CompletionResult, None) when the model produces a final answer or hits
 	the turn cap, or (None, AgentSuspension) when it selects a human tool."""
@@ -163,7 +164,7 @@ async def run_agent_loop(
 		)
 		transcript.append({"role": "tool_results", "results": results})
 	else:
-		transcript = [*(history or []), {"role": "user", "content": user}]
+		transcript = [*(history or []), {"role": "user", "content": user, **({"images": images} if images else {})}]
 
 	clear_tool_artifacts()
 
@@ -209,6 +210,7 @@ async def run_nested_loop(
 	max_turns: int,
 	temperature: float | None = None,
 	top_p: float | None = None,
+	images: list | None = None,
 ):
 	"""complete()'s loop: the same turns, with no terminal tool, leaving the calling turn's state as it was."""
 	saved = {
@@ -220,7 +222,7 @@ async def run_nested_loop(
 			system=system,
 			tools=tools,
 			tool_map={t.name: t for t in tools or []},
-			transcript=[{"role": "user", "content": user}],
+			transcript=[{"role": "user", "content": user, **({"images": images} if images else {})}],
 			trace=[],
 			turns_used=0,
 			max_tokens=max_tokens,
