@@ -60,7 +60,6 @@ def _agent_with_user_of(agent, email):
 	if not frappe.db.exists("User", email):
 		user = frappe.new_doc("User")
 		user.update({"email": email, "first_name": "Unshared", "send_welcome_email": 0})
-		user.flags.ignore_permissions = True
-		user.insert(ignore_permissions=True)
+		user.insert(ignore_permissions=True)  # test fixture user
 	agent.db_set("agent_user", email, update_modified=False)
 	return email

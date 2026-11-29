@@ -1,15 +1,4 @@
-"""Give each coding agent a user of its own where it shares another agent's.
-
-On the BA site the Dev Agent's agent_user was another agent's user, so the
-roles its tools ran with were that agent's, not the Dev Agent's. For each of the
-four coding agents, if its agent_user is set, is not the address derived from
-its own name, and is also held by another AI Agent Configuration, it is pointed
-at its own user. The configuration that still holds the old user then has its
-roles synced again, so that user matches its own configuration.
-
-Every other agent_user is left alone, including addresses on the old .invalid
-domain: an agent's address is stamped on everything it has written.
-"""
+"""A coding agent whose agent_user another configuration also holds gets a user of its own; every other agent_user is left alone."""
 
 import frappe
 
@@ -44,6 +33,5 @@ def execute():
 			continue
 		doc.db_set("agent_user", email, update_modified=False)
 
-		# The old user is still the other configuration's: bring its roles back
-		# to what that configuration names.
+		# Resync the old user's roles to the configuration that still holds it.
 		identity.ensure_agent_user(frappe.get_doc(DOCTYPE, others[0]))
