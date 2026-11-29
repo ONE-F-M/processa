@@ -30,8 +30,11 @@ class LegacyMigrationErrorLog(Document):
 			"Replay stuck",
 			"State not reached",
 			"Timed out",
+			"Not Attempted",
 			"Error",
 			"No longer open",
+			"Needs attention: no assignee",
+			"Needs attention: status and step differ",
 		]
 		timestamp: DF.Datetime | None
 	# end: auto-generated types

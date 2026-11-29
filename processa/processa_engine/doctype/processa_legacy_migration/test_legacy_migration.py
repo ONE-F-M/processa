@@ -2,6 +2,7 @@
 """Moving a record to a new map: where the replay ends, every reason it stops, and the instance swap."""
 
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
@@ -29,9 +30,28 @@ from processa.processa_engine.doctype.processa_legacy_migration.test_processa_le
 	migration,
 	old_instance,
 	run_start,
+	straight_xml,
 	with_changes,
 )
 from processa.processa_engine.engine import TaskState
+
+REVIEWER = "_plm_reviewer@example.com"
+DISABLED_REVIEWER = "_plm_disabled_reviewer@example.com"
+
+
+def review_assigned_to(user: str):
+	"""OLD with the Review step assigned to user by name."""
+
+	def xml(pid):
+		drawn = straight_xml(pid, OLD)
+		named = drawn.replace(
+			'id="Task_review" name="Review" spiffworkflow:assigneeMode="DocField"',
+			f'id="Task_review" name="Review" spiffworkflow:assigneeMode="User" spiffworkflow:assigneeUser="{user}"',
+		)
+		assert named != drawn
+		return named
+
+	return xml
 
 
 class TestLegacyMigrationReplay(FrappeTestCase):
@@ -41,6 +61,16 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		for state in (DRAFT, APPROVED, DONE):
 			frappe.get_doc(
 				{"doctype": "Workflow State", "workflow_state_name": state, "style": "Primary"}
+			).insert()
+		for email, enabled in ((REVIEWER, 1), (DISABLED_REVIEWER, 0)):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": email,
+					"first_name": "PLM",
+					"enabled": enabled,
+					"send_welcome_email": 0,
+				}
 			).insert()
 		cls.old_map = deploy("PLM Rep Old", OLD)
 		deploy("PLM Rep Sub", [("user", "Task_sub", "Sub Review")])
@@ -114,17 +144,16 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		)
 		self.assertEqual(self._waits(wf), ["Catch_pr"])
 
-	def test_a_user_task_not_waiting_at_that_point_stops_the_replay(self):
+	def test_a_history_the_new_order_cannot_replay_places_the_record_by_its_status(self):
 		nodes = [OLD[0], OLD[3], OLD[1], OLD[2], OLD[4], OLD[5]]
-		self._assert_skip(
-			"Replay stuck", nodes, self.waiting_merge, [(APPROVED, APPROVED)], contains="Review"
-		)
+		wf, last_state = self._replay(nodes, self.waiting_merge, [(APPROVED, APPROVED)])
+		self.assertEqual(self._waits(wf), ["Task_merge"])
+		self.assertEqual(last_state, APPROVED)
 
-	def test_a_message_nothing_waits_for_stops_the_replay(self):
+	def test_a_message_the_new_map_takes_later_places_the_record_by_its_status(self):
 		nodes = [OLD[0], OLD[1], OLD[2], OLD[4], OLD[3], OLD[5]]
-		self._assert_skip(
-			"Replay stuck", nodes, self.waiting_merge, [(APPROVED, APPROVED)], contains=PR_OPENED
-		)
+		wf, _last = self._replay(nodes, self.waiting_merge, [(APPROVED, APPROVED)])
+		self.assertEqual(self._waits(wf), ["Task_merge"])
 
 	def test_a_new_user_task_before_the_wait_point_stops_the_replay(self):
 		nodes = with_changes(OLD, after={"Task_draft": [("user", "Task_new", "New Step")]})
@@ -154,10 +183,19 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		self.assertEqual(self._waits(wf), ["Task_review"])
 		self.assertFalse(wf.subprocesses)
 
-	def test_a_last_state_other_than_the_mapped_one_is_refused(self):
-		self._assert_skip(
-			"State not reached", OLD, self.waiting_review, [(DRAFT, APPROVED)], contains=APPROVED
-		)
+	def test_a_mapped_state_ahead_moves_the_record_forward_to_the_step_after_it(self):
+		wf, last_state = self._replay(OLD, self.waiting_review, [(DRAFT, APPROVED)])
+		self.assertEqual(self._waits(wf), ["Catch_pr"])
+		self.assertEqual(last_state, APPROVED)
+
+	def test_a_mapped_state_behind_moves_the_record_back_to_the_step_after_it(self):
+		wf, last_state = self._replay(OLD, self.waiting_merge, [(APPROVED, DRAFT)])
+		self.assertEqual(self._waits(wf), ["Task_review"])
+		self.assertEqual(last_state, DRAFT)
+
+	def test_a_mapped_state_no_path_reaches_is_refused(self):
+		nodes = with_changes(OLD, drop="Task_done")
+		self._assert_skip("State not reached", nodes, self.waiting_review, [(DRAFT, DONE)], contains=DONE)
 
 	def test_an_errored_instance_ends_at_the_next_wait_without_an_end_check(self):
 		wf, last_state = self._replay(OLD, self.errored, [(APPROVED, DRAFT)])
@@ -355,6 +393,71 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		self.assertEqual((row.reason, row.old_instance), ("Error", self.waiting_review))
 		self.assertIn("todo update failed", row.error_message)
 
+	def test_a_record_moved_back_opens_the_earlier_step_like_a_normal_request_and_closes_the_old_task(self):
+		record = frappe.db.get_value("BPMN Process Instance", self.waiting_merge, "context_docname")
+		with patch("processa.processa_engine.runtime.active_tasks.notify_task_assignee") as notify:
+			moved, _plm, new = self._migrate(
+				review_assigned_to(REVIEWER), self.waiting_merge, [(APPROVED, DRAFT)]
+			)
+		self.assertTrue(moved)
+		self.assertEqual(frappe.db.get_value(DT, record, "workflow_state"), DRAFT)
+		waiting = [
+			r for r in frappe.get_doc("BPMN Process Instance", new).active_tasks if r.status == "Waiting"
+		]
+		self.assertEqual([(r.task_name, r.assigned_user) for r in waiting], [("Review", REVIEWER)])
+		open_todos = frappe.get_all(
+			"ToDo",
+			filters={"reference_type": DT, "reference_name": record, "type": "Process", "status": "Open"},
+			fields=["allocated_to", "description"],
+		)
+		self.assertEqual([t.allocated_to for t in open_todos], [REVIEWER])
+		self.assertIn(new, open_todos[0].description)
+		self.assertEqual([c.args[1:3] for c in notify.call_args_list], [(REVIEWER, "Review")])
+		old = frappe.get_doc("BPMN Process Instance", self.waiting_merge)
+		self.assertNotIn("Waiting", [r.status for r in old.active_tasks])
+
+	def test_a_step_the_new_map_gives_to_someone_else_moves_to_that_person(self):
+		record = frappe.db.get_value("BPMN Process Instance", self.waiting_review, "context_docname")
+		with patch("processa.processa_engine.runtime.active_tasks.notify_task_assignee") as notify:
+			moved, _plm, new = self._migrate(
+				review_assigned_to(REVIEWER), self.waiting_review, [(DRAFT, DRAFT)]
+			)
+		self.assertTrue(moved)
+		waiting = [
+			r for r in frappe.get_doc("BPMN Process Instance", new).active_tasks if r.status == "Waiting"
+		]
+		self.assertEqual([(r.task_name, r.assigned_user) for r in waiting], [("Review", REVIEWER)])
+		self.assertEqual(
+			frappe.get_all(
+				"ToDo",
+				filters={"reference_type": DT, "reference_name": record, "type": "Process", "status": "Open"},
+				pluck="allocated_to",
+			),
+			[REVIEWER],
+		)
+		self.assertEqual([c.args[1:3] for c in notify.call_args_list], [(REVIEWER, "Review")])
+
+	def test_a_step_nobody_can_take_is_needs_attention_and_the_record_stays(self):
+		moved, plm, new = self._migrate(
+			review_assigned_to(DISABLED_REVIEWER), self.waiting_merge, [(APPROVED, DRAFT)]
+		)
+		self.assertFalse(moved)
+		self.assertIsNone(new)
+		row = frappe.get_doc("Processa Legacy Migration", plm).error_logs[0]
+		self.assertEqual(row.reason, "Needs attention: no assignee")
+		self.assertIn(DISABLED_REVIEWER, row.error_message)
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", self.waiting_merge, "status"), "Active")
+
+	def test_a_status_that_did_not_follow_the_step_is_needs_attention(self):
+		with patch(
+			"processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move.apply_bpmn_workflow_state"
+		):
+			moved, plm, _new = self._migrate(OLD, self.waiting_merge, [(APPROVED, DRAFT)])
+		self.assertFalse(moved)
+		row = frappe.get_doc("Processa Legacy Migration", plm).error_logs[0]
+		self.assertEqual(row.reason, "Needs attention: status and step differ")
+		self.assertIn(APPROVED, row.error_message)
+
 	def test_a_refused_replay_logs_its_reason_and_leaves_the_old_instance(self):
 		moved, plm, new = self._migrate(OLD, self.waiting_review, [(APPROVED, APPROVED)])
 		self.assertFalse(moved)
@@ -442,10 +545,103 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		plm = self._plm_row(name)
 		first_batch = jobs[0][1]["instance_names"]
 		self.assertIsInstance(errors[0], JobTimeoutException)
+		self.assertEqual([r.old_instance for r in plm.error_logs if r.reason == "Timed out"], first_batch[:1])
 		self.assertEqual(
-			sorted(r.old_instance for r in plm.error_logs if r.reason == "Timed out"), sorted(first_batch)
+			sorted(r.old_instance for r in plm.error_logs if r.reason == "Not Attempted"),
+			sorted(first_batch[1:]),
 		)
-		self.assertEqual((plm.migrated_count, plm.failed_count, plm.batches_done), (2, 2, 2))
+		self.assertEqual((plm.migrated_count, plm.failed_count, plm.batches_done), (2, 1, 2))
+		self.assertEqual(plm.not_attempted_count, 1)
+
+	def test_a_timeout_fails_only_the_record_running_and_the_untried_one_is_not_attempted(self):
+		name = self._batch_plm(deploy("PLM Rep Batch", OLD), [(DRAFT, DRAFT), (APPROVED, APPROVED)])
+		real, calls = legacy_migration.migrate_record, []
+
+		def migrate(ctx, old, idx):
+			calls.append(old.name)
+			if len(calls) == 2:
+				raise JobTimeoutException("Task exceeded maximum timeout value (600 seconds)")
+			return real(ctx, old, idx)
+
+		with (
+			patch.object(legacy_migration, "BATCH_SIZE", 3),
+			patch.object(legacy_migration, "migrate_record", side_effect=migrate),
+		):
+			jobs, errors = self._start(name)
+		plm = self._plm_row(name)
+		moved, running, untried = jobs[0][1]["instance_names"]
+		self.assertIsInstance(errors[0], JobTimeoutException)
+		rows = {r.old_instance: r for r in plm.error_logs}
+		self.assertEqual(rows[running].reason, "Timed out")
+		self.assertEqual(rows[untried].reason, "Not Attempted")
+		self.assertEqual(
+			rows[untried].error_message, "The batch ran out of time before reaching this record."
+		)
+		self.assertNotIn(moved, rows)
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", moved, "status"), "Cancelled")
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", untried, "status"), "Active")
+		# The second batch's one record moves, so 2 moved in all.
+		self.assertEqual((plm.migrated_count, plm.failed_count), (2, 1))
+		self.assertEqual(plm.not_attempted_count, 1)
+		self.assertEqual(plm.stop_reason, "The batch ran out of time.")
+
+	def _run_out_of_time_after_the_first_record(self, name):
+		"""Run the one batch of a PLM with BATCH_STOP_SECONDS 0 and a clock that has spent the budget only
+		once a record has been migrated: the first read starts the batch, the clock stands one second
+		earlier until a record is done, then reaches the start again. Returns the job and its errors."""
+		real, calls, reads = legacy_migration.migrate_record, [], []
+
+		def migrate(ctx, old, idx):
+			calls.append(old.name)
+			return real(ctx, old, idx)
+
+		def monotonic():
+			reads.append(1)
+			return 1.0 if len(reads) == 1 or calls else 0.0
+
+		with (
+			patch.object(legacy_migration, "BATCH_SIZE", 4),
+			patch.object(legacy_migration, "BATCH_STOP_SECONDS", 0),
+			patch.object(legacy_migration, "time", SimpleNamespace(monotonic=monotonic)),
+			patch.object(legacy_migration, "migrate_record", side_effect=migrate),
+		):
+			jobs, errors = self._start(name)
+		self.assertEqual(calls, jobs[0][1]["instance_names"][:1])
+		return jobs[0][1]["instance_names"], errors
+
+	def test_a_batch_that_has_spent_its_time_budget_stops_before_the_next_record(self):
+		name = self._batch_plm(deploy("PLM Rep Batch", OLD), [(DRAFT, DRAFT), (APPROVED, APPROVED)])
+		instance_names, errors = self._run_out_of_time_after_the_first_record(name)
+		plm = self._plm_row(name)
+		self.assertEqual(errors, [])
+		self.assertEqual(
+			[(r.old_instance, r.reason, r.error_message) for r in plm.error_logs],
+			[
+				(n, "Not Attempted", "The batch stopped early to stay inside its time limit.")
+				for n in instance_names[1:]
+			],
+		)
+		self.assertEqual((plm.migrated_count, plm.failed_count), (1, 0))
+		self.assertEqual(plm.not_attempted_count, 3)
+		self.assertEqual(plm.stop_reason, "The batch stopped early to stay inside its time limit.")
+		self.assertEqual(plm.status, "Completed")
+
+	def test_a_second_run_picks_up_the_records_a_run_did_not_attempt_and_not_the_moved_one(self):
+		name = self._batch_plm(deploy("PLM Rep Batch", OLD), [(DRAFT, DRAFT), (APPROVED, APPROVED)])
+		instance_names, _errors = self._run_out_of_time_after_the_first_record(name)
+		self.assertEqual(
+			sorted(legacy_migration.records_to_move(self._plm_row(name))), sorted(instance_names[1:])
+		)
+
+	def test_start_resets_the_not_attempted_count_and_the_stop_reason(self):
+		name = self._batch_plm(deploy("PLM Rep Batch", OLD), [(DRAFT, DRAFT), (APPROVED, APPROVED)])
+		frappe.db.set_value(
+			"Processa Legacy Migration", name, {"not_attempted_count": 5, "stop_reason": "An old run."}
+		)
+		self._start(name, run_jobs=False)
+		plm = self._plm_row(name)
+		self.assertEqual(plm.not_attempted_count, 0)
+		self.assertFalse(plm.stop_reason)
 
 	def test_a_batch_that_fails_before_its_records_logs_each_with_reason_error(self):
 		name = self._batch_plm(deploy("PLM Rep Batch", OLD), [(DRAFT, DRAFT), (APPROVED, APPROVED)])
@@ -509,6 +705,26 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 			frappe.db.get_value("BPMN Process Instance", self.waiting_review, "status"), "Active"
 		)
 
+	def test_a_business_analyst_who_owns_no_process_starts_a_migration(self):
+		user = "_plm_rep_analyst@example.com"
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": user,
+				"first_name": "plm",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Business Analyst"}],
+			}
+		).insert()
+		name = self._batch_plm(
+			deploy("PLM Rep Batch", OLD), [(DRAFT, DRAFT), (APPROVED, APPROVED)], run_by=user
+		)
+		jobs, _errors = self._start(name)
+		plm = self._plm_row(name)
+		self.assertTrue(jobs)
+		self.assertNotIn("not the Process Owner", " ".join(r.error_message or "" for r in plm.error_logs))
+		self.assertEqual(plm.run_by, user)
+
 	def test_a_second_run_after_a_full_run_finds_nothing_to_move(self):
 		new_map = deploy("PLM Rep Batch", OLD)
 		self._start(self._batch_plm(new_map, [(DRAFT, DRAFT), (APPROVED, APPROVED)]))
@@ -552,9 +768,15 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		frappe.db.set_value("BPMN Process Instance", self.waiting_pr, "status", "Completed")
 		enqueued = self._check_stalled(jobs_alive=False)
 		plm = self._plm_row(name)
-		timed_out = sorted(r.old_instance for r in plm.error_logs if r.reason == "Timed out")
-		self.assertEqual(timed_out, sorted([self.waiting_merge, self.errored]))
-		self.assertEqual((plm.failed_count, plm.status), (3, "Failed"))
+		not_attempted = sorted(r.old_instance for r in plm.error_logs if r.reason == "Not Attempted")
+		self.assertEqual(not_attempted, sorted([self.waiting_merge, self.errored]))
+		self.assertFalse([r for r in plm.error_logs if r.reason == "Timed out"])
+		# Only the record the earlier batch failed counts as failed; the two never reached do not.
+		self.assertEqual((plm.failed_count, plm.status), (1, "Failed"))
+		self.assertEqual(plm.not_attempted_count, 2)
+		self.assertEqual(
+			plm.stop_reason, "The run's background job stopped before these records were reached."
+		)
 		self.assertTrue(plm.completed_at)
 		checked = {c.args[0] for c in enqueued.call_args_list if f"::{name}::" in c.args[0]}
 		self.assertEqual(checked, {f"plm::{name}::start", f"plm::{name}::1", f"plm::{name}::2"})
@@ -579,3 +801,20 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 			"processa.processa_engine.doctype.processa_legacy_migration.legacy_migration.fail_stalled_migrations",
 			frappe.get_hooks("scheduler_events")["hourly"],
 		)
+
+
+class TestLegacyMigrationNotAttempted(FrappeTestCase):
+	"""The schema and limit a batch needs to say a record was never tried; no map or record fixtures."""
+
+	def test_an_error_log_row_can_say_not_attempted(self):
+		options = frappe.get_meta("Legacy Migration Error Log").get_field("reason").options.split("\n")
+		self.assertIn("Not Attempted", options)
+		self.assertIn("Timed out", options)
+
+	def test_the_migration_counts_not_attempted_records_and_says_why_it_stopped(self):
+		meta = frappe.get_meta("Processa Legacy Migration")
+		self.assertEqual(meta.get_field("not_attempted_count").fieldtype, "Int")
+		self.assertEqual(meta.get_field("stop_reason").fieldtype, "Small Text")
+
+	def test_a_batch_stops_starting_records_well_before_its_job_times_out(self):
+		self.assertEqual(legacy_migration.BATCH_STOP_SECONDS, 450)
