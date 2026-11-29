@@ -622,7 +622,21 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 
 	def _repair(self, instance_name, apply):
 		"""Run the repair; returns its result and the report rows of instance_name."""
-		result = run_assignment_repair(apply, "Administrator")
+		# The job commits or rolls back per instance; here both move a test savepoint instead.
+		real_rollback = frappe.db.rollback
+		frappe.db.savepoint("plm_repair_test")
+
+		def rollback(save_point=None, **kwargs):
+			real_rollback(save_point=save_point or "plm_repair_test")
+
+		with (
+			patch.object(
+				frappe.db, "commit", side_effect=lambda: frappe.db.savepoint("plm_repair_test")
+			) as commit,
+			patch.object(frappe.db, "rollback", side_effect=rollback),
+		):
+			result = run_assignment_repair(apply, "Administrator")
+		self.commits = commit.call_count
 		content = frappe.get_doc("File", {"file_url": result["report"]}).get_content()
 		return result, [r for r in read_csv_content(content) if r[0] == instance_name]
 
@@ -722,3 +736,52 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 		):
 			with self.assertRaises(JobTimeoutException):
 				run_assignment_repair(True, "Administrator")
+
+	def test_a_dry_run_repair_rolls_back_what_resolving_an_assignee_wrote(self):
+		record, _row = self._moved_and_left_unassigned(self.waiting_review)
+		real = legacy_migration_move.resolve_assignment
+
+		def writes_like_a_rotation(instance, task):
+			if instance.name == self.waiting_review:
+				frappe.db.set_value(DT, instance.context_docname, "workflow_state", APPROVED)
+			return real(instance, task)
+
+		with patch.object(legacy_migration_move, "resolve_assignment", side_effect=writes_like_a_rotation):
+			self._repair(self.waiting_review, apply=False)
+		self.assertEqual(frappe.db.get_value(DT, record, "workflow_state"), DRAFT)
+		self.assertEqual(self.commits, 0)
+
+	def test_an_applied_repair_commits_after_each_instance(self):
+		self._moved_and_left_unassigned(self.waiting_review)
+		self._repair(self.waiting_review, apply=True)
+		self.assertEqual(self.commits, len(legacy_migration_move._migrated_open_instances()))
+
+	def test_a_step_assigned_by_someone_else_during_the_repair_is_skipped(self):
+		record, row = self._moved_and_left_unassigned(self.waiting_review)
+		real = legacy_migration_move._fill_assignee
+
+		def taken_meanwhile(instance, wf, step):
+			outcome = real(instance, wf, step)
+			if instance.name == self.waiting_review:
+				frappe.db.set_value("BPMN Active Task", step.name, "assigned_user", NOBODY)
+			return outcome
+
+		with patch.object(legacy_migration_move, "_fill_assignee", side_effect=taken_meanwhile):
+			_result, rows = self._repair(self.waiting_review, apply=True)
+		self.assertEqual([r[7] for r in rows], ["Skipped: the step changed while the repair ran"])
+		self.assertEqual(frappe.db.get_value("BPMN Active Task", row, "assigned_user"), NOBODY)
+		self.assertEqual(self._open_todos(record), [])
+
+	def test_the_repair_endpoint_refuses_a_second_run_while_one_is_queued(self):
+		with (
+			patch.object(legacy_migration_move, "is_job_enqueued", return_value=True),
+			patch.object(frappe, "enqueue") as enqueue,
+			self.assertRaises(frappe.ValidationError),
+		):
+			repair_migrated_assignments(apply=False)
+		enqueue.assert_not_called()
+
+	def test_an_activity_log_payload_that_is_not_an_object_names_no_migration(self):
+		self.assertEqual(legacy_migration_move._migration_of('{"migration": "PLM-0001"}'), "PLM-0001")
+		self.assertEqual(legacy_migration_move._migration_of('["migrated"]'), "")
+		self.assertEqual(legacy_migration_move._migration_of("not json"), "")

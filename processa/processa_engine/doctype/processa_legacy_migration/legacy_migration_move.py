@@ -10,6 +10,7 @@ from uuid import UUID
 import frappe
 from frappe import _
 from frappe.utils import now_datetime, sbool
+from frappe.utils.background_jobs import is_job_enqueued
 from frappe.utils.csvutils import to_csv
 from rq.timeouts import JobTimeoutException
 
@@ -32,7 +33,7 @@ from processa.processa_engine.doctype.processa_legacy_migration.legacy_migration
 	state_field,
 )
 from processa.processa_engine.runtime.active_tasks import save_without_version_check, sync_active_tasks
-from processa.processa_engine.runtime.common import AI_HUMAN_PREFIX, log_task, task_bpmn_id
+from processa.processa_engine.runtime.common import A2A_HUMAN_PREFIX, AI_HUMAN_PREFIX, log_task, task_bpmn_id
 
 if TYPE_CHECKING:
 	from processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance import (
@@ -45,6 +46,8 @@ MIGRATE_ANY_PROCESS_ROLES = ("System Manager", "Business Analyst")
 
 # Assignee modes that hand a step to the next person in a list each time they are asked.
 ROTATING_MODES = ("Round Robin", "Load Balancing")
+
+REPAIR_JOB_ID = "processa-legacy-migration-assignment-repair"
 
 
 def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int) -> bool:
@@ -337,10 +340,14 @@ def _retire(old: "BPMNProcessInstance", new: "BPMNProcessInstance") -> None:
 def repair_migrated_assignments(apply: bool = False) -> str:
 	"""Queue the repair of migrated records' waiting steps; changes no record unless apply. System Manager only."""
 	frappe.only_for("System Manager")
+	if is_job_enqueued(REPAIR_JOB_ID):
+		frappe.throw(_("A repair is already running. Wait for its report before starting another."))
 	frappe.enqueue(
 		"processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move.run_assignment_repair",
 		queue="long",
 		timeout=3600,
+		job_id=REPAIR_JOB_ID,
+		deduplicate=True,
 		apply=sbool(apply),
 		user=frappe.session.user,
 	)
@@ -351,18 +358,23 @@ def repair_migrated_assignments(apply: bool = False) -> str:
 
 def run_assignment_repair(apply: bool, user: str) -> dict:
 	"""Give each waiting step of a migrated record the assignee and ToDo a normal request gives it, with no email.
-	Changes no record unless apply; always saves a CSV report of every step it checked."""
+	Each instance is its own transaction: committed when apply, rolled back otherwise. Saves a CSV report."""
 	report = []
 	for name, migration in _migrated_open_instances().items():
-		frappe.db.savepoint("plm_repair")
 		try:
 			report += _repair_instance(name, migration, apply)
 		except JobTimeoutException:
 			raise
 		except Exception:
-			frappe.db.rollback(save_point="plm_repair")
+			frappe.db.rollback()
 			frappe.log_error(title=_("Legacy migration repair failed for {0}").format(name))
+			frappe.db.commit()
 			report.append([name, migration, "", "", "", "", "", _("Error: see the Error Log")])
+			continue
+		if apply:
+			frappe.db.commit()
+		else:
+			frappe.db.rollback()
 	outcomes = {}
 	for row in report:
 		key = row[-1].split(":")[0]
@@ -410,7 +422,7 @@ def _migrated_open_instances() -> dict:
 	)
 	migrations = {}
 	for log in logs:
-		migrations.setdefault(log.instance, json.loads(log.data or "{}").get("migration") or "")
+		migrations.setdefault(log.instance, _migration_of(log.data))
 	active = frappe.get_all(
 		"BPMN Process Instance",
 		filters={"name": ["in", list(migrations)], "status": "Active"},
@@ -420,8 +432,19 @@ def _migrated_open_instances() -> dict:
 	return {name: migrations[name] for name in active}
 
 
+def _migration_of(data: str | None) -> str:
+	"""The migration named in an Activity Log payload; empty when the payload is not a JSON object."""
+	try:
+		parsed = json.loads(data or "{}")
+	except ValueError:
+		return ""
+	if not isinstance(parsed, dict):
+		return ""
+	return parsed.get("migration") or ""
+
+
 def _repair_instance(name: str, migration: str, apply: bool) -> list[list]:
-	"""One report row per waiting step of the instance; with apply, the assignees found are saved and given ToDos."""
+	"""One report row per waiting step of the instance; with apply, writes only the steps it fills, and their ToDos."""
 	instance = frappe.get_doc("BPMN Process Instance", name)
 	spec = json.loads(instance.serialized_spec or "{}")
 	instance._user_task_extensions = spec.get("user_task_extensions", {})
@@ -429,16 +452,21 @@ def _repair_instance(name: str, migration: str, apply: bool) -> list[list]:
 		json.loads(instance.workflow_state), instance.context_doctype, instance.context_docname
 	)
 	differs = _state_differs(instance, wf, spec)
-	report, todos = [], []
+	report = []
 	for row in instance.active_tasks:
-		if row.status != "Waiting" or str(row.task_id).startswith(AI_HUMAN_PREFIX):
+		if row.status != "Waiting":
+			continue
+		if str(row.task_id).startswith((AI_HUMAN_PREFIX, A2A_HUMAN_PREFIX)):
 			continue
 		before = row.assigned_user or ""
+		filled = not before and not row.assigned_role
 		outcome = differs or _fill_assignee(instance, wf, row)
 		missing = []
 		if not outcome:
 			missing = [u for u in split_users(row.assigned_user) if not _has_open_todo(instance, u)]
 			outcome = _repair_outcome(row, before, missing)
+			if apply:
+				outcome = _apply_step(instance, row, filled, missing) or outcome
 		report.append(
 			[
 				name,
@@ -451,17 +479,48 @@ def _repair_instance(name: str, migration: str, apply: bool) -> list[list]:
 				outcome,
 			]
 		)
-		todos.append((report[-1], row.task_name, missing))
-	if not apply:
-		return report
-	if any(r[-1] == _("Assigned") for r in report):
-		save_without_version_check(instance)
-	for line, task_name, missing in todos:
-		for user in missing:
-			add_frappe_assignment(instance, user, task_name)
-		if any(not _has_open_todo(instance, u) for u in missing):
-			line[-1] = _("Needs attention: the ToDo could not be added, see the Error Log")
 	return report
+
+
+def _apply_step(instance: "BPMNProcessInstance", row, filled: bool, missing: list[str]) -> str:
+	"""Write a repaired step and its ToDos, under a lock on the step row; the outcome instead when the step moved on.
+	Raises when a write did not hold, so the caller rolls the whole instance back."""
+	current = frappe.db.get_value(
+		"BPMN Active Task",
+		row.name,
+		["status", "assigned_user", "assigned_role"],
+		as_dict=True,
+		for_update=True,
+	)
+	if (
+		not current
+		or current.status != "Waiting"
+		or (filled and (current.assigned_user or current.assigned_role))
+	):
+		return _("Skipped: the step changed while the repair ran")
+	if filled:
+		frappe.db.set_value(
+			"BPMN Active Task",
+			row.name,
+			{
+				"assigned_user": row.assigned_user,
+				"assigned_role": row.assigned_role,
+				"relieved_user": row.relieved_user,
+				"reliever_user": row.reliever_user,
+				"task_actions": row.task_actions,
+				"other_allowed_users": row.other_allowed_users,
+			},
+			update_modified=False,
+		)
+	for user in missing:
+		add_frappe_assignment(instance, user, row.task_name)
+	saved = frappe.db.get_value("BPMN Active Task", row.name, "assigned_user") or ""
+	lost = saved != (row.assigned_user or "")
+	if not lost:
+		lost = any(not _has_open_todo(instance, u) for u in missing)
+	if lost:
+		raise frappe.ValidationError(_("The assignee or ToDo of {0} did not save.").format(row.task_name))
+	return ""
 
 
 def _state_differs(instance: "BPMNProcessInstance", wf, spec: dict) -> str:
@@ -490,10 +549,13 @@ def _fill_assignee(instance: "BPMNProcessInstance", wf, row) -> str:
 		return _disabled(split_users(row.assigned_user))
 	try:
 		task = wf.get_task_from_id(UUID(row.task_id))
-	except TaskNotFoundException:
+	except (TaskNotFoundException, ValueError):
 		return _("Needs attention: the step is not in the process")
-	user = resolve_assignment(instance, task)
-	if not user:
+	if task.state != TaskState.READY:
+		return _("Needs attention: the process is not waiting at this step")
+	user = resolve_assignment(instance, task) or task.data.get("assigned_user") or ""
+	role = task.data.get("assigned_role") or ""
+	if not user and not role:
 		return _("Needs attention: no assignee")
 	reason = _disabled(split_users(user))
 	if reason:
@@ -501,6 +563,7 @@ def _fill_assignee(instance: "BPMNProcessInstance", wf, row) -> str:
 	cfg = instance._user_task_extensions.get(task_bpmn_id(task), {})
 	pairs = instance._relief_pairs
 	row.assigned_user = user
+	row.assigned_role = role
 	row.relieved_user = ",".join(p[0] for p in pairs)
 	row.reliever_user = ",".join(p[1] for p in pairs)
 	row.task_actions = row.task_actions or cfg.get("taskActions", "")
