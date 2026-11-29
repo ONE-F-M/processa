@@ -368,11 +368,13 @@ def run_assignment_repair(apply: bool, user: str) -> dict:
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(title=_("Legacy migration repair failed for {0}").format(name))
-			frappe.db.commit()
+			# Keeps the Error Log row even in a dry run, whose other writes were just rolled back.
+			frappe.db.commit()  # nosemgrep
 			report.append([name, migration, "", "", "", "", "", _("Error: see the Error Log")])
 			continue
 		if apply:
-			frappe.db.commit()
+			# One transaction per instance, so no live record stays locked for the whole run.
+			frappe.db.commit()  # nosemgrep
 		else:
 			frappe.db.rollback()
 	outcomes = {}
