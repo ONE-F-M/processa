@@ -309,6 +309,15 @@ def document_sources_line(documents: list, lead: str) -> str:
 
 def pending_confirmation(conversation: str) -> str:
 	"""The action_intent the last Bot message asks the user to confirm; "" when that message is not a confirmation card."""
+	meta = last_bot_metadata(conversation)
+	action = (meta.get("agent_result") or {}).get("action_intent")
+	if meta.get("intent") != "CONFIRM" or not action:
+		return ""
+	return action
+
+
+def last_bot_metadata(conversation: str) -> dict:
+	"""The metadata of the conversation's last Bot message; {} when it has none."""
 	last = frappe.get_all(
 		"Chat Message",
 		filters={"conversation": conversation, "message_type": "Bot"},
@@ -316,11 +325,7 @@ def pending_confirmation(conversation: str) -> str:
 		order_by="creation desc",
 		limit=1,
 	)
-	meta = frappe.parse_json(last[0].metadata or "{}") if last else {}
-	action = (meta.get("agent_result") or {}).get("action_intent")
-	if meta.get("intent") != "CONFIRM" or not action:
-		return ""
-	return action
+	return frappe.parse_json(last[0].metadata or "{}") if last else {}
 
 
 def answer_to_confirmation(conversation: str, user_text: str) -> dict:
@@ -334,6 +339,29 @@ def answer_to_confirmation(conversation: str, user_text: str) -> dict:
 	if reply == "no":
 		return {"declined_action": action}
 	return {}
+
+
+def nothing_to_confirm_output(conversation: str, user_text: str, process_name: str = "") -> dict | None:
+	"""The reply to a plain yes when the last Bot message proposed nothing; None for any other message."""
+	if confirmation_reply(user_text) != "yes":
+		return None
+	last = last_bot_metadata(conversation)
+	if last.get("intent") == "CONFIRM" and (last.get("agent_result") or {}).get("action_intent"):
+		return None
+	where = (
+		frappe._("the {0} diagram").format('"' + process_name + '"')
+		if process_name
+		else frappe._("this diagram")
+	)
+	if last.get("intent") in _diagram_replies():
+		response = frappe._(
+			"The change you approved is already on {0}, so there is nothing more to apply. Tell me what to change next."
+		).format(where)
+	else:
+		response = frappe._(
+			"Nothing is waiting for a yes: my last reply did not propose a change to {0}. Tell me what to change."
+		).format(where)
+	return {"intent": "CLARIFY", "action_intent": None, "response": response, "options": []}
 
 
 def confirmation_reply(text: str) -> str:
@@ -472,10 +500,22 @@ def clarify_output(conversation: str) -> dict:
 	parts.append("User message: " + (turn.get("user_text") or ""))
 	data = extract_json(complete_sub_prompt(prosally_config(), "clarifier", "\n\n".join(parts))) or {}
 	question = data.get("question") or missing_piece_question(reason)
-	options = data.get("options") or []
+	options = scoped_options(data.get("options") or [], turn)
 	output = {"intent": "CLARIFY", "action_intent": None, "response": question, "options": options}
 	update_turn(conversation, output=output, done=True)
 	return {"response": question, "options": options}
+
+
+def scoped_options(options: list, turn: dict) -> list:
+	"""The options that do not name another Process on the site, unless that name is also on the open diagram."""
+	current = {
+		(turn.get(key) or "").strip().lower() for key in ("process_name", "diagram_name", "memory_process")
+	} - {""}
+	on_diagram = {
+		name.strip().lower() for _kind, name in element_names(turn.get("current_xml") or "").values()
+	}
+	others = {name.strip().lower() for name in frappe.get_all("Process", pluck="name")} - current - on_diagram
+	return [option for option in options if str(option).strip().lower() not in others]
 
 
 def missing_piece_question(reason: str) -> str:
