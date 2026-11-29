@@ -14,6 +14,7 @@ from frappe.utils.background_jobs import is_job_enqueued
 from rq.timeouts import JobTimeoutException
 
 from processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move import (
+	MIGRATE_ANY_PROCESS_ROLES,
 	log_error_row,
 	migrate_record,
 	other_maps_of_process,
@@ -106,7 +107,7 @@ def run_batch(migration_name: str, instance_names: list[str], first_idx: int = 1
 	began = time.monotonic()
 	try:
 		ctx = build_context(frappe.get_doc("Processa Legacy Migration", migration_name))
-		frappe.only_for(["System Manager", "Process Owner"])
+		frappe.only_for([*MIGRATE_ANY_PROCESS_ROLES, "Process Owner"])
 		for name in instance_names:
 			if time.monotonic() - began >= BATCH_STOP_SECONDS:
 				reason = _("The batch stopped early to stay inside its time limit.")
@@ -344,9 +345,9 @@ def check_process_ownership(
 	from_model: "BPMNProcessModel | None", to_model: "BPMNProcessModel", user: str | None = None
 ) -> None:
 	"""Throw PermissionError unless *user* (default the session user) owns the processes of both maps,
-	or of the new map when there is no old one. A System Manager passes."""
+	or of the new map when there is no old one. A System Manager or Business Analyst passes."""
 	user = user or frappe.session.user
-	if "System Manager" in frappe.get_roles(user):
+	if set(MIGRATE_ANY_PROCESS_ROLES) & set(frappe.get_roles(user)):
 		return
 	for model in filter(None, (from_model, to_model)):
 		if frappe.db.get_value("Process", model.process_name, "process_owner") != user:

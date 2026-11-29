@@ -29,6 +29,9 @@ if TYPE_CHECKING:
 		BPMNProcessInstance,
 	)
 
+# Roles that migrate any process, not only the processes they own.
+MIGRATE_ANY_PROCESS_ROLES = ("System Manager", "Business Analyst")
+
 
 # Assignee modes that hand a step to the next person in a list each time they are asked.
 ROTATING_MODES = ("Round Robin", "Load Balancing")
@@ -199,7 +202,7 @@ def _insert_new_instance(
 
 	bpmn_engine.clean_doc_from_wf_data(wf)
 	new.workflow_state = json.dumps(bpmn_engine.serialize_workflow(wf))
-	frappe.only_for(["System Manager", "Process Owner"])
+	frappe.only_for([*MIGRATE_ANY_PROCESS_ROLES, "Process Owner"])
 	new.insert(ignore_permissions=True)  # perms: the migration acts for the process
 	waiting_on = {
 		u for row in old.active_tasks if row.status == "Waiting" for u in split_users(row.assigned_user or "")
