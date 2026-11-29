@@ -62,6 +62,24 @@ class TestGeminiFunctionDeclaration(FrappeTestCase):
 		self.assertEqual(fields_schema.type, types.Type.ARRAY)
 		self.assertEqual(fields_schema.items.type, types.Type.STRING)
 
+	def test_type_list_takes_the_first_real_type(self):
+		tool = ToolSpec(
+			fn=lambda **kw: "",
+			name="find_document",
+			description="Find a document.",
+			parameters={
+				"document_type": {"type": ["string", "null"], "description": "Type to filter on"},
+				"element": {"type": ["integer", "string"]},
+			},
+		)
+		decl = _build_fn_decl(tool)
+		document_type = decl.parameters.properties["document_type"]
+		self.assertEqual(document_type.type, types.Type.STRING)
+		self.assertTrue(document_type.nullable)
+		element = decl.parameters.properties["element"]
+		self.assertEqual(element.type, types.Type.INTEGER)
+		self.assertFalse(element.nullable)
+
 	def test_no_parameters_is_none(self):
 		tool = ToolSpec(fn=lambda **kw: "", name="no_args", description="No args.")
 		decl = _build_fn_decl(tool)
