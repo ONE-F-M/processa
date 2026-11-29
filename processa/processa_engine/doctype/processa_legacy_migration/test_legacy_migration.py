@@ -705,6 +705,26 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 			frappe.db.get_value("BPMN Process Instance", self.waiting_review, "status"), "Active"
 		)
 
+	def test_a_business_analyst_who_owns_no_process_starts_a_migration(self):
+		user = "_plm_rep_analyst@example.com"
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": user,
+				"first_name": "plm",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Business Analyst"}],
+			}
+		).insert()
+		name = self._batch_plm(
+			deploy("PLM Rep Batch", OLD), [(DRAFT, DRAFT), (APPROVED, APPROVED)], run_by=user
+		)
+		jobs, _errors = self._start(name)
+		plm = self._plm_row(name)
+		self.assertTrue(jobs)
+		self.assertNotIn("not the Process Owner", " ".join(r.error_message or "" for r in plm.error_logs))
+		self.assertEqual(plm.run_by, user)
+
 	def test_a_second_run_after_a_full_run_finds_nothing_to_move(self):
 		new_map = deploy("PLM Rep Batch", OLD)
 		self._start(self._batch_plm(new_map, [(DRAFT, DRAFT), (APPROVED, APPROVED)]))

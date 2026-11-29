@@ -22,6 +22,7 @@ VAL_OPEN, VAL_HOLD, VAL_DONE = "PLM Val Open", "PLM Val Hold", "PLM Val Done"
 OWNER = "_plm_val_owner@example.com"
 OTHER_OWNER = "_plm_val_other@example.com"
 NOBODY = "_plm_val_nobody@example.com"
+ANALYST = "_plm_val_analyst@example.com"
 OWNED_PROCESS, OTHER_PROCESS = "PLM Val Owned", "PLM Val Other"
 
 DRAFT, APPROVED, DONE = "PLM Rep Draft", "PLM Rep Approved", "PLM Rep Done"
@@ -275,6 +276,7 @@ class TestProcessaLegacyMigrationValidation(FrappeTestCase):
 			_user(OWNER, ["Process Owner"])
 			_user(OTHER_OWNER, ["Process Owner"])
 			_user(NOBODY, ["Blogger"])
+			_user(ANALYST, ["Business Analyst"])
 			for process, owner in ((OWNED_PROCESS, OWNER), (OTHER_PROCESS, OTHER_OWNER)):
 				frappe.get_doc(
 					{
@@ -426,6 +428,15 @@ class TestProcessaLegacyMigrationValidation(FrappeTestCase):
 		with self.set_user(OWNER), self.assertRaises(frappe.PermissionError):
 			self._migration(to_model=foreign_map).insert()
 		self.assertFalse(frappe.db.exists("Processa Legacy Migration", {"to_model": foreign_map}))
+
+	def test_a_business_analyst_migrates_a_process_they_do_not_own_and_sees_every_migration(self):
+		foreign_map = _model("PLM Val Analyst", OTHER_PROCESS)
+		other = self._migration().insert().name
+		with self.set_user(ANALYST):
+			mine = self._migration(to_model=foreign_map).insert().name
+			visible = frappe.get_list("Processa Legacy Migration", pluck="name")
+		self.assertIn(mine, visible)
+		self.assertIn(other, visible)
 
 	def test_a_user_without_either_role_cannot_create_a_migration(self):
 		with self.set_user(NOBODY), self.assertRaises(frappe.PermissionError):
