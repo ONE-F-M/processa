@@ -22,6 +22,7 @@ VAL_OPEN, VAL_HOLD, VAL_DONE = "PLM Val Open", "PLM Val Hold", "PLM Val Done"
 OWNER = "_plm_val_owner@example.com"
 OTHER_OWNER = "_plm_val_other@example.com"
 NOBODY = "_plm_val_nobody@example.com"
+ANALYST = "_plm_val_analyst@example.com"
 OWNED_PROCESS, OTHER_PROCESS = "PLM Val Owned", "PLM Val Other"
 
 DRAFT, APPROVED, DONE = "PLM Rep Draft", "PLM Rep Approved", "PLM Rep Done"
@@ -275,6 +276,7 @@ class TestProcessaLegacyMigrationValidation(FrappeTestCase):
 			_user(OWNER, ["Process Owner"])
 			_user(OTHER_OWNER, ["Process Owner"])
 			_user(NOBODY, ["Blogger"])
+			_user(ANALYST, ["Business Analyst"])
 			for process, owner in ((OWNED_PROCESS, OWNER), (OTHER_PROCESS, OTHER_OWNER)):
 				frappe.get_doc(
 					{
@@ -367,6 +369,24 @@ class TestProcessaLegacyMigrationValidation(FrappeTestCase):
 		self._open_record(VAL_HOLD)
 		self._assert_refused(self._migration(), f"{VAL_HOLD} (1)")
 
+	def test_with_no_old_map_it_saves_and_counts_records_no_other_process_runs(self):
+		self.assertFalse(frappe.get_meta("Processa Legacy Migration").get_field("from_model").reqd)
+		for state in (VAL_OPEN, VAL_HOLD):
+			record = frappe.get_doc({"doctype": DT}).insert().name
+			frappe.db.set_value(DT, record, "workflow_state", state)
+		elsewhere = self._open_record(VAL_OPEN)
+		frappe.db.set_value(
+			"BPMN Process Instance",
+			{"context_docname": elsewhere},
+			"process_model",
+			_model("PLM Val Elsewhere", OTHER_PROCESS),
+		)
+		name = self._migration(from_model=None).insert().name
+		stored = frappe.get_doc("Processa Legacy Migration", name)
+		self.assertIsNone(stored.from_model)
+		# The record no instance runs and the two open on the old map of this process; not the one elsewhere.
+		self.assertEqual([(d.old_state, d.record_count) for d in stored.state_map], [(VAL_OPEN, 3)])
+
 	def test_a_target_doctype_without_a_state_field_is_refused(self):
 		old_note, new_note = (
 			_model(f"PLM Val Note {v}", OWNED_PROCESS, doctype="Note") for v in ("Old", "New")
@@ -408,6 +428,15 @@ class TestProcessaLegacyMigrationValidation(FrappeTestCase):
 		with self.set_user(OWNER), self.assertRaises(frappe.PermissionError):
 			self._migration(to_model=foreign_map).insert()
 		self.assertFalse(frappe.db.exists("Processa Legacy Migration", {"to_model": foreign_map}))
+
+	def test_a_business_analyst_migrates_a_process_they_do_not_own_and_sees_every_migration(self):
+		foreign_map = _model("PLM Val Analyst", OTHER_PROCESS)
+		other = self._migration().insert().name
+		with self.set_user(ANALYST):
+			mine = self._migration(to_model=foreign_map).insert().name
+			visible = frappe.get_list("Processa Legacy Migration", pluck="name")
+		self.assertIn(mine, visible)
+		self.assertIn(other, visible)
 
 	def test_a_user_without_either_role_cannot_create_a_migration(self):
 		with self.set_user(NOBODY), self.assertRaises(frappe.PermissionError):
