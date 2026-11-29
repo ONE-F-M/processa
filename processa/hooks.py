@@ -25,7 +25,7 @@ app_include_js = [
 	"/assets/processa/js/one_ai_loader.js",
 	"/assets/processa/js/bpmn_form_actions.js?v=6",
 	"/assets/processa/js/bpmn_list_indicator.js",
-	"/assets/processa/js/bpmn_list_actions.js?v=1",
+	"/assets/processa/js/bpmn_list_actions.js?v=3",
 	"/assets/processa/js/bpmn_cancel_request.js?v=1",
 	# An agent's question appears on the document it is about, whatever
 	# that document is. Loaded for every form rather than bound to one doctype:
@@ -101,6 +101,12 @@ has_permission = {
 override_doctype_class = {
 	"Scheduled Job Type": "processa.overrides.scheduled_job_type.ProcessaScheduledJobType",
 	"Server Script": "processa.overrides.server_script.ProcessaServerScript",
+}
+
+# Helpdesk's built ticket page still calls these by their one_bpmn paths until it is rebuilt.
+override_whitelisted_methods = {
+	"one_bpmn.api.instance_api.get_active_bpmn_tasks": "processa.api.instances.get_active_bpmn_tasks",
+	"one_bpmn.api.instance_api.complete_task": "processa.api.instances.complete_task",
 }
 
 # Document Events
