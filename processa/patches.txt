@@ -470,3 +470,4 @@ processa.patches.v1_0.write_spec_records_assertion_lines #25-11-2026 Write Spec 
 processa.patches.v1_0.verdict_evidence_names_the_assertion #30-11-2026 Compute Verdict adds what a passing criterion's spec asserted, and says when it was checked through the API so there is no video
 processa.patches.v1_0.verdict_carries_checked_failing_and_kind #02-12-2026 Compute Verdict gives each criterion what was checked, the failing assertion and why it could not be tested, so the PR comment can show them
 processa.patches.v1_0.prepare_pr_comment_passes_verdict_fields #02-12-2026 Prepare PR Comment passes the verdict's checked, failing_assertion and reason_kind on to the PR comment
+processa.patches.v1_0.set_pr_link_fills_target_app_and_branch #29-11-2026 Set PR Link fills an empty Target App and Branch on the Work Item from the pull request a developer opens
