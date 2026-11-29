@@ -709,6 +709,13 @@ class TestTheConnectorOperation(unittest.TestCase):
 		])
 		self.assertEqual([item.get("screenshot") for item in filled], ["https://x/1", None, "https://x/2"])
 
+	def test_a_step_naming_a_public_page_sends_its_full_address(self):
+		shot = {"ok": True, "response": {"screenshot_base64": "QUJD"}}
+		items = [{"en": "read the guide", "route": "https://docs.example.com/guide", "element": "h1"}]
+		_result, send, _deleted, filled = self._fill_with_screenshots(items, [shot])
+		self.assertEqual(send.call_args.args[4]["url"], "https://docs.example.com/guide")
+		self.assertEqual(filled[0]["screenshot"], "https://x/1")
+
 	def test_a_step_the_sandbox_could_not_capture_carries_the_reason_and_the_others_are_still_captured(self):
 		answers = [
 			{"ok": True, "response": {"error": "element not found on /app/a: text=Nope"}},

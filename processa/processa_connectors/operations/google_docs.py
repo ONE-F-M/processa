@@ -84,7 +84,7 @@ def fill_branded_template(params, ctx):
 def _capture_step_screenshots(document_id, content, settings, ctx, hosted):
 	"""Give each step that names a route a hosted screenshot, or the reason it has none, and list the hosted file ids.
 
-	The picture is taken in the sandbox, on its test site, with the step's element boxed and the step number beside it.
+	The picture is taken in the sandbox: a path on its test site, or an https address as a public page opened signed out.
 	"""
 	from processa.agents_sandbox.sandbox.ops import sandbox_dispatch
 
