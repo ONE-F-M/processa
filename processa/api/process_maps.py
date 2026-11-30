@@ -26,9 +26,13 @@ def import_bpmn(
 
 
 @frappe.whitelist()
-def validate_bpmn_readiness(xml_content: str, model_name: str = None) -> dict:
-	"""Check everything the map refers to against this site; returns the readiness categories and totals."""
-	return readiness.check_readiness(xml_content, model_name)
+def validate_bpmn_readiness(
+	xml_content: str, model_name: str = None, security_model: str | None = None
+) -> dict:
+	"""Check everything the map refers to against this site; returns the readiness categories and totals.
+
+	security_model names the saved map whose Process holds the script approvals, without the deploy checks."""
+	return readiness.check_readiness(xml_content, model_name, security_model)
 
 
 @frappe.whitelist(methods=["POST"])

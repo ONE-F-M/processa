@@ -9,7 +9,7 @@ from processa.processa_engine.maps.lane_permissions import lane_role_permission_
 from processa.processa_engine.maps.references import extract_bpmn_references, extract_call_activity_refs
 
 
-def check_readiness(xml_content: str, model_name: str = None) -> dict:
+def check_readiness(xml_content: str, model_name: str = None, security_model: str | None = None) -> dict:
 	"""Parse BPMN XML and check all prerequisites against the database."""
 	if not xml_content or not xml_content.strip():
 		frappe.throw(_("BPMN XML content is required"))
@@ -114,9 +114,10 @@ def check_readiness(xml_content: str, model_name: str = None) -> dict:
 	)
 	from processa.ai_agent_security.code_checks.script_validator import NOT_APPROVABLE
 
-	process = model_name and frappe.db.get_value("BPMN Process Model", model_name, "process_name")
+	approvals_model = model_name or security_model
+	process = approvals_model and frappe.db.get_value("BPMN Process Model", approvals_model, "process_name")
 	security_items = []
-	called_scripts = frozenset(model_scripts(model_name)) if model_name else frozenset()
+	called_scripts = frozenset(model_scripts(approvals_model)) if approvals_model else frozenset()
 	requested = {}
 	for finding in collect_script_security_violations(xml_content, process, called_scripts):
 		request = finding["request"]
