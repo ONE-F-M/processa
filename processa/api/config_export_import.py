@@ -17,6 +17,8 @@ AGENT_RECORD_SETS = (
 	("agent_configurations", "AI Agent Configuration"),
 )
 AGENT_DOCTYPES = {doctype for _key, doctype in AGENT_RECORD_SETS}
+# Roles that may carry a script approval across sites in a config import.
+IMPORT_APPROVAL_ROLES = ("System Manager", "Business Analyst")
 
 
 # ============================================
@@ -361,13 +363,15 @@ def import_bpmn_config(config_json: str, model_name: str | None = None) -> dict:
 def _import_script_approval(
 	data: dict, source_site: str, held_back: set, created: list, skipped: list, failed: list
 ):
-	"""Recreate an Approved request from another site; only a System Manager may carry an approval across."""
+	"""Recreate an Approved request from another site; only a System Manager or Business Analyst may."""
 	from processa.ai_agent_security.code_checks.script_gate import approved_request_names
 
 	label = f"{data.get('server_script')} ({data.get('script_task')})"
 	entry = {"name": label, "type": "Script Approval Request"}
-	if "System Manager" not in frappe.get_roles():
-		failed.append({**entry, "reason": _("Only a System Manager can import script approvals.")})
+	if not set(IMPORT_APPROVAL_ROLES) & set(frappe.get_roles()):
+		failed.append(
+			{**entry, "reason": _("Only a System Manager or Business Analyst can import script approvals.")}
+		)
 		return
 	missing = [
 		doctype
