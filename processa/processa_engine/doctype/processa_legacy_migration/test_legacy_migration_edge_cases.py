@@ -45,6 +45,7 @@ from processa.processa_engine.doctype.processa_legacy_migration.test_processa_le
 	with_changes,
 )
 from processa.processa_engine.engine import restore_workflow
+from processa.processa_engine.engine.script_engine import process_of
 from processa.processa_engine.runtime.common import log_task
 
 MAPPING = [(DRAFT, DRAFT), (APPROVED, APPROVED)]
@@ -397,6 +398,17 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 		frappe.cache.delete_value("plm_fast_forward_probe")
 		frappe.db.after_commit.run()
 		self.assertIsNone(frappe.cache.get_value("plm_fast_forward_probe"))
+
+	def test_with_no_old_map_the_walk_s_script_engine_knows_the_process_of_the_new_map(self):
+		# Without an instance, process_of is None and no approved Script Approval Request is found.
+		new_map = self._returning_map("PLM Edge Process Known", ["Approve"], script="step_valid = False")
+		self._on_one_process(new_map)
+		result = self._walk(new_map, DRAFT)
+		engine = result.wf.script_engine
+		self.assertEqual(engine._instance.process_model, new_map)
+		process = frappe.db.get_value("BPMN Process Model", new_map, "process_name")
+		self.assertEqual(process, "PLM Edge Process")
+		self.assertEqual(process_of(engine._instance), process)
 
 	def test_a_run_whose_start_fails_fails_at_once_with_one_error_row(self):
 		name = migration(self.old_map, self.new_map, MAPPING, status="Queued")
