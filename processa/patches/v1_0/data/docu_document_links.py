@@ -70,7 +70,14 @@ def link_problems(rows):
 		field = frappe.get_meta(target).get_field(row["link_fieldname"]) if row["link_fieldname"] else None
 		if not field or field.fieldtype != "Link" or field.options != doctype:
 			problems.append(
-				where + "'" + row["link_fieldname"] + "' on " + target + " is not a Link field to " + doctype + "."
+				where
+				+ "'"
+				+ row["link_fieldname"]
+				+ "' on "
+				+ target
+				+ " is not a Link field to "
+				+ doctype
+				+ "."
 			)
 		if row["table_fieldname"] or row["parent_doctype"]:
 			parent = row["parent_doctype"]
@@ -78,8 +85,14 @@ def link_problems(rows):
 			table_field = None
 			if parent and table and frappe.db.exists("DocType", parent):
 				table_field = frappe.get_meta(parent).get_field(table)
-			if not table_field or table_field.fieldtype not in TABLE_FIELDTYPES or table_field.options != target:
-				problems.append(where + "'" + table + "' on '" + parent + "' is not a table of " + target + ".")
+			if (
+				not table_field
+				or table_field.fieldtype not in TABLE_FIELDTYPES
+				or table_field.options != target
+			):
+				problems.append(
+					where + "'" + table + "' on '" + parent + "' is not a table of " + target + "."
+				)
 	return problems
 
 
@@ -109,12 +122,11 @@ def signature(rows):
 	return sorted(row["group"] + "|" + "|".join(key_of(row)) for row in rows)
 
 
-if not may_change_forms():
-	frappe.throw(_("You are not allowed to change forms through Docu."), frappe.PermissionError)
-
-if raw_links in (None, ""):
+def read_links():
 	frappe.flags["links"] = saved_links() if frappe.db.exists("DocType", doctype) else []
-else:
+
+
+def check_and_write_links():
 	parsed = json.loads(raw_links) if isinstance(raw_links, str) else raw_links
 	problems = link_problems(parsed)
 	if problems:
@@ -128,7 +140,9 @@ else:
 	new_rows = [row for row in wanted if key_of(row) not in current_keys]
 	dropped = [row for row in current if custom and key_of(row) not in wanted_keys]
 	changed = bool(new_rows or dropped) or (custom and signature(wanted) != signature(current))
-	line = "Connections: " + str(len(new_rows)) + " new, " + str(len(wanted) - len(new_rows)) + " already there"
+	line = (
+		"Connections: " + str(len(new_rows)) + " new, " + str(len(wanted) - len(new_rows)) + " already there"
+	)
 	if dropped:
 		line += ", " + str(len(dropped)) + " removed"
 	frappe.flags["preview"] = [line + "."] if wanted or dropped else []
@@ -140,3 +154,12 @@ else:
 		else:
 			write_standard(new_rows)
 	frappe.flags["modified"] = str(frappe.db.get_value("DocType", doctype, "modified"))
+
+
+if not may_change_forms():
+	frappe.throw(_("You are not allowed to change forms through Docu."), frappe.PermissionError)
+
+if raw_links in (None, ""):
+	read_links()
+else:
+	check_and_write_links()
