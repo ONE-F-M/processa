@@ -115,6 +115,8 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
 import { Autocomplete, Button, ErrorMessage, LoadingIndicator, frappeRequest } from "frappe-ui"
 import { Icon } from "@iconify/vue"
 
+const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s
+
 const API = "/api/method/processa.api.insights"
 const SEARCH_DELAY_MS = 250
 
