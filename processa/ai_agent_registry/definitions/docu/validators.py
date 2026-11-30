@@ -239,7 +239,6 @@ def validate_doctype_ir(ir: dict, existing_fieldnames: set | None = None) -> dic
 	violations.extend(_permission_violations(ir.get("permissions")))
 	violations.extend(_autoname_violations(ir.get("autoname")))
 	violations.extend(_fetch_from_violations(ir))
-	violations.extend(_seed_violations(ir))
 
 	return {
 		"valid": not violations,
@@ -317,69 +316,6 @@ def _fetch_from_violations(ir: dict) -> list:
 			out.append(
 				_("'{0}': fetch_from '{1}' reads '{2}', which {3} does not have.").format(label, fetch, target, linked)
 			)
-	return out
-
-
-def seed_key_field(ir: dict) -> str | None:
-	"""The field seed records are matched on: the autoname field, or name when the DocType prompts for one."""
-	autoname = (ir.get("autoname") or "").strip()
-	if not autoname and frappe.db.exists("DocType", (ir.get("doctype_name") or "").strip()):
-		autoname = frappe.db.get_value("DocType", ir["doctype_name"].strip(), "autoname") or ""
-	if autoname.startswith("field:"):
-		return autoname[len("field:"):]
-	return "name" if autoname.lower() == "prompt" else None
-
-
-def _seed_violations(ir: dict) -> list:
-	"""Check each seed record against the DocType's own fields; every message names the record."""
-	records = ir.get("seed_records")
-	if records is None:
-		return []
-	if not isinstance(records, list):
-		return ["'seed_records' must be a list."]
-	if not records:
-		return []
-	if len(records) > 200:
-		return [f"Too many seed records ({len(records)}); maximum is 200."]
-	key = seed_key_field(ir)
-	if not key:
-		return ["Seed records need the DocType to be named by a field ('field:fieldname') or to prompt for a name."]
-	fields = {
-		f["fieldname"].strip(): f
-		for f in ir.get("fields") or []
-		if isinstance(f, dict)
-		and (f.get("fieldname") or "").strip()
-		and f.get("fieldtype") not in _LAYOUT_FIELDTYPES | _TABLE_FIELDTYPES
-	}
-	if key != "name" and key not in fields:
-		return [f"Seed records are matched on '{key}', which is not a field of this DocType."]
-	out, keys, uniques = [], set(), {}
-	for pos, rec in enumerate(records, 1):
-		if not isinstance(rec, dict):
-			out.append(f"Seed record #{pos} is not an object.")
-			continue
-		value = str(rec.get(key) if rec.get(key) is not None else "").strip()
-		label = f'Seed record "{value}"' if value else f"Seed record #{pos}"
-		if not value:
-			out.append(f"{label} has no '{key}'.")
-		elif value in keys:
-			out.append(f"{label} is listed twice.")
-		keys.add(value)
-		for fieldname, field in fields.items():
-			given = rec.get(fieldname)
-			empty = given in (None, "")
-			if field.get("reqd") and empty and not field.get("default"):
-				out.append(f"{label} is missing the required field '{fieldname}'.")
-			if empty:
-				continue
-			if field.get("unique") and uniques.setdefault((fieldname, str(given)), label) != label:
-				out.append(f"{label} repeats {fieldname} '{given}' of {uniques[(fieldname, str(given))]}.")
-			choices = [c.strip() for c in (field.get("options") or "").split("\n") if c.strip()]
-			if field.get("fieldtype") == "Select" and choices and str(given) not in choices:
-				out.append(f"{label}: '{given}' is not an option of '{fieldname}'.")
-		out.extend(
-			f"{label} has '{fn}', which is not a field of this DocType." for fn in rec if fn != "name" and fn not in fields
-		)
 	return out
 
 

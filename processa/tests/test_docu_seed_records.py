@@ -3,14 +3,11 @@
 """Docu seeds starting records once, names the record that breaks a rule, and never touches what exists."""
 import json
 import shutil
-from unittest.mock import patch as mock_patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.docu.validators import validate_doctype_ir
-from processa.api.docu import apply_doctype, preview_doctype
-from processa.tests.library import library
+from processa.api.docu_seed import apply_doctype, preview_doctype, seed_violations
 
 DT = "Docu Seed Probe"
 MODULE = "Processa Engine"
@@ -70,16 +67,15 @@ class TestDocuSeedRecords(FrappeTestCase):
 
 	def test_a_missing_mandatory_value_is_refused_by_the_gate_and_names_the_record(self):
 		bad = {"vehicle_type": "Truck", "code": "TR"}
-		verdict = validate_doctype_ir(_ir([SEDAN, bad]))
-		self.assertFalse(verdict["valid"])
-		self.assertIn('Seed record "Truck" is missing the required field \'category\'', verdict["violations"][0])
+		problems = seed_violations(_ir([SEDAN, bad]))
+		self.assertIn('Seed record "Truck" is missing the required field \'category\'', problems[0])
 		with self.assertRaises(frappe.ValidationError):
 			self._apply(_ir([SEDAN, bad]))
 		self.assertFalse(frappe.db.exists("DocType", DT))
 
 	def test_a_unique_clash_inside_the_list_names_the_record(self):
-		verdict = validate_doctype_ir(_ir([SEDAN, dict(SUV, code="SD")]))
-		self.assertIn('Seed record "SUV" repeats code', " ".join(verdict["violations"]))
+		problems = seed_violations(_ir([SEDAN, dict(SUV, code="SD")]))
+		self.assertIn('Seed record "SUV" repeats code', " ".join(problems))
 
 	def test_a_unique_clash_with_an_existing_record_fails_by_name_and_keeps_the_rest(self):
 		self._apply(_ir([SEDAN]))
@@ -89,14 +85,13 @@ class TestDocuSeedRecords(FrappeTestCase):
 		self.assertEqual(self._names(), ["Sedan"])
 
 	def test_a_value_outside_the_select_options_and_an_unknown_field_are_refused(self):
-		verdict = validate_doctype_ir(_ir([dict(SEDAN, category="Boat", colour="Red")]))
-		text = " ".join(verdict["violations"])
+		text = " ".join(seed_violations(_ir([dict(SEDAN, category="Boat", colour="Red")])))
 		self.assertIn("'Boat' is not an option of 'category'", text)
 		self.assertIn("has 'colour', which is not a field", text)
 
 	def test_a_naming_rule_that_cannot_be_matched_is_refused(self):
-		verdict = validate_doctype_ir(_ir([SEDAN], autoname=""))
-		self.assertIn("Seed records need the DocType to be named", " ".join(verdict["violations"]))
+		problems = seed_violations(_ir([SEDAN], autoname=""))
+		self.assertIn("Seed records need the DocType to be named", " ".join(problems))
 
 	def test_the_preview_counts_new_and_existing_records(self):
 		before = preview_doctype(json.dumps(_ir([SEDAN, SUV])))
@@ -106,11 +101,15 @@ class TestDocuSeedRecords(FrappeTestCase):
 		self.assertEqual((after["seed_total"], after["seed_new"], after["seed_existing"]), (2, 1, 1))
 		self.assertIn("2 seed record(s)", after["summary"])
 
-	def test_lib_schema_gives_the_same_verdict_as_the_validators(self):
-		ir = _ir([SEDAN, {"vehicle_type": "Truck"}, dict(SUV, category="Boat")])
-		found = library("docu_lib_schema.py").validate_doctype_ir(ir)
-		self.assertTrue(found["violations"])
-		self.assertEqual(found, validate_doctype_ir(ir))
+	def test_the_docu_endpoints_are_routed_to_the_seed_versions(self):
+		routed = frappe.get_hooks("override_whitelisted_methods")
+		for method in ("preview_doctype", "apply_doctype", "approve_doctype_change"):
+			self.assertEqual(routed[f"processa.api.docu.{method}"], [f"processa.api.docu_seed.{method}"])
+
+	def test_the_preview_refuses_a_bad_record_by_name(self):
+		out = preview_doctype(json.dumps(_ir([SEDAN, {"vehicle_type": "Truck"}])))
+		self.assertFalse(out["valid"])
+		self.assertIn('Seed record "Truck"', out["violations"][0])
 
 
 class TestDocuWritesSeedRecordsPatch(FrappeTestCase):
@@ -128,15 +127,11 @@ class TestDocuWritesSeedRecordsPatch(FrappeTestCase):
 		)
 		if patch.SHAPE_OLD not in (writer_prompt or "") or patch.INTENT_OLD not in (classifier or ""):
 			self.skipTest("this site's Docu prompts do not carry the anchors the patch edits")
-		with mock_patch.object(patch, "_ensure_library") as ensure:
-			patch.execute()
-		ensure.assert_called_once()
-		self.assertEqual(ensure.call_args.args[0], patch.LIBRARY)
+		patch.execute()
 		prompt = frappe.db.get_value("AI Agent Configuration", writer, "system_prompt")
 		self.assertEqual(prompt.count('"seed_records": [ ... ]'), 1)
 		enabled = frappe.get_all("AI Agent Enabled Skill", filters={"parent": writer}, pluck="skill")
 		self.assertEqual(enabled.count(patch.SKILL), 1)
-		with mock_patch.object(patch, "_ensure_library"):
-			patch.execute()
+		patch.execute()
 		self.assertEqual(frappe.db.get_value("AI Agent Configuration", writer, "system_prompt"), prompt)
 		self.assertEqual(frappe.get_all("AI Agent Enabled Skill", filters={"parent": writer}, pluck="skill").count(patch.SKILL), 1)

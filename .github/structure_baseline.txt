@@ -24,8 +24,6 @@ private-import processa/patches/v1_0/docu_reserved_fields_are_not_new_fields.py 
 private-import processa/patches/v1_0/docu_tool_scripts_use_shared_helpers.py processa.patches.v1_0.chat_agents_post_failed_turn_error._edit_script
 private-import processa/patches/v1_0/docu_writer_tools_record_their_timing.py processa.patches.v1_0.chat_agents_post_failed_turn_error._edit_script
 private-import processa/patches/v1_0/docu_writes_list_view_scripts.py processa.patches.v1_0.chat_agents_post_failed_turn_error._edit_script
-private-import processa/patches/v1_0/docu_writes_seed_records.py processa.patches.v1_0.logix_helpers_move_to_libraries._ensure_library
-private-import processa/patches/v1_0/docu_writes_seed_records.py processa.patches.v1_0.seed_logix_skills._upsert_skill
 private-import processa/patches/v1_0/fill_doctype_change_approvers.py processa.api.docu._approvers_for
 private-import processa/patches/v1_0/frontend_agent_deletes_files.py processa.patches.v1_0.frontend_agent_reads_in_windows._edit_named
 private-import processa/patches/v1_0/frontend_agent_deletes_files.py processa.patches.v1_0.seed_frontend_agent_eval_suite._fixture_task
@@ -86,11 +84,10 @@ size processa/ai_agent_memory/tools.py 1126
 size processa/ai_agent_observability/observability.py 1319
 size processa/agents_sandbox/sandbox/ops.py 1217
 size processa/api/a2a.py 1241
-size processa/api/docu.py 1632
+size processa/api/docu.py 1494
 size processa/api/production_review.py 866
 size processa/api/security.py 860
 size processa/api/server_scripts.py 932
-size processa/patches/v1_0/data/docu_lib_schema.py 1013
 size processa/patches/v1_0/inline_logix_tool_scripts.py 835
 size processa/patches/v1_0/inline_prosally_tool_scripts.py 1419
 size processa/patches/v1_0/seed_google_connectors.py 844

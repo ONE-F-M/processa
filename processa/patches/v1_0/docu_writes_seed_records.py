@@ -1,21 +1,18 @@
 # Copyright (c) 2026, one-fm and contributors
 """Docu can design starting records for a master or Select-option DocType.
 
-The IR carries an optional seed_records list. Docu: Lib Schema checks it, the preview counts it and apply creates
-the records that are not there yet. This patch brings the library to the site and teaches the schema writer
-and the intent classifier that the key exists. A site without the Docu records is left alone, and a second run
+The IR carries an optional seed_records list. processa.api.docu_seed checks it, the preview counts it and apply
+creates the records that are not there yet. This patch adds the skill that explains the key and teaches the schema
+writer and the intent classifier it exists. A site without the Docu records is left alone, and a second run
 changes nothing.
 """
 
 import frappe
 
 from processa.patches.v1_0.chat_agents_post_failed_turn_error import apply_edit
-from processa.patches.v1_0.logix_helpers_move_to_libraries import DATA, _ensure_library
 from processa.patches.v1_0.seed_docu_skills import WRITER_AGENT_ID
-from processa.patches.v1_0.seed_logix_skills import _upsert_skill
 
 AGENT_ID = "docu_agent"
-LIBRARY = "Docu: Lib Schema"
 SKILL = "doctype-seed-records"
 
 SHAPE_OLD = (
@@ -74,13 +71,21 @@ EDITS = (
 
 
 def execute():
-	if frappe.db.exists("Server Script", LIBRARY):
-		_ensure_library(LIBRARY, (DATA / "docu_lib_schema.py").read_text())
-	_upsert_skill(SKILL_DOC)
+	_upsert_skill()
 	for agent_id, target, old, new in EDITS:
 		name = frappe.db.get_value("AI Agent Configuration", {"agent_id": agent_id}, "name")
 		if name:
 			_edit_prompt(frappe.get_doc("AI Agent Configuration", name), target, old, new)
+
+
+def _upsert_skill() -> None:
+	doc = frappe.get_doc("AI Skill", SKILL) if frappe.db.exists("AI Skill", SKILL) else frappe.new_doc("AI Skill")
+	if (doc.description, doc.body, doc.status) == (SKILL_DOC["description"], SKILL_DOC["body"], "Active"):
+		return
+	if doc.is_new():
+		doc.skill_name, doc.tier = SKILL, "Draft-Only"
+	doc.description, doc.body, doc.status = SKILL_DOC["description"], SKILL_DOC["body"], "Active"
+	doc.save(ignore_permissions=True)  # patch: Docu's own skill
 
 
 def _edit_prompt(config, target: str, old: str, new: str) -> None:
