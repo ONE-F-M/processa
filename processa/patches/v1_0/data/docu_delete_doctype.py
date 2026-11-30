@@ -14,7 +14,7 @@ if not confirm:
 	frappe.throw(
 		_(
 			"Deleting {0} permanently removes {1} record(s) and cannot be undone. Confirm the deletion to proceed."
-		).format(doctype, preview["total_records"]),
+		).replace("{0}", doctype).replace("{1}", str(preview["total_records"])),
 		title=_("Confirm data loss"),
 	)
 
@@ -22,9 +22,6 @@ children = [child["name"] for child in preview["child_doctypes"]]
 frappe.delete_doc("DocType", doctype, ignore_permissions=True)
 for child in children:
 	frappe.delete_doc("DocType", child, ignore_permissions=True)
-for name in [doctype] + children:
-	frappe.clear_cache(doctype=name)
-frappe.clear_cache()
 
 frappe.flags["status"] = "deleted"
 frappe.flags["doctype"] = doctype

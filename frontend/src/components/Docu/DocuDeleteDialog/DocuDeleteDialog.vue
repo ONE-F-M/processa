@@ -83,6 +83,8 @@ import { computed, watch } from "vue";
 import { Button, ErrorMessage, FormControl } from "frappe-ui";
 import { referenceLines, useDocuDelete } from "@/composables/Docu/useDocuDelete";
 
+const __ = window.__ && typeof window.__ === "function" ? window.__ : (s) => s;
+
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
 	doctype: { type: String, default: "" },

@@ -110,6 +110,8 @@ import { useDocuTree } from "@/composables/Docu/useDocuTree";
 import { cardRegistry } from "@/utils/cardRegistry";
 import { serverMessage } from "@/utils/serverMessage.js";
 
+const __ = window.__ && typeof window.__ === "function" ? window.__ : (s) => s;
+
 const props = defineProps({
 	element: { type: Object, default: null },
 	doctype: { type: String, default: "" },

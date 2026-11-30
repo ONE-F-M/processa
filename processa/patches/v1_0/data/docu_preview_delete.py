@@ -2,6 +2,12 @@
 # 'Docu: Delete Doctype'. Lists what deleting a custom DocType would lose and what still uses it. It changes nothing.
 # Names start with no underscore because the API sandbox refuses them.
 # ruff: noqa: F821
+def fmt(text, *args):
+	for i, value in enumerate(args):
+		text = text.replace("{%d}" % i, str(value))
+	return text
+
+
 doctype = (frappe.form_dict.get("doctype") or "").strip()
 
 # Who may delete: System Manager or a role on the Docu Agent's allowed roles. A Process Owner alone is not enough.
@@ -21,12 +27,12 @@ may = frappe.session.user != "Guest" and (
 if not may:
 	frappe.throw(_("You are not allowed to delete DocTypes through Docu."), frappe.PermissionError)
 if not doctype or not frappe.db.exists("DocType", doctype):
-	frappe.throw(_("DocType {0} was not found.").format(doctype), frappe.DoesNotExistError)
+	frappe.throw(fmt(_("DocType {0} was not found."), doctype), frappe.DoesNotExistError)
 
 linking = ["Link", "Table", "Table MultiSelect"]
 refusal = None
 if not frappe.db.get_value("DocType", doctype, "custom"):
-	refusal = _("{0} is a standard DocType and cannot be deleted.").format(doctype)
+	refusal = fmt(_("{0} is a standard DocType and cannot be deleted."), doctype)
 
 # Inline child DocTypes Docu made for this parent: custom child tables named after it and used by no other DocType.
 candidates = frappe.get_all(
@@ -111,21 +117,21 @@ record_count = 0 if frappe.db.get_value("DocType", doctype, "issingle") else fra
 lost = record_count + sum(child["record_count"] for child in child_doctypes)
 
 blockers = [
-	_("{0} field “{1}” in {2}").format(r["fieldtype"], r["label"], r["doctype"]) for r in link_fields
+	fmt(_("{0} field “{1}” in {2}"), r["fieldtype"], r["label"], r["doctype"]) for r in link_fields
 ] + [
-	_("{0} {1} (listed through {2})").format(r["type"], r["name"], r["via"]) for r in process_references
+	fmt(_("{0} {1} (listed through {2})"), r["type"], r["name"], r["via"]) for r in process_references
 ]
 if refusal:
 	warnings = [refusal]
 elif blockers:
 	warnings = [
-		_("{0} cannot be deleted while it is still in use by:").format(doctype)
+		fmt(_("{0} cannot be deleted while it is still in use by:"), doctype)
 		+ "<br>"
 		+ "<br>".join(blockers)
 	]
 else:
 	warnings = [
-		_("Deleting {0} permanently removes {1} record(s) and cannot be undone.").format(doctype, lost)
+		fmt(_("Deleting {0} permanently removes {1} record(s) and cannot be undone."), doctype, lost)
 	]
 
 frappe.flags["doctype"] = doctype

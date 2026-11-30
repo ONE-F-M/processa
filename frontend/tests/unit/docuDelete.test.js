@@ -5,6 +5,13 @@ vi.mock("frappe-ui", () => ({ frappeRequest }));
 
 import { referenceLines, useDocuDelete } from "../../src/composables/Docu/useDocuDelete.js";
 
+// Node has no DOMParser; this one strips tags, which is all these cases need.
+globalThis.DOMParser ??= class {
+	parseFromString(html) {
+		return { body: { textContent: html.replace(/<[^>]*>/g, "") } };
+	}
+};
+
 const OK = { doctype: "Vehicle", deletable: true, link_fields: [], process_references: [] };
 const BLOCKED = {
 	doctype: "Vehicle",
