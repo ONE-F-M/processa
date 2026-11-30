@@ -455,4 +455,5 @@ processa.patches.v1_0.prosally_operations_libraries_refresh #28-11-2026 ProsAlly
 processa.patches.v1_0.prosally_stage_replies_scoped_confirmation #28-11-2026 ProsAlly Lib Stage Replies answers a yes that has nothing to confirm and keeps the clarifier's options to the open map
 processa.patches.v1_0.add_manual_screenshot_operation_fields #26-11-2026 Fill branded template takes a screenshots setting, and prepare_site can serve a run that has no pull request
 processa.patches.v1_0.docu_writes_seed_records #30-11-2026 Docu can design starting records for a master or Select-option DocType: the library checks them, the writer and classifier know the seed_records key
+processa.patches.v1_0.docu_delete_doctype_scripts #30-11-2026 Docu gets two API scripts that preview and perform the deletion of a custom DocType
 processa.patches.v1_0.docu_rename_doctype_scripts #30-11-2026 Docu gets two API scripts that preview and perform the rename of a custom DocType

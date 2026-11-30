@@ -149,19 +149,6 @@ def _squash(text: str) -> str:
 	return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
-def _extent(drawing: ET.Element) -> tuple:
-	"""The left, top, right and bottom edges of everything drawn under drawing."""
-	dc, di = "{" + NS["dc"] + "}", "{" + NS["di"] + "}"
-	xs, ys = [], []
-	for b in drawing.iter(dc + "Bounds"):
-		xs += [float(b.get("x")), float(b.get("x")) + float(b.get("width"))]
-		ys += [float(b.get("y")), float(b.get("y")) + float(b.get("height"))]
-	for p in drawing.iter(di + "waypoint"):
-		xs.append(float(p.get("x")))
-		ys.append(float(p.get("y")))
-	return min(xs), min(ys), max(xs), max(ys)
-
-
 def _make_room(plane: ET.Element, step_shape: ET.Element, edges: tuple, dw: float, dh: float) -> None:
 	"""Move what is right of the step by dw and what is below it by dh; widen and heighten the lanes and pool."""
 	dc, bpmndi = "{" + NS["dc"] + "}", "{" + NS["bpmndi"] + "}"
