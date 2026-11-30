@@ -337,6 +337,11 @@ READ_ONLY_TOOLS = {
 }
 
 
+# Tools whose arguments are free-text labels from a process, never record types. A label that happens to
+# equal a protected DocType name must not read as a call that acts on that DocType.
+TEXT_ARGUMENT_TOOLS = {"scan_codebase_for_process"}
+
+
 def permission_type_for(tool_name: str) -> str:
 	"""Which Frappe permission a call through ``tool_name`` should require."""
 	return "read" if (tool_name or "").strip().lower() in READ_ONLY_TOOLS else "write"
@@ -416,7 +421,7 @@ def evaluate(tool_name: str, arguments: dict, agent_config: str | None = None) -
 			reason = rule["message"] or f"{breach}."
 			return _decide(rule, reason)
 
-		hits = _restricted_hits(arguments, rule["doctypes"])
+		hits = [] if tool_lower in TEXT_ARGUMENT_TOOLS else _restricted_hits(arguments, rule["doctypes"])
 		if not hits:
 			continue
 

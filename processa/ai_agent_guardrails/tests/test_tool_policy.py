@@ -129,6 +129,20 @@ class TestWhatTheModelIsTold(FrappeTestCase):
 		self.assertIn("'scan_codebase_for_process'", str(caught.exception))
 
 
+class TestTextArgumentTools(FrappeTestCase):
+	def setUp(self):
+		_make_rule()
+		self.addCleanup(tp.clear_rule_cache)
+
+	def test_a_process_label_equal_to_a_protected_doctype_does_not_block_the_scan(self):
+		doctype = "ZZ Protected Alpha"
+		self.assertTrue(tp.evaluate("scan_codebase_for_process", {"process_elements": [doctype]}).allowed)
+
+	def test_the_same_value_still_blocks_a_tool_that_acts_on_records(self):
+		doctype = "ZZ Protected Alpha"
+		self.assertFalse(tp.evaluate("update_record", {"doctype": doctype}).allowed)
+
+
 class TestAgentScoping(FrappeTestCase):
 	def setUp(self):
 		_make_rule()
