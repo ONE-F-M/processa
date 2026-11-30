@@ -81,6 +81,16 @@ class TestLogixLibraryContract(FrappeTestCase):
 		self.assertIn('if _valid and shape_kind == "script_task" and not _is_library:', once)
 		self.assertEqual(contract_patch.review_script(once), once)
 
+	def test_review_script_skips_the_dry_run_when_it_also_checks_the_python_block(self):
+		script = (
+			'_contract_skill = "bpmn-agent-tool-contract" if shape_kind == "agent_tool" else "bpmn-script-task-contract"\n'
+			'    if _valid and _py_block and shape_kind == "script_task":\n'
+			"        dry_run(code, turn)\n"
+		)
+		once = contract_patch.review_script(script)
+		self.assertIn('if _valid and _py_block and shape_kind == "script_task" and not _is_library:', once)
+		self.assertEqual(contract_patch.review_script(once), once)
+
 	def test_review_script_without_the_contract_line_is_unchanged(self):
 		script = 'if _valid and shape_kind == "script_task":\n    dry_run(code, turn)\n'
 		self.assertEqual(contract_patch.review_script(script), script)
