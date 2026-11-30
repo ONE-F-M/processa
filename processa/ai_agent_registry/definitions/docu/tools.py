@@ -4,11 +4,10 @@ docu's form builder reads and diffs through the same functions.
 """
 
 import json
-import re
 
 import frappe
 
-from processa.ai_agent_registry.definitions.docu.validators import RESERVED_FIELDNAMES, validate_doctype_ir
+from processa.ai_agent_registry.definitions.docu.validators import validate_doctype_ir
 from processa.ai_agent_registry.definitions.shared.helpers import tool_envelope
 
 
@@ -227,17 +226,3 @@ def diff_ir(original: dict, modified: dict) -> dict:
 		lines.append(f"~ change '{c['fieldname']}' ({attrs})")
 
 	return {"added": added, "removed": removed, "changed": changed, "summary": "\n".join(lines)}
-
-
-REMOVAL_WORDS = re.compile(r"\b(?:remove|delete|drop|get\s+rid\s+of|take\s+out|replace|without)\b", re.I)
-
-
-def _asked_to_remove(field: dict, request: str) -> bool:
-	"""Whether request asks to remove field by its label or fieldname; never for a reserved field."""
-	if field["fieldname"] in RESERVED_FIELDNAMES:
-		return False
-	if not REMOVAL_WORDS.search(request):
-		return False
-	names = {(field.get("label") or "").strip(), field["fieldname"].replace("_", " ")}
-	names.discard("")
-	return any(re.search(r"\b" + re.escape(name) + r"\b", request, re.I) for name in names)

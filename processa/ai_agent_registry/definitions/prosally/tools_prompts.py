@@ -119,13 +119,3 @@ def dms_answer_output(conversation: str, question: str, instance=None) -> dict |
 def _documents_named(documents: list, names) -> list:
 	wanted = {str(name).strip().lower() for name in names or []}
 	return [d for d in documents if {(d.get("document_code") or "").lower(), (d.get("title") or "").lower()} & wanted]
-
-
-def _capped_lines(items: list, limit: int) -> str:
-	"""The first limit items one per line, then a line saying how many more were not listed."""
-	lines = ["- " + item for item in items[:limit]]
-	if len(items) > limit:
-		lines.append(_("and {0} more not listed here").format(len(items) - limit))
-	return "\n".join(lines)
-
-

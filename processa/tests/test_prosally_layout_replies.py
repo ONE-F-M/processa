@@ -7,7 +7,6 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import tools_review
 from processa.patches.v1_0 import seed_prosally_layout_regression_cases as seed
 
 NODES = [{"id": "g1", "name": "Recruiter Action?"}, {"id": "g2", "name": "Requester Action?"}]
@@ -139,7 +138,7 @@ class TestConvergingLines(FrappeTestCase):
 			"g": '<dc:Bounds x="100" y="0" width="50" height="50" />',
 		}
 
-		route = tools_review._route("a", flows, drawn, {"g"})
+		route = library("prosally_lib_layout.py")._route("a", flows, drawn, {"g"})
 
 		self.assertEqual(route, [("0", "0"), ("90", "0"), ("90", "25"), ("125", "25"), ("200", "25")])
 
