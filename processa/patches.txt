@@ -471,3 +471,8 @@ processa.patches.v1_0.prepare_pr_comment_passes_verdict_fields #02-12-2026 Prepa
 processa.patches.v1_0.frontend_agent_names_processa #24-11-2026 the Frontend Agent prompt names processa and processa/frontend/src instead of one_bpmn, so the deploy's one_bpmn check passes
 processa.patches.v1_0.frontend_agent_config_names_processa #24-11-2026 the Frontend Agent configuration prompt names processa, so after_migrate stops writing one_bpmn back onto its map
 processa.patches.v1_0.write_spec_records_assertion_lines #25-11-2026 Write Spec records the assertion lines of the spec it wrote, so Run Specs finds them and stops answering "No spec was written" on a site that took the older script
+processa.patches.v1_0.frontend_agent_names_processa #24-11-2026 the Frontend Agent prompt names processa and processa/frontend/src instead of one_bpmn, so the deploy's one_bpmn check passes
+processa.patches.v1_0.frontend_agent_config_names_processa #24-11-2026 the Frontend Agent configuration prompt names processa, so after_migrate stops writing one_bpmn back onto its map
+processa.patches.v1_0.write_spec_records_assertion_lines #25-11-2026 Write Spec records the assertion lines of the spec it wrote, so Run Specs finds them and stops answering "No spec was written" on a site that took the older script
+processa.patches.v1_0.set_pr_link_fills_target_app_and_branch #29-11-2026 Set PR Link fills an empty Target App and Branch on the Work Item from the pull request a developer opens
+processa.patches.v1_0.verdict_evidence_names_the_assertion #30-11-2026 Compute Verdict adds what a passing criterion's spec asserted, and says when it was checked through the API so there is no video
