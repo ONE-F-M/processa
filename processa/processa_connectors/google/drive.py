@@ -148,7 +148,7 @@ def _direct_user_grants(service, file_id: str) -> dict:
 		service.permissions()
 		.list(
 			fileId=file_id,
-			fields="permissions(id,type,role,emailAddress,permissionDetails(inherited,inheritedFrom))",
+			fields="permissions(id,type,role,emailAddress,permissionDetails(inherited,inheritedFrom,role))",
 			supportsAllDrives=True,
 		)
 		.execute()
@@ -171,6 +171,8 @@ def _inherited_only(perm: dict) -> bool:
 
 # Roles that own or organize a file (on a Shared Drive the drive itself); Drive refuses to delete them.
 STRUCTURAL_ROLES = ("owner", "organizer", "fileOrganizer")
+# Drive roles from least to most access.
+_ROLE_RANK = ("reader", "commenter", "writer", "fileOrganizer", "organizer", "owner")
 
 
 def revoke_permissions(
@@ -191,7 +193,7 @@ def revoke_permissions(
 		service.permissions()
 		.list(
 			fileId=file_id,
-			fields="permissions(id,type,role,emailAddress,domain,permissionDetails(inherited,inheritedFrom))",
+			fields="permissions(id,type,role,emailAddress,domain,permissionDetails(inherited,inheritedFrom,role))",
 			supportsAllDrives=True,
 		)
 		.execute()
@@ -222,10 +224,20 @@ def revoke_permissions(
 			if (target or "").lower() != match.lower():
 				continue
 
+		inherited = [d.get("role") for d in perm.get("permissionDetails") or [] if d.get("inherited")]
 		try:
-			service.permissions().delete(
-				fileId=file_id, permissionId=perm["id"], supportsAllDrives=True
-			).execute()
+			if inherited:
+				# Drive will not delete a shared drive member's own grant; dropping it to the inherited role removes it.
+				service.permissions().update(
+					fileId=file_id,
+					permissionId=perm["id"],
+					body={"role": max(inherited, key=_ROLE_RANK.index)},
+					supportsAllDrives=True,
+				).execute()
+			else:
+				service.permissions().delete(
+					fileId=file_id, permissionId=perm["id"], supportsAllDrives=True
+				).execute()
 			removed.append(perm)
 		except Exception as e:
 			skipped.append(dict(perm, reason=str(e)))
