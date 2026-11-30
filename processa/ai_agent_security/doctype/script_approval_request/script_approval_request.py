@@ -37,10 +37,13 @@ class ScriptApprovalRequest(Document):
 		script_task: DF.Data
 		script_task_label: DF.Data | None
 		server_script: DF.Link
-		source: DF.Literal["Requested", "Shipped by patch"]
+		source: DF.Literal["Requested", "Shipped by patch", "Imported"]
 		status: DF.Literal["Pending Review", "Pending Approval", "Approved", "Rejected"]
 	# end: auto-generated types
 	def before_insert(self):
+		# An approval carried from another site by a System Manager keeps the items and status it arrived with.
+		if self.flags.imported_approval:
+			return
 		script = frappe.get_doc("Server Script", self.server_script)
 		script.check_permission("read")
 		self.refuse_second_open_request()

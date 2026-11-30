@@ -72,6 +72,7 @@ const props = defineProps({
 			agent_configurations: 0,
 			ai_skills: 0,
 			agent_tools: 0,
+			script_approval_requests: 0,
 		}),
 	},
 });
@@ -127,6 +128,13 @@ const configOptions = ref([
 		key: "agent_tools",
 		label: "AI Agent Tools",
 		description: "Tools those skills allow",
+		checked: true,
+		count: 0,
+	},
+	{
+		key: "script_approval_requests",
+		label: "Script Approval Requests",
+		description: "Approved requests for this map's script tasks; only a System Manager can import them",
 		checked: true,
 		count: 0,
 	},
