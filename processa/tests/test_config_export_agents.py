@@ -432,7 +432,7 @@ class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
 		result = import_bpmn_config(json.dumps(payload))
 
 		self.assertEqual(result["created"], [])
-		self.assertIn("System Manager", result["failed"][0]["error"])
+		self.assertIn("System Manager", result["failed"][0]["reason"])
 
 	def test_an_approval_for_a_script_this_site_lacks_is_reported(self):
 		payload = {"script_approval_requests": self.exported()}
@@ -441,7 +441,7 @@ class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
 		result = import_bpmn_config(json.dumps(payload))
 
 		self.assertEqual(result["created"], [])
-		self.assertIn("Server Script", result["failed"][0]["error"])
+		self.assertIn("Server Script", result["failed"][0]["reason"])
 
 	def test_an_approval_waits_while_its_script_differs_on_this_site(self):
 		payload = {
@@ -453,7 +453,7 @@ class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
 		result = import_bpmn_config(json.dumps(payload))
 
 		self.assertEqual(names(result["created"], "Script Approval Request"), set())
-		self.assertIn("confirm the overwrite", result["failed"][0]["error"])
+		self.assertIn("confirm the overwrite", result["failed"][0]["reason"])
 
 	def test_an_imported_approval_starts_no_review(self):
 		payload = {"script_approval_requests": self.exported()}
@@ -467,3 +467,23 @@ class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
 			[c for c in trigger.call_args_list if c.args[0].doctype == "Script Approval Request"]
 		)
 		self.assertEqual(frappe.db.get_value("Script Approval Request", name, "status"), "Approved")
+
+	def test_an_approval_belongs_to_the_process_of_the_map_it_is_imported_into(self):
+		payload = {"script_approval_requests": self.exported()}
+		payload["script_approval_requests"][0]["process_name"] = "A Process Only The Source Site Has"
+		target = f"Approval Import Target {frappe.generate_hash(length=6)}"
+		frappe.get_doc(
+			{
+				"doctype": "Process",
+				"process_name": target,
+				"description": "x",
+				"process_owner": "Administrator",
+			}
+		).insert()
+		frappe.db.set_value("BPMN Process Model", self.model, "process_name", target)
+		from processa.ai_agent_security.code_checks.script_gate import approved_request_names
+
+		result = import_bpmn_config(json.dumps(payload), self.model)
+
+		self.assertEqual(result["failed"], [])
+		self.assertIn("frappe.get_all", approved_request_names(target, "check", self.script))
