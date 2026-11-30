@@ -1,126 +1,109 @@
 <template>
 	<div class="space-y-6">
-		<!-- Work Item picker -->
-		<div class="flex flex-wrap gap-3 items-center">
-			<div class="w-80">
-				<RecordPicker
-					v-model="selectedWorkItem"
-					:fetch-options="searchWorkItems"
-					placeholder="Search Orchestrator Work Items…"
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
+			<div class="w-full sm:w-96">
+				<Autocomplete
+					v-model="selected"
+					:options="options"
+					:placeholder="__('Select a Work Item')"
+					@update:query="onQuery"
 				/>
 			</div>
+			<Button
+				v-if="selected"
+				variant="outline"
+				:label="__('Refresh')"
+				:loading="loading"
+				@click="fetchReport"
+			/>
 		</div>
 
-		<!-- Nothing selected yet -->
-		<div v-if="!selectedWorkItem" class="flex flex-col items-center justify-center h-48 text-center">
-			<Icon icon="lucide:search" class="w-12 h-12 text-gray-300 mb-3" />
-			<h3 class="text-base font-medium text-gray-900">Pick a Work Item</h3>
-			<p class="text-sm text-gray-500">
-				Search above to see its AI cost breakdown. Only Work Items with
-				<span class="font-medium">Orchestrator</span> ticked are listed.
-			</p>
+		<div
+			v-if="error"
+			class="flex flex-col items-center justify-center h-48 text-center gap-3"
+		>
+			<ErrorMessage :message="error" />
+			<Button
+				:label="__('Retry')"
+				@click="fetchReport"
+			/>
 		</div>
 
-		<!-- Loading -->
-		<div v-else-if="loading" class="flex items-center justify-center h-48 text-gray-500">Loading…</div>
+		<div
+			v-else-if="!selected"
+			class="flex flex-col items-center justify-center h-48 text-center"
+		>
+			<Icon
+				icon="lucide:package-search"
+				class="w-12 h-12 text-gray-300 mb-3"
+			/>
+			<h3 class="text-base font-medium text-gray-900">{{ __("Select a Work Item") }}</h3>
+			<p class="text-sm text-gray-500">{{ __("Pick an Orchestrator Work Item to see what its agent runs cost.") }}</p>
+		</div>
 
-		<template v-else>
-			<!-- Depth cap warning: the total may be a floor, not the whole figure. -->
+		<div
+			v-else-if="loading && !report"
+			class="flex justify-center py-12"
+		>
+			<LoadingIndicator class="w-6 h-6 text-gray-400" />
+		</div>
+
+		<template v-else-if="report">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+				<div class="rounded-lg border p-4">
+					<div class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __("Total cost") }}</div>
+					<div class="mt-1 text-2xl font-semibold text-gray-900">{{ formatCost(report.total_cost) }}</div>
+				</div>
+				<div class="rounded-lg border p-4">
+					<div class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __("Total tokens") }}</div>
+					<div class="mt-1 text-2xl font-semibold text-gray-900">{{ formatTokens(report.total_tokens) }}</div>
+				</div>
+			</div>
+
+			<!-- The depth cap stopped the walk early, so these totals are a floor, not the whole figure. -->
 			<div
 				v-if="report.chain_truncated"
-				class="bg-amber-50 text-amber-800 text-sm rounded-lg px-4 py-3"
+				class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700"
 			>
-				<span class="font-medium">This total may be incomplete.</span>
-				The delegation chain for this Work Item is deeper than this report walks,
-				so the figures below are a floor, not the whole cost.
+				{{ __("The delegation chain is deeper than this report follows. These totals are a minimum.") }}
 			</div>
 
-			<!-- Summary tiles -->
-			<div class="grid grid-cols-2 lg:grid-cols-3 gap-4">
-				<div class="bg-white rounded-lg shadow-sm p-4 border-l-4 border-purple-500">
-					<div class="text-xs text-gray-500 uppercase tracking-wide font-medium">Total Cost</div>
-					<div
-						class="text-2xl font-bold text-gray-900"
-						:title="fmtCurrencyExact(report.total_cost)"
-					>
-						{{ fmtCost(report.total_cost) }}
-					</div>
-				</div>
-				<div class="bg-white rounded-lg shadow-sm p-4 border-l-4 border-amber-500">
-					<div class="text-xs text-gray-500 uppercase tracking-wide font-medium">Total Tokens</div>
-					<div
-						class="text-2xl font-bold text-gray-900"
-						:title="fmtNum(report.total_tokens)"
-					>
-						{{ fmtCompact(report.total_tokens) }}
-					</div>
-				</div>
-				<div class="bg-white rounded-lg shadow-sm p-4 border-l-4 border-blue-500">
-					<div class="text-xs text-gray-500 uppercase tracking-wide font-medium">Runs</div>
-					<div class="text-2xl font-bold text-gray-900">{{ fmtNum(report.breakdown.length) }}</div>
-				</div>
-			</div>
-
-			<!-- Empty state: a real work item with no contributing runs, not an error. -->
 			<div
-				v-if="!report.breakdown.length"
+				v-if="!breakdown.length"
 				class="flex flex-col items-center justify-center h-48 text-center"
 			>
-				<Icon icon="lucide:receipt" class="w-12 h-12 text-gray-300 mb-3" />
-				<h3 class="text-base font-medium text-gray-900">No AI runs for this Work Item</h3>
-				<p class="text-sm text-gray-500">Nothing has been delegated to an agent for it yet.</p>
+				<Icon
+					icon="lucide:receipt"
+					class="w-12 h-12 text-gray-300 mb-3"
+				/>
+				<h3 class="text-base font-medium text-gray-900">{{ __("No runs for this Work Item") }}</h3>
+				<p class="text-sm text-gray-500">{{ __("No agent has worked on it yet, so nothing has been spent.") }}</p>
 			</div>
 
-			<!-- Runs table -->
-			<div v-else class="overflow-x-auto">
-				<table class="w-full">
-					<thead>
-						<tr class="border-b border-gray-200">
-							<th class="text-left text-xs uppercase text-gray-500 font-medium py-2 px-3">Agent</th>
-							<th class="text-left text-xs uppercase text-gray-500 font-medium py-2 px-3">Model</th>
-							<th class="text-right text-xs uppercase text-gray-500 font-medium py-2 px-3">Tokens</th>
-							<th class="text-right text-xs uppercase text-gray-500 font-medium py-2 px-3">Cost</th>
+			<div
+				v-else
+				class="overflow-x-auto rounded-lg border"
+			>
+				<table class="w-full text-sm">
+					<thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+						<tr>
+							<th class="px-4 py-2 text-left font-medium">{{ __("Agent") }}</th>
+							<th class="px-4 py-2 text-left font-medium">{{ __("Model") }}</th>
+							<th class="px-4 py-2 text-right font-medium">{{ __("Cost") }}</th>
+							<th class="px-4 py-2 text-right font-medium">{{ __("Tokens") }}</th>
 						</tr>
 					</thead>
-					<tbody>
+					<tbody class="divide-y">
 						<tr
-							v-for="r in report.breakdown"
-							:key="r.run"
-							class="border-b border-gray-100 hover:bg-gray-50"
+							v-for="run in breakdown"
+							:key="run.run"
 						>
-							<td class="py-2.5 px-3 text-sm text-gray-900 font-medium">{{ r.agent_configuration || "—" }}</td>
-							<td class="py-2.5 px-3 text-sm text-gray-600">{{ r.model || "—" }}</td>
-							<td
-								class="py-2.5 px-3 text-sm text-gray-600 text-right"
-								:title="fmtNum(r.tokens)"
-							>
-								{{ fmtCompact(r.tokens) }}
-							</td>
-							<td
-								class="py-2.5 px-3 text-sm text-gray-900 text-right font-medium"
-								:title="fmtCurrencyExact(r.cost)"
-							>
-								{{ fmtCost(r.cost) }}
-							</td>
+							<td class="px-4 py-2 text-gray-900">{{ run.agent_configuration || "—" }}</td>
+							<td class="px-4 py-2 text-gray-700">{{ run.model || "—" }}</td>
+							<td class="px-4 py-2 text-right tabular-nums text-gray-900">{{ formatCost(run.cost) }}</td>
+							<td class="px-4 py-2 text-right tabular-nums text-gray-700">{{ formatTokens(run.tokens) }}</td>
 						</tr>
 					</tbody>
-					<tfoot>
-						<tr class="border-t-2 border-gray-200">
-							<td colspan="2" class="py-2.5 px-3 text-xs uppercase text-gray-500 font-medium">Total</td>
-							<td
-								class="py-2.5 px-3 text-sm text-gray-900 text-right font-bold"
-								:title="fmtNum(report.total_tokens)"
-							>
-								{{ fmtCompact(report.total_tokens) }}
-							</td>
-							<td
-								class="py-2.5 px-3 text-sm text-gray-900 text-right font-bold"
-								:title="fmtCurrencyExact(report.total_cost)"
-							>
-								{{ fmtCost(report.total_cost) }}
-							</td>
-						</tr>
-					</tfoot>
 				</table>
 			</div>
 		</template>
@@ -128,54 +111,79 @@
 </template>
 
 <script setup>
-import { ref, watch } from "vue"
-import RecordPicker from "@/components/Controls/RecordPicker/RecordPicker.vue"
-import { frappeRequest } from "frappe-ui"
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
+import { Autocomplete, Button, ErrorMessage, LoadingIndicator, frappeRequest } from "frappe-ui"
 import { Icon } from "@iconify/vue"
-import { fmtInt as fmtNum, fmtCompact, fmtCurrency as fmtCost, fmtCurrencyExact } from "@/utils/formatters"
 
-const selectedWorkItem = ref("")
+const API = "/api/method/processa.api.insights"
+const SEARCH_DELAY_MS = 250
 
+const selected = ref(null)
+const workItems = ref([])
+const report = ref(null)
 const loading = ref(false)
-const report = ref({ total_cost: 0, total_tokens: 0, breakdown: [], chain_truncated: false })
+const error = ref(null)
+let searchTimer = null
+let requestId = 0
 
-async function searchWorkItems(query = "") {
-	const result = await frappeRequest({
-		url: "/api/method/processa.api.insights.search_orchestrator_work_items",
-		method: "POST",
-		params: { query },
-	})
-	return (result || []).map((w) => ({
-		label: w.title ? `${w.name} — ${w.title}` : w.name,
-		value: w.name,
+const breakdown = computed(() => report.value?.breakdown || [])
+const options = computed(() =>
+	workItems.value.map((item) => ({
+		label: item.title ? `${item.name} — ${item.title}` : item.name,
+		value: item.name,
 	}))
-}
+)
 
-async function fetchReport(workItemName) {
-	if (!workItemName) {
-		report.value = { total_cost: 0, total_tokens: 0, breakdown: [], chain_truncated: false }
-		return
-	}
-	loading.value = true
+const costFormat = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 })
+const tokenFormat = new Intl.NumberFormat()
+const formatCost = (value) => costFormat.format(value || 0)
+const formatTokens = (value) => tokenFormat.format(value || 0)
+
+async function searchWorkItems(query) {
 	try {
-		const res = await frappeRequest({
-			url: "/api/method/processa.api.insights.get_work_item_delegation_cost",
+		const response = await frappeRequest({
+			url: `${API}.search_orchestrator_work_items`,
 			method: "POST",
-			params: { work_item_name: workItemName },
+			params: query ? { query } : {},
 		})
-		report.value = {
-			total_cost: res?.total_cost || 0,
-			total_tokens: res?.total_tokens || 0,
-			breakdown: res?.breakdown || [],
-			chain_truncated: !!res?.chain_truncated,
-		}
-	} catch (e) {
-		console.error("Failed to fetch work item cost:", e)
-		report.value = { total_cost: 0, total_tokens: 0, breakdown: [], chain_truncated: false }
-	} finally {
-		loading.value = false
+		workItems.value = Array.isArray(response) ? response : []
+	} catch {
+		workItems.value = []
 	}
 }
 
-watch(selectedWorkItem, fetchReport)
+function onQuery(query) {
+	clearTimeout(searchTimer)
+	searchTimer = setTimeout(() => searchWorkItems(query), SEARCH_DELAY_MS)
+}
+
+async function fetchReport() {
+	if (!selected.value) return
+	const id = ++requestId
+	loading.value = true
+	error.value = null
+	try {
+		const response = await frappeRequest({
+			url: `${API}.get_work_item_delegation_cost`,
+			method: "POST",
+			params: { work_item_name: selected.value.value },
+		})
+		if (id === requestId) report.value = response
+	} catch (e) {
+		if (id === requestId) error.value = e
+	} finally {
+		if (id === requestId) loading.value = false
+	}
+}
+
+watch(selected, () => {
+	// Drop the previous work item's figures so they never sit under the new name.
+	report.value = null
+	error.value = null
+	if (selected.value) fetchReport()
+	else requestId++
+})
+
+onMounted(() => searchWorkItems(""))
+onBeforeUnmount(() => clearTimeout(searchTimer))
 </script>
