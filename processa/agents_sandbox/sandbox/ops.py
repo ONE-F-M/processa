@@ -845,9 +845,12 @@ def _tool_call_in_session(run, payload: dict, needs_branch: bool = True) -> dict
 			agent_name=payload["agent_name"], caller_instance=getattr(run, "caller_instance", None),
 			needs_branch=needs_branch,
 		)
+		timeout = SPEC_WAIT_SECONDS.get(payload["action"])
+		if timeout and session.state != "active":
+			# The container has not polled yet, so its start is waited for on top of the action's own time.
+			timeout += sessions.START_WAIT_SECONDS
 		answer = sessions.wait_for(
-			sessions.enqueue(session, "tool", payload["action"], {"args": payload["args"]}),
-			timeout=SPEC_WAIT_SECONDS.get(payload["action"]),
+			sessions.enqueue(session, "tool", payload["action"], {"args": payload["args"]}), timeout=timeout
 		)
 		error = "The sandbox session gave no answer in time." if answer is None else None
 	except Exception as exc:

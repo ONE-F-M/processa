@@ -113,7 +113,7 @@ class TestSpecToolDispatch(AgentSandboxCase):
 		settings = SimpleNamespace(agent_sandbox_url="https://sandbox.example.run.app", get_password=lambda *a, **k: "fake-github-token")
 		with patch.object(frappe, "get_cached_doc", side_effect=_scoped_get_cached_doc(settings)), patch("requests.post") as post, \
 				patch.object(ops.sessions, "uses_job", return_value=False), \
-				patch.object(ops.sessions, "ensure_session", return_value=SimpleNamespace(name="S")) as ensure, \
+				patch.object(ops.sessions, "ensure_session", return_value=SimpleNamespace(name="S", state="active")) as ensure, \
 				patch.object(ops.sessions, "enqueue"), patch.object(ops.sessions, "wait_for", return_value={"ok": True, "screenshot_base64": "QUJD"}):
 			result = ops.sandbox_dispatch(
 				"browser_snapshot", "processa", "staging", "Manual screenshots", {"run_id": "r", "url": "/app", "role": "HR User"},
@@ -123,6 +123,22 @@ class TestSpecToolDispatch(AgentSandboxCase):
 		self.assertEqual(ensure.call_args.kwargs["work_item"], "DOC-REQ-1")
 		self.assertIs(ensure.call_args.kwargs["needs_branch"], False)
 		post.assert_not_called()
+
+	def test_a_screenshot_on_a_session_that_has_not_started_also_waits_for_the_container_to_start(self):
+		settings = SimpleNamespace(agent_sandbox_url="https://sandbox.example.run.app", get_password=lambda *a, **k: "fake-github-token")
+		waits = {}
+		for state in ("starting", "active"):
+			with patch.object(frappe, "get_cached_doc", side_effect=_scoped_get_cached_doc(settings)), patch("requests.post"), \
+					patch.object(ops.sessions, "ensure_session", return_value=SimpleNamespace(name="S", state=state)), \
+					patch.object(ops.sessions, "enqueue"), \
+					patch.object(ops.sessions, "wait_for", return_value={"ok": True, "screenshot_base64": "QUJD"}) as wait:
+				ops.sandbox_dispatch(
+					"browser_snapshot", "processa", "staging", "Manual screenshots", {"run_id": "r", "url": "/app", "role": "HR User"},
+					session_key="DOC-REQ-1",
+				)
+			waits[state] = wait.call_args.kwargs["timeout"]
+		self.assertEqual(waits["active"], ops.SPEC_WAIT_SECONDS["browser_snapshot"])
+		self.assertEqual(waits["starting"], ops.SPEC_WAIT_SECONDS["browser_snapshot"] + ops.sessions.START_WAIT_SECONDS)
 
 	def test_prepare_site_for_a_named_session_is_queued_there_and_the_session_name_is_not_sent_as_an_argument(self):
 		settings = SimpleNamespace(agent_sandbox_url="https://sandbox.example.run.app", get_password=lambda *a, **k: "fake-github-token")
@@ -140,7 +156,7 @@ class TestSpecToolDispatch(AgentSandboxCase):
 
 	def test_in_a_job_session_a_page_capture_is_waited_for_longer_and_every_other_tool_gets_the_default(self):
 		for action, expected in (("browser_snapshot", 90), ("write_spec", None), ("trigger_job", None), ("seed_docs", None), ("seed_context", None), ("read_file", None)):
-			with patch.object(ops.sessions, "ensure_session", return_value=SimpleNamespace(name="S")), patch.object(ops.sessions, "enqueue") as enqueue, \
+			with patch.object(ops.sessions, "ensure_session", return_value=SimpleNamespace(name="S", state="active")), patch.object(ops.sessions, "enqueue") as enqueue, \
 					patch.object(ops.sessions, "wait_for", return_value={"ok": True, "found": True}) as wait:
 				result, _post = self._dispatch(action, job=True)
 			self.assertTrue(result["ok"], action)
