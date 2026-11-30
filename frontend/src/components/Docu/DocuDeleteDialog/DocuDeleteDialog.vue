@@ -1,10 +1,17 @@
 <template>
-	<Dialog
-		:model-value="modelValue"
-		:options="{ title: __('Delete DocType'), size: 'lg' }"
-		@update:model-value="(v) => !v && close()"
+	<!-- Rendered inside the canvas, not as a frappe-ui Dialog: the canvas sits at z-index 2000, above any Dialog. -->
+	<div
+		v-if="modelValue"
+		class="fixed inset-0 z-10 flex items-center justify-center bg-black/40 p-4"
+		@click.self="close"
+		@keydown.esc="close"
 	>
-		<template #body-content>
+		<div
+			role="dialog"
+			aria-modal="true"
+			class="w-full max-w-lg space-y-4 rounded-lg bg-white p-5 shadow-xl"
+		>
+			<h3 class="text-lg font-semibold text-gray-900">{{ __("Delete DocType") }}</h3>
 			<div class="space-y-3 text-sm text-gray-700">
 				<p v-if="loading">{{ __("Checking what deleting {0} would affect…").replace("{0}", doctype) }}</p>
 				<ErrorMessage v-else-if="loadError" :message="loadError" />
