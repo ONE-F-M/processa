@@ -39,6 +39,9 @@ export function useProcessDeploy(pc) {
 			// call activity references to sibling models that will be disabled.
 			if (mode === "deploy" && activeDiagramName.value) {
 				params.model_name = activeDiagramName.value;
+			} else if (activeDiagramName.value) {
+				// The saved map's Process holds its script approvals.
+				params.security_model = activeDiagramName.value;
 			}
 			const response = await frappeRequest({
 				url: "/api/method/processa.api.process_maps.validate_bpmn_readiness",
