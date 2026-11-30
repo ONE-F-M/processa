@@ -8,6 +8,14 @@
 						<span class="dc-subtitle">DocType Builder</span>
 						<span v-if="dtName" class="dc-dt-chip" :title="dtName">{{ dtName }}</span>
 					</div>
+					<button
+						v-if="canDeleteSaved"
+						class="dc-icon-btn"
+						:title="__('Delete DocType')"
+						@click="showDelete = true"
+					>
+						<Icon icon="lucide:trash-2" class="w-4 h-4" />
+					</button>
 					<button class="dc-icon-btn" title="Close" @click="emit('close')">
 						<Icon icon="lucide:x" class="w-4 h-4" />
 					</button>
@@ -63,17 +71,32 @@
 				</div>
 				<DocuChangesPreview />
 				<DocuApplyBar />
+				<DocuDeleteDialog
+					v-model="showDelete"
+					:doctype="savedName"
+					@deleted="onDeleted"
+				/>
 			</div>
 		</div>
 	</Teleport>
 </template>
 
 <script setup>
-import { getCurrentScope, nextTick, onBeforeUnmount, onMounted, provide, watch } from "vue";
+import {
+	computed,
+	getCurrentScope,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	provide,
+	ref,
+	watch,
+} from "vue";
 import { Icon } from "@iconify/vue";
 import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
 import DocuApplyBar from "@/components/Docu/DocuApplyBar/DocuApplyBar.vue";
 import DocuChangesPreview from "@/components/Docu/DocuChangesPreview/DocuChangesPreview.vue";
+import DocuDeleteDialog from "@/components/Docu/DocuDeleteDialog/DocuDeleteDialog.vue";
 import DocuFormCanvas from "@/components/Docu/DocuFormCanvas/DocuFormCanvas.vue";
 import DocuPropertiesPanel from "@/components/Docu/DocuPropertiesPanel/DocuPropertiesPanel.vue";
 import DocuSettingsView from "@/components/Docu/DocuSettingsView/DocuSettingsView.vue";
@@ -94,7 +117,7 @@ const props = defineProps({
 	processContext: { type: Object, default: null },
 	open: { type: Boolean, default: true },
 });
-const emit = defineEmits(["close", "applied"]);
+const emit = defineEmits(["close", "applied", "deleted"]);
 const scope = getCurrentScope();
 
 const settings = useDocuSettings({ doctype: props.doctype, onChange });
@@ -129,6 +152,23 @@ const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, loadRoles, loa
 const { view, tabs, selectForm, buildTree } = tree;
 const { canChange } = autosave;
 const { docuTurnContext, hostContextLine, onDocuCardAction } = chat;
+
+// Only a DocType that already exists on the site can be deleted; the server decides whether it may be.
+const showDelete = ref(false);
+const savedName = computed(() => ir.appliedName.value || props.doctype || "");
+const canDeleteSaved = computed(() => canChange.value && Boolean(savedName.value));
+
+function onDeleted(res) {
+	// Stop saving first: a pending autosave would create the DocType again.
+	autosave.stopTimers();
+	try {
+		localStorage.removeItem(`docu-unsaved:${savedName.value}`);
+	} catch {
+		/* storage blocked - nothing to clear */
+	}
+	emit("deleted", res);
+	emit("close");
+}
 
 // Show a failed reload in the save bar.
 async function reloadAfterTurn() {
