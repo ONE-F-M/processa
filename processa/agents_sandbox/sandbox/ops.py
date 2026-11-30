@@ -683,7 +683,7 @@ def record_plan(target_app: str, git_branch: str, work_item_description: str, pl
 
 def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_description: str,
                       args: dict, a2a_task: str | None = None, *,
-                      bpmn_id: str | None = None, instance=None) -> dict:
+                      bpmn_id: str | None = None, instance=None, session_key: str | None = None) -> dict:
 	"""The bare primitive the Sandbox Tool Server Scripts (Sandbox Tool:
 	Read File / Write File / Edit File / List Files) call - one fast,
 	synchronous HTTP round trip to the sandbox's own /tool_call endpoint,
@@ -731,7 +731,8 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 		return {"ok": False, "error": discipline}
 
 	run = None
-	work_item_id = work_item_id_for(a2a_task)
+	# session_key: a caller with no Work Item, such as a document process, always goes through its own Job session.
+	work_item_id = session_key or work_item_id_for(a2a_task)
 	try:
 		run = frappe.get_doc({
 			"doctype": "Agent Sandbox Run",
@@ -782,7 +783,7 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 	if run:
 		run.db_set("request_payload", frappe.as_json(payload), update_modified=False)
 
-	if work_item_id and sessions.uses_job(payload["agent_name"]):
+	if work_item_id and (session_key or sessions.uses_job(payload["agent_name"])):
 		return _tool_call_in_session(run, payload)
 
 	if action in SPEC_TOOL_ACTIONS:
@@ -981,7 +982,9 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 	tools sandbox_dispatch serves."""
 	instance = ctx.get("instance")
 	task = ctx.get("task")
-	work_item_id = work_item_id_for(a2a_task_of(instance))
+	# A process with no Work Item, such as a document request, names its own Job session.
+	session_key = (params.get("session") or "").strip()
+	work_item_id = session_key or work_item_id_for(a2a_task_of(instance))
 
 	target_app = (params.get("target_app") or "").strip()
 	git_branch = (params.get("git_branch") or "").strip()
@@ -1054,7 +1057,7 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 		params = {**params, "password": test_password_for(run_id)}  # a password a caller passed is replaced, never forwarded
 	if upload_token:
 		params = {**params, "token": upload_token}  # likewise: the connector's token replaces anything a caller passed
-	args = {k: v for k, v in params.items() if k not in ("target_app", "git_branch", "work_item_description")}
+	args = {k: v for k, v in params.items() if k not in ("target_app", "git_branch", "work_item_description", "session")}
 	payload = {
 		"correlation_id": run.name,
 		"action": action,
@@ -1070,7 +1073,7 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 	audit_payload = {**payload, "github_token": "REDACTED", "args": {k: ("REDACTED" if k in SECRET_ARGS else v) for k, v in args.items()}}
 	run.db_set("request_payload", frappe.as_json(audit_payload), update_modified=False)
 
-	if work_item_id and sessions.uses_job(payload["agent_name"]):
+	if work_item_id and (session_key or sessions.uses_job(payload["agent_name"])):
 		try:
 			_slow_action_in_session(run, action, payload, args)
 		except Exception as exc:
