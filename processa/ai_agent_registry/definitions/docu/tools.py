@@ -226,5 +226,3 @@ def diff_ir(original: dict, modified: dict) -> dict:
 		lines.append(f"~ change '{c['fieldname']}' ({attrs})")
 
 	return {"added": added, "removed": removed, "changed": changed, "summary": "\n".join(lines)}
-
-

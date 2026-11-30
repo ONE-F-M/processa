@@ -119,5 +119,3 @@ def dms_answer_output(conversation: str, question: str, instance=None) -> dict |
 def _documents_named(documents: list, names) -> list:
 	wanted = {str(name).strip().lower() for name in names or []}
 	return [d for d in documents if {(d.get("document_code") or "").lower(), (d.get("title") or "").lower()} & wanted]
-
-

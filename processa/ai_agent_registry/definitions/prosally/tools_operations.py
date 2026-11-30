@@ -1,7 +1,6 @@
 # Copyright (c) 2026, one-fm and contributors
 """ProsAlly's map edits: operations applied to a map's IR, and the single edits it makes on the XML."""
 
-
 from frappe import _
 
 from processa.ai_agent_registry.definitions.prosally.helpers import (
@@ -64,5 +63,3 @@ def _element(ir: dict, element_id: str | None) -> dict | None:
 
 def _by_id(items: list, element_id: str | None) -> dict | None:
 	return next((item for item in items if element_id and item.get("id") == element_id), None)
-
-

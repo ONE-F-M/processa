@@ -2,8 +2,6 @@
 
 import re
 
-
-
 # Element kinds a request can rule out ("no script tasks"), and the BPMN tags each one covers.
 NO_ELEMENT_KINDS = {
 	"script task": ("scriptTask",),
@@ -47,5 +45,3 @@ LAYOUT_ASKS = (
 	),
 	("convergence", re.compile(r"\b(?:converg\w*|come together|meet at)\b", re.I)),
 )
-
-

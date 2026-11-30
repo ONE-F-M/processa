@@ -2,8 +2,6 @@
 
 import re
 
-
-
 DIAGNOSE_ERROR_CHARS = 3000
 DIAGNOSE_ELEMENT_CHARS = 1500
 DIAGNOSE_MAX_ELEMENTS = 5
@@ -23,5 +21,3 @@ COMPILED_POOL = "Participant_1"
 LANE_MOVE_VERBS = r"\b(?:move|put|bring|shift|place|drag|relocate)\b"
 NONE_TASK_KEPT_ATTRIBUTES = ("id", "name", "default")
 NONE_TASK_KEPT_CHILDREN = ("incoming", "outgoing", "documentation")
-
-

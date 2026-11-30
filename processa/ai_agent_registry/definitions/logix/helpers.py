@@ -24,6 +24,8 @@ NAMED_DOCTYPE = re.compile(r"((?:[A-Z][\w-]*\s+){0,3}[A-Z][\w-]*)\s+((?i:doctype
 # "this Medical Appointment", "each Leave Application": a capitalised name after a word that points at records.
 REFERRED_DOCTYPE = re.compile(r"\b(this|the|each|every|an?|for)\s+((?:[A-Z][\w-]*\s+){0,3}[A-Z][\w-]*)")
 STANDARD_FIELDS = frozenset(default_fields + child_table_fields + optional_fields)
+
+
 def step_functions(process_model: str | None, current_script: str = "") -> list[dict]:
 	"""The functions defined in scripts on a map that also run code, which the user can read, other than the open script.
 
@@ -150,5 +152,3 @@ def _field_names(node) -> list[str]:
 				names.append(entry.value)
 		return names
 	return []
-
-

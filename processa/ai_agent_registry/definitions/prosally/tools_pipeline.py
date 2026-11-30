@@ -26,7 +26,6 @@ from __future__ import annotations
 import re
 
 
-
 # ── IR repair hints (rule name -> IR-level fix description) ──────────────────
 # Turns cryptic linter rule ids into IR-level instructions the LLM can act on.
 _RULE_HINTS: dict[str, str] = {
