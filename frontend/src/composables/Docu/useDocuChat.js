@@ -52,6 +52,9 @@ export function useDocuChat({ props, dtName, dtApp, dtModule, loadIr, baseModifi
 			childChanges.value = [
 				...(res?.child_changes || []).map((c) => `${c.table}: ${c.lines.join(" ")}`),
 				...(res?.warnings || []),
+				...(res?.seed_total
+					? [`${res.seed_total} seed record(s): ${res.seed_new} new, ${res.seed_existing} already there.`]
+					: []),
 			];
 			childTables.value = res?.child_tables_preview || [];
 		} catch (e) {
