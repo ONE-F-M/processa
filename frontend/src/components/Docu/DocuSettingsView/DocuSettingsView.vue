@@ -91,6 +91,8 @@
 
 			<DocuPermissionRules v-if="!isChild" />
 
+			<DocuDocumentLinks v-if="!isChild" />
+
 			<DocuSeedRecords v-if="!isChild" />
 
 			<p class="dc-hint">
@@ -102,6 +104,7 @@
 </template>
 
 <script setup>
+import DocuDocumentLinks from "@/components/Docu/DocuDocumentLinks/DocuDocumentLinks.vue";
 import DocuPermissionRules from "@/components/Docu/DocuPermissionRules/DocuPermissionRules.vue";
 import DocuSeedRecords from "@/components/Docu/DocuSeedRecords/DocuSeedRecords.vue";
 import { useDocu } from "@/composables/Docu/useDocu";

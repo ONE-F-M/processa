@@ -3,6 +3,7 @@ import { frappeRequest } from "frappe-ui";
 import { serverMessage } from "@/utils/serverMessage.js";
 import { DOCU_API } from "@/utils/docuApi";
 import { checkLinkFilters, saveLinkFilters } from "@/utils/docuLinkFilters";
+import { previewDocumentLinks, saveDocumentLinks } from "@/utils/docuDocumentLinks";
 
 export function useDocuAutosave({
 	dtName,
@@ -87,6 +88,7 @@ export function useDocuAutosave({
 		try {
 			const ir = currentIr();
 			await checkLinkFilters(ir.doctype_name, ir.fields);
+			if (ir.links.length) await previewDocumentLinks(ir.doctype_name, ir.links);
 			const res = await frappeRequest({
 				url: `${DOCU_API}apply_doctype`,
 				method: "POST",
@@ -119,8 +121,9 @@ export function useDocuAutosave({
 			}
 			if (res?.name) {
 				appliedName.value = res.name;
-				baseModified.value =
+				const filtered =
 					(await saveLinkFilters(res.name, ir.fields)) || res.modified || "";
+				baseModified.value = (await saveDocumentLinks(res.name, ir.links)) || filtered;
 				emit("applied", res.name); // write the DocType name back onto the shape
 			}
 			const seeded = res?.seeded ? [`${res.seeded} seed record(s) created.`] : [];
