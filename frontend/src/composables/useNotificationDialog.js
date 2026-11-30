@@ -1,5 +1,4 @@
 // composables/useNotificationDialog.js
-// Extracted from Editor.vue to reduce coupling (Review Comment #1)
 
 import { ref, computed } from "vue";
 import { frappeRequest, createResource } from "frappe-ui";
@@ -193,7 +192,7 @@ export function useNotificationDialog(doctypeOptions, moduleOptions, showToast) 
 		creatingNotification.value = true;
 		try {
 			const result = await frappeRequest({
-				url: "one_bpmn.api.notifications.create_notification",
+				url: "processa.api.notifications.create_notification",
 				params: {
 					notification_name: newNotif.value.name,
 					channel: newNotif.value.channel,

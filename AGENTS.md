@@ -1,10 +1,10 @@
 # AGENTS.md
 
-This repository holds `one_bpmn` (Processa), a Frappe v15 app for BPMN process modelling and execution: a Python backend with a SpiffWorkflow engine, and a Vue and bpmn-js editor under `frontend/`.
+This repository holds `processa` (Processa), a Frappe v15 app for BPMN process modelling and execution: a Python backend with a SpiffWorkflow engine, and a Vue and bpmn-js editor under `frontend/`.
 
 These are the only instructions coding agents read. Folder-specific rules live in nested files:
 
-- [`one_bpmn/agents/AGENTS.md`](one_bpmn/agents/AGENTS.md): the AI agent runtime, Logix and ProsAlly.
+- [`processa/processa_engine/agent_runtime/AGENTS.md`](processa/processa_engine/agent_runtime/AGENTS.md): the AI agent runtime, Logix and ProsAlly.
 - [`frontend/AGENTS.md`](frontend/AGENTS.md): the Vue frontend and the bpmn-js extensions.
 
 House style lives in `frappe-bench/.claude/rules/`: `house-style.md` always, `python-frappe.md` for Python, `vue-js.md` for JavaScript and Vue. The numbered rule set (A1 to F8) is `frappe-bench/.claude/rules/RULES.md`; cite an id when a PR body justifies an exception. Before you say a task is done, re-read your diff against `house-style.md`.
@@ -14,11 +14,11 @@ House style lives in `frappe-bench/.claude/rules/`: `house-style.md` always, `py
 - Frappe v15, Python 3.10 or later (`requires-python` in `pyproject.toml`).
 - SpiffWorkflow for BPMN execution and serialization.
 - Vue 3, Vite, frappe-ui, TailwindCSS and bpmn-js in `frontend/`. Node.js 20, Yarn.
-- The editor is served at `/processa` from `one_bpmn/www/processa.py` and the built shell `one_bpmn/www/processa.html`.
+- The editor is served at `/processa` from `processa/www/processa.py` and the built shell `processa/www/processa.html`.
 
 ## Repository layout
 
-- `one_bpmn/api/`: whitelisted endpoints, one module per domain:
+- `processa/api/`: whitelisted endpoints, one module per domain:
   - `process_maps.py`: process model and Process endpoints (save, import, list, rename, delete); the work is in `processa_engine/maps/`.
   - `deploy.py`: the deploy, disable, activate and deactivate endpoints; the work is in `processa_engine/compiler/`.
   - `instances.py`: instance endpoints (start, complete, send message, list, cancel, suspend, resume, retry); the work is in `processa_engine/instances/`.
@@ -27,21 +27,20 @@ House style lives in `frappe-bench/.claude/rules/`: `house-style.md` always, `py
   - `server_scripts.py`: Server Script CRUD and the Logix and ProsAlly turn-context builders.
   - `agui.py`: `stream_agent_turn`, the one chat endpoint every agent uses.
   - `canvas_comments.py`, `notifications.py`, `versions.py` (diagram and Server Script versions), `dmn.py`.
-- `one_bpmn/one_bpmn/doctype/`: DocType JSON, controllers and tests.
-- `one_bpmn/processa_engine/engine/`: the SpiffWorkflow script engine.
-- `one_bpmn/processa_engine/`: engine services: `triggers.py` (document events), `timers.py` (timer and stranded-step jobs), `assignment.py`, `task_selector.py`, `call_activities.py` and `audit.py` (workflow state changes), and `compiler/` (deploy checks and the compile step).
-- `one_bpmn/processa_connectors/`: the connector doctypes, the HTTP executor and Google operations (`operations/`), the Google clients (`google/`), manifests, seed and validator, and the handlers the Connector Agent writes (`generated/`); `one_bpmn/api/connectors.py` holds the modeler endpoints.
-- `one_bpmn/agents_sandbox/`: the sandbox doctypes, the coding-agent sandbox client (`sandbox/`), acceptance criteria and reproduction gates, and the DocType source, customization and GitHub pull request writers (`customization/`).
-- `one_bpmn/agents/`: the AI agent runtime. See its `AGENTS.md`.
-- `one_bpmn/ai_agent_security/`: the conversation lock, injection pattern and security event doctypes, input and output screening (`screening/`), the generated-script validator and Server Script gate (`code_checks/`), rate limits, turn locks, agent identities and the Server Script Approvals report; `one_bpmn/api/security.py` holds their endpoints.
-- `one_bpmn/ai_agent_guardrails/`: the tool policy rule and doctype change request doctypes, tool call interception (`tool_policy.py`) and the `AgentRefusal` exception (`refusal.py`).
-- `one_bpmn/ai_agent_conversations/`: the seven chat and clarification doctypes, AG-UI streaming and its event contract (`agui/`), chat persistence and permissions, compaction, retention, session state and turn context, clarifications and the four scheduled conversation jobs (`jobs.py`); `one_bpmn/api/sessions.py` and `one_bpmn/api/clarifications.py` hold their endpoints.
-- `one_bpmn/processa_engine/notifications/`: AMP and HTML task emails and their tokens, and mobile push (`push_notification.py`); `one_bpmn/api/email_actions.py` holds the endpoints the emails call. See its `README.md`.
-- `one_bpmn/commands/`: bench commands.
-- `one_bpmn/overrides/`: overridden Frappe classes, such as the scheduler queue for timer jobs.
-- `one_bpmn/templates/`: email and deployment templates.
-- `one_bpmn/hooks.py`: app hooks, the universal document-event trigger, scheduler events and fixtures.
-- `one_bpmn/tasks.py`: scheduled A2A polling, conversation, memory and model jobs.
+- `processa/<module>/doctype/`: each module keeps its own DocType JSON, controllers and tests; the BPMN ones are in `processa/processa_engine/doctype/`.
+- `processa/processa_engine/engine/`: the SpiffWorkflow script engine.
+- `processa/processa_engine/`: engine services: `triggers.py` (document events), `timers.py` (timer and stranded-step jobs), `assignment.py`, `task_selector.py`, `call_activities.py` and `audit.py` (workflow state changes), and `compiler/` (deploy checks and the compile step).
+- `processa/processa_connectors/`: the connector doctypes, the HTTP executor and Google operations (`operations/`), the Google clients (`google/`), manifests, seed and validator, and the handlers the Connector Agent writes (`generated/`); `processa/api/connectors.py` holds the modeler endpoints.
+- `processa/agents_sandbox/`: the sandbox doctypes, the coding-agent sandbox client (`sandbox/`), acceptance criteria and reproduction gates, and the DocType source, customization and GitHub pull request writers (`customization/`).
+- `processa/processa_engine/agent_runtime/`: the AI agent runtime (LLM adapters, the step loop, turn state). See its `AGENTS.md`. `processa/ai_agent_registry/` holds agent configurations, definitions and provisioning; `processa/ai_agent_skills/` holds agent tools and skills. `processa/agents/` is an empty package; put no code there.
+- `processa/ai_agent_security/`: the conversation lock, injection pattern, security event, script approval request and script import category doctypes, input and output screening (`screening/`), the generated-script validator and Server Script gate (`code_checks/`), rate limits, turn locks, agent identities and the Server Script Approvals report; `processa/api/security.py` holds their endpoints.
+- `processa/ai_agent_guardrails/`: the tool policy rule and doctype change request doctypes, tool call interception (`tool_policy.py`) and the `AgentRefusal` exception (`refusal.py`).
+- `processa/ai_agent_conversations/`: the seven chat and clarification doctypes, AG-UI streaming and its event contract (`agui/`), chat persistence and permissions, compaction, retention, session state and turn context, clarifications and the four scheduled conversation jobs (`jobs.py`); `processa/api/sessions.py` and `processa/api/clarifications.py` hold their endpoints.
+- `processa/processa_engine/notifications/`: AMP and HTML task emails and their tokens, and mobile push (`push_notification.py`); `processa/api/email_actions.py` holds the endpoints the emails call. See its `README.md`.
+- `processa/commands/`: bench commands.
+- `processa/overrides/`: overridden Frappe classes: `scheduled_job_type.py` (the queue for timer and A2A polling jobs) and `server_script.py`.
+- `processa/templates/`: email and deployment templates.
+- `processa/hooks.py`: app hooks, the universal document-event trigger and `scheduler_events`. Each scheduled job lives in its own module (for example `a2a/poller.py`, `ai_agent_conversations/jobs.py`, `ai_agent_memory/prune.py`, `processa_engine/timers.py`); there is no `tasks.py`.
 - `frontend/`: the Vue frontend. See its `AGENTS.md`.
 - `docs/`: operations notes and retros.
 
@@ -72,7 +71,7 @@ Do not add a status without checking the DocType JSON and every consumer.
 - Return stable dict and list shapes; the Vue app reads them directly. Change a response shape and its caller in `frontend/src/` together.
 - Never return tracebacks, private fields or file paths.
 - Name only endpoints that exist; search for `@frappe.whitelist()` before documenting or calling one.
-- Ruff enforces tabs, double quotes and a 110-character line.
+- `ruff format` writes tabs, double quotes and a 110-character line. `ruff check` does not flag long lines (E501 is ignored in `pyproject.toml`).
 
 ## Code review focus
 
@@ -94,17 +93,17 @@ When copying a map, set `process_name` before `is_active`. A copy inherits its s
 ## Testing
 
 ```bash
-bench --site <site> run-tests --app one_bpmn --failfast
+bench --site <site> run-tests --app processa --failfast
 ```
 
 - Tests inherit `frappe.tests.utils.FrappeTestCase`; plain pytest classes report "Ran 0 tests" under `bench run-tests`.
-- Shared tests go in `one_bpmn/tests/`; DocType tests sit next to their DocType.
+- Shared tests go in `processa/tests/`; DocType tests sit next to their DocType.
 - Keep fixture BPMN XML small. When you touch them, cover sequential flow, gateways, subprocesses, timers, signals, cancellation and restart.
 - Assert state transitions, not file existence. Test both the happy path and the validation failure, and assert permission checks on write and delete paths.
 
 ## Branches and commits
 
 - One branch per work item, named after it (for example `WI-000768`). The PR targets the branch the work item names.
-- Conventional commit subjects with the work item id: `feat(WI-000768): ...`, `fix(WI-000771): ...`. The Semantic Commits check requires this form.
+- Conventional commit subjects with the work item id: `feat(WI-000768): ...`, `fix(WI-000771): ...`. The "Check commit titles" step in `.github/workflows/linter.yml` runs commitlint with `commitlint.config.js`, which only checks for a known lower-case type and a non-empty subject. The work item id in the scope is team convention; no check enforces it.
 - Keep a branch to its work item. A documentation change touches no CI or runtime file.
 - Open PRs only through `.claude/open-pr-via-github-app.sh`; see `CLAUDE.md`.

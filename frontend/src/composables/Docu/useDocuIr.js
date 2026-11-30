@@ -1,6 +1,8 @@
 import { ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { DOCU_API } from "@/utils/docuApi";
+import { mergeLinkFilters } from "@/utils/docuLinkFilters";
+import { filledLinks, mergeDocumentLinks, normalizeLink } from "@/utils/docuDocumentLinks";
 import { FIELD_FLAGS, STRUCTURAL } from "@/utils/docuFieldDefs";
 import {
 	SETTING_FLAG_KEYS,
@@ -11,8 +13,18 @@ import {
 
 export function useDocuIr({ tree, settings }) {
 	const { buildTree, flatten, selectForm } = tree;
-	const { dtName, dtModule, dtAutoname, isChild, dtSettings, permissions, sanitizeModule } =
-		settings;
+	const {
+		dtName,
+		dtApp,
+		dtModule,
+		dtAutoname,
+		isChild,
+		dtSettings,
+		permissions,
+		seedRecords,
+		links,
+		sanitizeModule,
+	} = settings;
 
 	const applyError = ref("");
 	const appliedName = ref("");
@@ -21,6 +33,8 @@ export function useDocuIr({ tree, settings }) {
 	function loadIr(ir) {
 		if (!ir) return;
 		if (ir.doctype_name) dtName.value = ir.doctype_name;
+		// Only a saved DocType's IR names its app; an agent turn keeps the app the user picked.
+		if (ir.app) dtApp.value = ir.app;
 		dtModule.value = sanitizeModule(ir.module);
 		dtAutoname.value = ir.autoname || "";
 		isChild.value = !!ir.is_child_table;
@@ -33,6 +47,10 @@ export function useDocuIr({ tree, settings }) {
 		// the ones on screen alone, so the agent adding a field cannot wipe them.
 		if (Array.isArray(ir.permissions))
 			permissions.value = ir.permissions.map(normalizePermission);
+		// Same rule again: seed records on screen survive a turn that does not mention them.
+		if (Array.isArray(ir.seed_records)) seedRecords.value = ir.seed_records.map((r) => ({ ...r }));
+		// And again for connections: a turn that leaves out links keeps the ones on screen.
+		if (Array.isArray(ir.links)) links.value = ir.links.map(normalizeLink);
 		buildTree(ir.fields || []);
 		selectForm();
 		appliedName.value = "";
@@ -47,16 +65,26 @@ export function useDocuIr({ tree, settings }) {
 		return out;
 	}
 
+	function seedPayload() {
+		const filled = (v) => v !== undefined && v !== null && v !== "";
+		return seedRecords.value
+			.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => filled(v))))
+			.filter((r) => Object.keys(r).length);
+	}
+
 	function currentIr() {
 		return {
 			doctype_name: dtName.value.trim(),
-			module: dtModule.value || "ONE BPMN",
+			app: dtApp.value,
+			module: dtModule.value,
 			is_child_table: isChild.value,
 			autoname: dtAutoname.value || "",
 			...settingsPayload(),
 			permissions: permissions.value
 				.filter((p) => (p.role || "").trim())
 				.map(normalizePermission),
+			links: filledLinks(links.value),
+			...(seedPayload().length ? { seed_records: seedPayload() } : {}),
 			fields: flatten().map((f) => {
 				const out = { ...f }; // preserve all properties, incl. ones the builder doesn't show
 				const structural = STRUCTURAL.has(f.fieldtype);
@@ -78,6 +106,8 @@ export function useDocuIr({ tree, settings }) {
 				params: { doctype: dt },
 			});
 			if (res?.exists && res.doctype_ir) {
+				await mergeLinkFilters(dt, res.doctype_ir);
+				await mergeDocumentLinks(dt, res.doctype_ir);
 				loadIr(res.doctype_ir);
 				baseModified.value = res.modified || "";
 			}
@@ -86,5 +116,29 @@ export function useDocuIr({ tree, settings }) {
 		}
 	}
 
-	return { applyError, appliedName, baseModified, loadIr, settingsPayload, currentIr, loadSchema };
+	// A turn that edited the saved DocType leaves the canvas behind; reload only when the server copy moved on.
+	async function reloadIfChangedElsewhere(dt) {
+		if (!dt || !baseModified.value) return false;
+		const res = await frappeRequest({
+			url: `${DOCU_API}get_doctype_schema`,
+			params: { doctype: dt },
+		});
+		if (!res?.exists || res.modified === baseModified.value) return false;
+		await mergeLinkFilters(dt, res.doctype_ir);
+		await mergeDocumentLinks(dt, res.doctype_ir);
+		loadIr(res.doctype_ir);
+		baseModified.value = res.modified;
+		return true;
+	}
+
+	return {
+		applyError,
+		appliedName,
+		baseModified,
+		loadIr,
+		settingsPayload,
+		currentIr,
+		loadSchema,
+		reloadIfChangedElsewhere,
+	};
 }

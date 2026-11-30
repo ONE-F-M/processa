@@ -112,6 +112,11 @@ export function createAgentConfigContext(props, emit) {
 		aiToolChoice: "",
 		aiParallelToolCalls: true,
 		aiThinkingBudgetTokens: 0,
+		// "" leaves the model's own default; the stage rows are the agent's sub-prompts.
+		aiEffort: "",
+		// The least Max Tokens a call gets on a model that thinks; 0 uses the platform's 8,192.
+		aiThinkingMinTokens: 0,
+		aiStageEfforts: [],
 		aiTerminalTools: "",
 		aiSandboxUseJob: false,
 		aiSandboxRetryOnTestFailure: true,
@@ -124,10 +129,8 @@ export function createAgentConfigContext(props, emit) {
 		aiAgentRoles: [],
 	});
 
-	// True once the linked agent's examples/guard rails have actually been read.
-	// Save only writes the two tables back when this is set: an unread agent leaves
-	// the form arrays empty, and sending those would silently wipe its static
-	// context.
+	// True once the linked agent has been read. Save only writes the skills,
+	// examples, guard rails and roles tables and the tool/sandbox fields when set.
 	const staticContextLoaded = ref(false);
 
 	const configOwnedLimits = ref([]);

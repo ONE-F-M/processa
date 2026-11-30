@@ -1,5 +1,5 @@
 <template>
-	<!-- One row under an agent reply; the buttons get a background only when hovered, focused or chosen. -->
+	<!-- One row under an agent reply; the buttons get a background only when hovered or chosen, and an outline when focused. -->
 	<div class="arf" :class="{ 'arf--open': panelOpen }">
 		<div class="arf-row" role="group" :aria-label="__('Rate this reply')">
 			<button
@@ -162,7 +162,7 @@ function acknowledge() {
 function call(method, body) {
 	error.value = "";
 	return frappeRequest({
-		url: `/api/method/one_bpmn.api.feedback.${method}`,
+		url: `/api/method/processa.api.feedback.${method}`,
 		method: "POST",
 		params: { message: props.message, ...body },
 	});

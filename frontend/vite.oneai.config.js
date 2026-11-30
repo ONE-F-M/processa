@@ -1,5 +1,5 @@
-// Builds the one-ai desk bundle — a self-contained IIFE (Vue
-// bundled) mounted by the one-ai Desk page and the Chat button
+// Builds the one-ai desk bundle - a self-contained IIFE (Vue
+// bundled) loaded by the /one-ai website route and the Chat button
 // loader. Separate from the SPA build on purpose: Desk must not pay for the
 // modeler, and the SPA must not pay for a second Vue copy.
 import { defineConfig } from "vite";
@@ -21,7 +21,7 @@ export default defineConfig({
 			formats: ["iife"],
 			fileName: () => "one-ai.iife.js",
 		},
-		outDir: "../one_bpmn/public/one_ai",
+		outDir: "../processa/public/one_ai",
 		emptyOutDir: true,
 		rollupOptions: { output: { assetFileNames: "one-ai.[ext]" } },
 	},

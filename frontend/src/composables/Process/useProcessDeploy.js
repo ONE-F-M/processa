@@ -1,6 +1,8 @@
 import { frappeRequest } from "frappe-ui";
 import { withLintErrors } from "@/utils/lintIssues.js";
 
+const __ = window.__ && typeof window.__ === "function" ? window.__ : (s) => s;
+
 export function useProcessDeploy(pc) {
 	const {
 		editorRef,
@@ -10,6 +12,7 @@ export function useProcessDeploy(pc) {
 		disabling,
 		showDisableDialog,
 		disableRunningCount,
+		cancelRunning,
 		showNonExecutableDialog,
 		nonExecutableActivating,
 		nonExecutableBusy,
@@ -36,9 +39,12 @@ export function useProcessDeploy(pc) {
 			// call activity references to sibling models that will be disabled.
 			if (mode === "deploy" && activeDiagramName.value) {
 				params.model_name = activeDiagramName.value;
+			} else if (activeDiagramName.value) {
+				// The saved map's Process holds its script approvals.
+				params.security_model = activeDiagramName.value;
 			}
 			const response = await frappeRequest({
-				url: "/api/method/one_bpmn.api.process_maps.validate_bpmn_readiness",
+				url: "/api/method/processa.api.process_maps.validate_bpmn_readiness",
 				params,
 			});
 			const checklist = response.message || response;
@@ -107,7 +113,7 @@ export function useProcessDeploy(pc) {
 		readinessLoading.value = true;
 		try {
 			const response = await frappeRequest({
-				url: "/api/method/one_bpmn.api.process_maps.update_call_activity_references",
+				url: "/api/method/processa.api.process_maps.update_call_activity_references",
 				method: "POST",
 				params: { references: JSON.stringify(refItems) },
 			});
@@ -173,7 +179,7 @@ export function useProcessDeploy(pc) {
 		deploying.value = true;
 		try {
 			const response = await frappeRequest({
-				url: "/api/method/one_bpmn.api.deploy.compile_process_model",
+				url: "/api/method/processa.api.deploy.compile_process_model",
 				method: "POST",
 				params: { model_name: activeDiagramName.value },
 			});
@@ -241,6 +247,7 @@ export function useProcessDeploy(pc) {
 
 		// Fetch running instance count for the confirmation dialog
 		disableRunningCount.value = 0;
+		cancelRunning.value = false;
 		try {
 			const countResp = await frappeRequest({
 				url: "/api/method/frappe.client.get_count",
@@ -249,7 +256,7 @@ export function useProcessDeploy(pc) {
 					doctype: "BPMN Process Instance",
 					filters: JSON.stringify({
 						process_model: activeDiagramName.value,
-						status: ["in", ["Running", "Waiting"]],
+						status: ["in", ["Active"]],
 					}),
 				},
 			});
@@ -268,16 +275,22 @@ export function useProcessDeploy(pc) {
 		disabling.value = true;
 		try {
 			const response = await frappeRequest({
-				url: "/api/method/one_bpmn.api.deploy.disable_process_model",
+				url: "/api/method/processa.api.deploy.disable_process_model",
 				method: "POST",
-				params: { model_name: activeDiagramName.value },
+				params: {
+					model_name: activeDiagramName.value,
+					cancel_running: cancelRunning.value ? 1 : 0,
+				},
 			});
 
 			showDisableDialog.value = false;
 
 			if (response && response.success) {
+				const runningNote = response.cancelling
+					? __("{0} running instance(s) are being cancelled.")
+					: __("{0} running instance(s) will continue.");
 				const runningMsg = response.running_instances
-					? ` ${response.running_instances} running instance(s) will continue.`
+					? ` ${runningNote.replace("{0}", response.running_instances)}`
 					: "";
 				pc.showNotification(
 					"Disabled",
@@ -313,7 +326,7 @@ export function useProcessDeploy(pc) {
 		nonExecutableBusy.value = true;
 		try {
 			await frappeRequest({
-				url: `/api/method/one_bpmn.api.deploy.${activating ? "activate" : "deactivate"}_non_executable_model`,
+				url: `/api/method/processa.api.deploy.${activating ? "activate" : "deactivate"}_non_executable_model`,
 				method: "POST",
 				params: { model_name: activeDiagramName.value },
 			});

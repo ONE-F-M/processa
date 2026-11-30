@@ -1,4 +1,4 @@
-// Field types - mirrors ALLOWED_FIELDTYPES in ai_agent_registry/definitions/docu/validators.py.
+// Field types - ALLOWED_FIELDTYPES in ai_agent_registry/definitions/docu/validators.py minus Section, Column and Tab Break.
 export const FIELD_TYPES = [
 	"Data",
 	"Small Text",
@@ -29,6 +29,14 @@ export const FIELD_TYPES = [
 	"Phone",
 	"Password",
 	"Read Only",
+	"Autocomplete",
+	"Barcode",
+	"Geolocation",
+	"HTML Editor",
+	"Icon",
+	"JSON",
+	"Button",
+	"Image",
 	"HTML",
 	"Heading",
 ];
@@ -85,13 +93,19 @@ const _TEXTAREA_TYPES = new Set([
 	"Text Editor",
 	"Code",
 	"Markdown Editor",
+	"HTML Editor",
+	"JSON",
 ]);
+// Display-only types: Frappe stores no value for them.
+const _NO_VALUE_TYPES = new Set(["Button", "Image"]);
 export function previewKind(t) {
 	if (t === "Check") return "check";
 	if (t === "Select") return "select";
 	if (t === "Table" || t === "Table MultiSelect") return "table";
 	if (t === "Heading") return "heading";
 	if (t === "HTML") return "html";
+	if (t === "Button") return "button";
+	if (t === "Image") return "image";
 	if (_TEXTAREA_TYPES.has(t)) return "textarea";
 	return "input";
 }
@@ -105,6 +119,10 @@ export function previewPlaceholder(df) {
 	if (t === "Phone") return "+0 000 000 0000";
 	if (t === "Attach" || t === "Attach Image") return "Attach a file…";
 	if (t === "Color") return "Choose a color";
+	if (t === "Barcode") return "Barcode";
+	if (t === "Geolocation") return "Location";
+	if (t === "Icon") return "Choose an icon";
+	if (t === "Autocomplete") return "Start typing…";
 	return "";
 }
 
@@ -114,7 +132,8 @@ export function capitalize(s) {
 function optionsHint(t) {
 	if (t === "Link" || t === "Table" || t === "Table MultiSelect") return "Target DocType";
 	if (t === "Dynamic Link") return "fieldname holding DocType";
-	if (t === "Select") return "one choice per line";
+	if (t === "Select" || t === "Autocomplete") return "one choice per line";
+	if (t === "Image") return "an Attach Image fieldname";
 	return "—";
 }
 
@@ -145,7 +164,15 @@ const _GLOBAL_SEARCH_TYPES = new Set([
 	"Dynamic Link",
 ]);
 const _TRANSLATABLE_TYPES = new Set(["Data", "Select", "Text", "Small Text", "Text Editor"]);
-const _NO_FETCH_TYPES = new Set(["HTML", "Heading", "Table", "Table MultiSelect"]);
+const _NO_FETCH_TYPES = new Set([
+	"HTML",
+	"Heading",
+	"Table",
+	"Table MultiSelect",
+	"Button",
+	"Image",
+	"Geolocation",
+]);
 const _PRECISION_OPTS = ["", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 // The full property list Frappe's DocField exposes (order, control type, labels,
@@ -158,7 +185,7 @@ export function fieldPropDefs(df) {
 		{ key: "label", label: "Label", type: "data" },
 		{ key: "fieldtype", label: "Type", type: "select", options: CONTENT_TYPES },
 		{ key: "fieldname", label: "Name", type: "data", mono: true, placeholder: "snake_case" },
-		{ key: "reqd", label: "Mandatory", type: "check", show: t !== "Check" && t !== "HTML" },
+		{ key: "reqd", label: "Mandatory", type: "check", show: t !== "Check" && t !== "HTML" && !_NO_VALUE_TYPES.has(t) },
 		{
 			key: "precision",
 			label: "Precision",
@@ -168,9 +195,9 @@ export function fieldPropDefs(df) {
 			hint: "Set non-standard precision for a Float or Currency field.",
 		},
 		{ key: "length", label: "Length", type: "int", show: _LENGTH_TYPES.has(t) },
-		{ key: "search_index", label: "Index", type: "check" },
-		{ key: "in_list_view", label: "In List View", type: "check", show: !df.is_virtual },
-		{ key: "in_standard_filter", label: "In List Filter", type: "check" },
+		{ key: "search_index", label: "Index", type: "check", show: !_NO_VALUE_TYPES.has(t) },
+		{ key: "in_list_view", label: "In List View", type: "check", show: !df.is_virtual && !_NO_VALUE_TYPES.has(t) },
+		{ key: "in_standard_filter", label: "In List Filter", type: "check", show: !_NO_VALUE_TYPES.has(t) },
 		{
 			key: "in_global_search",
 			label: "In Global Search",
@@ -198,7 +225,7 @@ export function fieldPropDefs(df) {
 			placeholder: optionsHint(t),
 			hint: "For Links, enter the DocType as range. For Select, enter list of Options, each on a new line.",
 		},
-		{ key: "default", label: "Default", type: "textarea" },
+		{ key: "default", label: "Default", type: "textarea", show: !_NO_VALUE_TYPES.has(t) },
 		{
 			key: "fetch_from",
 			label: "Fetch From",
@@ -223,7 +250,7 @@ export function fieldPropDefs(df) {
 		},
 		{ key: "hidden", label: "Hidden", type: "check" },
 		{ key: "read_only", label: "Read Only", type: "check" },
-		{ key: "unique", label: "Unique", type: "check" },
+		{ key: "unique", label: "Unique", type: "check", show: !_NO_VALUE_TYPES.has(t) },
 		{ key: "set_only_once", label: "Set only once", type: "check" },
 		{ key: "allow_bulk_edit", label: "Allow Bulk Edit", type: "check", show: t === "Table" },
 		{ key: "permlevel", label: "Perm Level", type: "int" },

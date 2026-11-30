@@ -97,17 +97,19 @@ export function useProcessScripts(pc) {
 		const incoming = (bo.incoming || []).map((f) => mapNode(f.sourceRef)).filter(Boolean);
 		const outgoing = (bo.outgoing || []).map((f) => mapNode(f.targetRef)).filter(Boolean);
 		const process = bo.$parent;
-		// An element parented by an ad-hoc sub-process is an Agent Tool (it runs via
-		// shape_tools' synthetic-task path, not the engine's Script Task path) - the
-		// two have different script contracts, so Logix must know which it is writing.
+		// A task in an ad-hoc sub-process is an Agent Tool, unless the box is a Libraries box.
 		const parentType = process?.$type || "";
+		const isLibrary = parentType === "bpmn:AdHocSubProcess" && process.get("spiffworkflow:scriptLibrary") === "true";
 		return {
 			element_id: bo.id,
 			element_name: bo.name || bo.id,
 			element_type: (bo.$type || "").replace("bpmn:", ""),
 			process_name: process?.name || process?.id || "",
+			process: pc.props.process || "",
+			process_model: pc.activeDiagramName.value || "",
 			parent_type: parentType.replace("bpmn:", ""),
-			shape_kind: parentType === "bpmn:AdHocSubProcess" ? "agent_tool" : "script_task",
+			shape_kind: parentType === "bpmn:AdHocSubProcess" && !isLibrary ? "agent_tool" : "script_task",
+			is_library: isLibrary,
 			incoming,
 			outgoing,
 		};
@@ -234,7 +236,7 @@ export function useProcessScripts(pc) {
 		creatingScript.value = true;
 		try {
 			const result = await frappeRequest({
-				url: "one_bpmn.api.server_scripts.create_server_script",
+				url: "processa.api.server_scripts.create_server_script",
 				params: {
 					script_name: newScript.value.name,
 					script_type: newScript.value.script_type,
@@ -283,7 +285,7 @@ export function useProcessScripts(pc) {
 		const newDisabledStatus = script.disabled ? 0 : 1;
 		try {
 			await frappeRequest({
-				url: "one_bpmn.api.server_scripts.toggle_server_script",
+				url: "processa.api.server_scripts.toggle_server_script",
 				params: {
 					script_name: script.name,
 					disabled: newDisabledStatus,

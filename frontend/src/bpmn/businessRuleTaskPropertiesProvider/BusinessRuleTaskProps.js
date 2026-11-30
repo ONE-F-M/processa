@@ -17,7 +17,7 @@ function getAttr(bo, attr) {
  *
  * Returns two entries:
  *   1. DecisionTablePicker — autocomplete dropdown searching by ID and name
- *   2. LaunchEditorButton  — opens the DMN editor dialog
+ *   2. LaunchDmnEditorButton - opens the DMN editor dialog
  */
 export function BusinessRuleTaskProps(props) {
 	const { element } = props;
@@ -79,7 +79,7 @@ function DecisionTablePicker(props) {
 			params.search_term = txt;
 		}
 
-		return createResource({ url: "one_bpmn.api.dmn.get_decision_list", method: "GET", params: params }).fetch().then((data) => {
+		return createResource({ url: "processa.api.dmn.get_decision_list", method: "GET", params: params }).fetch().then((data) => {
 			const list = Array.isArray(data) ? data : [];
 			return list;
 		});

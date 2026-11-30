@@ -33,7 +33,7 @@ async function fetchDocTypes(txt) {
 
 /**
  * Properties-panel entry that mounts the Vue RecordPicker.
- * Props: id, label, value, onChange(value, option), fetchApi(txt) or loadOptions(), valueField,
+ * Props: id, label, value, onChange(value), fetchApi(txt) or loadOptions(), valueField,
  * renderOption, multiple, translate, placeholder, createRecord, renderCreate, missingText.
  * Single mode stores the picked name; multiple mode stores a comma-separated string.
  */
@@ -96,7 +96,7 @@ export class RecordPickerField extends Component {
 			localSearch: Boolean(loadOptions),
 			fetchOptions: this.fetchOptions,
 			createRecord,
-			allowFreeText: multiple ? "" : loadOptions ? (keepTyped ? "blur" : "") : "live",
+			allowFreeText: multiple || (loadOptions && !keepTyped) ? "" : "blur",
 			missingText: missingText || "",
 			"onUpdate:modelValue": (next) => onChange(multiple ? joinValues(next) : next),
 		};

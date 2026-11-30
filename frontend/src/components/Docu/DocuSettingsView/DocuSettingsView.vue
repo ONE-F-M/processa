@@ -12,8 +12,20 @@
 						/>
 					</div>
 					<div class="dc-prop">
+						<label>App</label>
+						<select
+							:value="dtApp"
+							class="dc-prop-input"
+							@change="pickApp($event.target.value)"
+						>
+							<option value="" disabled>Pick an app</option>
+							<option v-for="a in apps" :key="a" :value="a">{{ a }}</option>
+						</select>
+					</div>
+					<div class="dc-prop">
 						<label>Module</label>
-						<select v-model="dtModule" class="dc-prop-input">
+						<select v-model="dtModule" class="dc-prop-input" :disabled="!dtApp">
+							<option value="" disabled>Pick a module</option>
 							<option v-for="m in moduleOptions" :key="m" :value="m">{{ m }}</option>
 						</select>
 					</div>
@@ -79,6 +91,10 @@
 
 			<DocuPermissionRules v-if="!isChild" />
 
+			<DocuDocumentLinks v-if="!isChild" />
+
+			<DocuSeedRecords v-if="!isChild" />
+
 			<p class="dc-hint">
 				These settings apply to the whole DocType. Switch to the <strong>Form</strong> tab
 				to design its fields.
@@ -88,11 +104,23 @@
 </template>
 
 <script setup>
+import DocuDocumentLinks from "@/components/Docu/DocuDocumentLinks/DocuDocumentLinks.vue";
 import DocuPermissionRules from "@/components/Docu/DocuPermissionRules/DocuPermissionRules.vue";
+import DocuSeedRecords from "@/components/Docu/DocuSeedRecords/DocuSeedRecords.vue";
 import { useDocu } from "@/composables/Docu/useDocu";
 
-const { dtName, dtModule, dtAutoname, isChild, dtSettings, moduleOptions, settingsSections } =
-	useDocu();
+const {
+	dtName,
+	dtApp,
+	dtModule,
+	apps,
+	pickApp,
+	dtAutoname,
+	isChild,
+	dtSettings,
+	moduleOptions,
+	settingsSections,
+} = useDocu();
 </script>
 
 <style scoped src="./DocuSettingsView.css"></style>

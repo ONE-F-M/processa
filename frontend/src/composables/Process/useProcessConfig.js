@@ -1,6 +1,18 @@
 import { frappeRequest } from "frappe-ui";
 import { downloadBpmn, sanitiseFilename } from "@/utils/downloadBpmn";
 
+// The record sets a config export can carry, as the backend names them.
+const CONFIG_RECORD_KEYS = [
+	"server_scripts",
+	"workflow_states",
+	"workflow_action_masters",
+	"agent_users",
+	"agent_configurations",
+	"ai_skills",
+	"agent_tools",
+	"script_approval_requests",
+];
+
 export function useProcessConfig(pc) {
 	const {
 		props,
@@ -41,15 +53,12 @@ export function useProcessConfig(pc) {
 			// Check if diagram references any config records
 			try {
 				const resp = await frappeRequest({
-					url: "/api/method/one_bpmn.api.config_export_import.export_bpmn_config",
-					params: { xml_content: xml },
+					url: "/api/method/processa.api.config_export_import.export_bpmn_config",
+					params: { xml_content: xml, model_name: activeDiagramName.value },
 				});
 				const data = resp.message || resp;
 				const counts = data.counts || {};
-				const total =
-					(counts.server_scripts || 0) +
-					(counts.workflow_states || 0) +
-					(counts.workflow_action_masters || 0);
+				const total = Object.values(counts).reduce((sum, n) => sum + (n || 0), 0);
 
 				if (total > 0) {
 					// Has config records → show popup
@@ -93,20 +102,16 @@ export function useProcessConfig(pc) {
 		// 2. Fetch full config data and download as JSON
 		try {
 			const resp = await frappeRequest({
-				url: "/api/method/one_bpmn.api.config_export_import.export_bpmn_config",
-				params: { xml_content: pc.pendingExportXml },
+				url: "/api/method/processa.api.config_export_import.export_bpmn_config",
+				params: { xml_content: pc.pendingExportXml, model_name: activeDiagramName.value },
 			});
 			const data = resp.message || resp;
 
 			// Filter by user selection
-			const filteredData = {
-				export_metadata: data.export_metadata,
-				server_scripts: selected.server_scripts ? data.server_scripts : [],
-				workflow_states: selected.workflow_states ? data.workflow_states : [],
-				workflow_action_masters: selected.workflow_action_masters
-					? data.workflow_action_masters
-					: [],
-			};
+			const filteredData = { export_metadata: data.export_metadata };
+			for (const key of CONFIG_RECORD_KEYS) {
+				filteredData[key] = selected[key] ? data[key] || [] : [];
+			}
 
 			const jsonStr = JSON.stringify(filteredData, null, 2);
 			const jsonFilename = sanitiseFilename(pc.pendingExportTitle) + "-config.json";
@@ -159,7 +164,12 @@ export function useProcessConfig(pc) {
 
 		configImporting.value = true;
 		showConfigImportResults.value = true;
-		configImportResults.value = { created: [], skipped: [], needs_confirmation: [] };
+		configImportResults.value = {
+			created: [],
+			skipped: [],
+			needs_confirmation: [],
+			failed: [],
+		};
 
 		try {
 			const jsonText = await new Promise((resolve, reject) => {
@@ -170,9 +180,9 @@ export function useProcessConfig(pc) {
 			});
 
 			const resp = await frappeRequest({
-				url: "/api/method/one_bpmn.api.config_export_import.import_bpmn_config",
+				url: "/api/method/processa.api.config_export_import.import_bpmn_config",
 				method: "POST",
-				params: { config_json: jsonText },
+				params: { config_json: jsonText, model_name: activeDiagramName.value },
 			});
 
 			configImportResults.value = resp.message || resp;
@@ -206,7 +216,7 @@ export function useProcessConfig(pc) {
 			// Call the backend import endpoint via frappeRequest for consistent
 			// CSRF handling, response parsing, and error surfacing.
 			const result = await frappeRequest({
-				url: "/api/method/one_bpmn.api.process_maps.import_bpmn",
+				url: "/api/method/processa.api.process_maps.import_bpmn",
 				method: "POST",
 				params: {
 					xml_content: xmlContent,

@@ -11,6 +11,7 @@
 				</p>
 				<Button variant="solid" @click="openRemoteForm()">New remote agent</Button>
 			</div>
+			<p v-if="notice" class="mb-3 text-sm text-green-700">{{ notice }}</p>
 			<div v-if="loading" class="text-sm text-gray-500">Loading…</div>
 			<div v-else class="overflow-x-auto rounded-lg">
 				<table class="w-full min-w-[44rem] text-sm bg-white rounded-lg overflow-hidden">
@@ -37,6 +38,9 @@
 							<td class="px-4 py-2 text-gray-600">
 								<span v-if="r.card_name">{{ r.card_name }}</span>
 								<span v-else class="text-gray-400">not fetched</span>
+								<span v-if="r.card_fetched_at" class="block text-xs text-gray-400"
+									>fetched {{ r.card_fetched_at.slice(0, 16) }}</span
+								>
 							</td>
 							<td class="px-4 py-2">
 								<Badge :theme="statusTheme(r.approval_status)">{{
@@ -45,7 +49,12 @@
 							</td>
 							<td class="px-4 py-2 text-right whitespace-nowrap">
 								<Button variant="ghost" @click="openRemoteForm(r)">Edit</Button>
-								<Button variant="ghost" @click="fetchCard(r)">Fetch card</Button>
+								<Button
+									variant="ghost"
+									:loading="fetching === r.name"
+									@click="fetchCard(r)"
+									>Fetch card</Button
+								>
 								<Button
 									v-if="r.approval_status !== 'Approved'"
 									variant="ghost"
@@ -155,6 +164,7 @@ import { onMounted, ref, watch } from "vue";
 import { Badge, Button, Dialog, ErrorMessage, FormControl, frappeRequest } from "frappe-ui";
 import { A2A_API } from "@/utils/a2aApi";
 import { statusTheme } from "@/utils/a2aFormat";
+import { serverMessage } from "@/utils/serverMessage";
 
 const emit = defineEmits(["error", "count"]);
 
@@ -168,6 +178,8 @@ const remotes = ref([]);
 const loading = ref(false);
 const saving = ref(false);
 const formError = ref("");
+const notice = ref("");
+const fetching = ref("");
 const remoteFormOpen = ref(false);
 const remoteForm = ref(blankRemote());
 
@@ -197,7 +209,7 @@ async function loadRemotes() {
 	try {
 		remotes.value = (await frappeRequest({ url: A2A_API + "list_remote_agents" })) || [];
 	} catch (e) {
-		emit("error", e.message || String(e));
+		emit("error", serverMessage(e));
 	} finally {
 		loading.value = false;
 	}
@@ -253,7 +265,7 @@ async function saveRemote() {
 		remoteFormOpen.value = false;
 		await loadRemotes();
 	} catch (e) {
-		formError.value = e.message || String(e);
+		formError.value = serverMessage(e);
 	} finally {
 		saving.value = false;
 	}
@@ -261,16 +273,22 @@ async function saveRemote() {
 
 async function fetchCard(remote) {
 	emit("error", "");
+	notice.value = "";
+	fetching.value = remote.name;
 	try {
 		await frappeRequest({ url: A2A_API + "fetch_remote_card", params: { name: remote.name } });
 		await loadRemotes();
+		notice.value = `Card fetched for ${remote.agent_name}.`;
 	} catch (e) {
-		emit("error", e.message || String(e));
+		emit("error", serverMessage(e));
+	} finally {
+		fetching.value = "";
 	}
 }
 
 async function setRemote(remote, status) {
 	emit("error", "");
+	notice.value = "";
 	try {
 		await frappeRequest({
 			url: A2A_API + "set_remote_approval",
@@ -278,7 +296,7 @@ async function setRemote(remote, status) {
 		});
 		await loadRemotes();
 	} catch (e) {
-		emit("error", e.message || String(e));
+		emit("error", serverMessage(e));
 	}
 }
 

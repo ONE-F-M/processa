@@ -14,7 +14,7 @@ export function useAgentConfigAssistant(ac) {
 	} = ac;
 
 	// the modal sends RAW grounding refs; the server-side context
-	// builder (ai_assistant.build_assistant_turn_context) assembles the map's
+	// builder (assistant/helpers.py build_assistant_turn_context) assembles the map's
 	// dialog_context from them — schema/sample reads stay permission-checked
 	// server-side. The builder branches on `mode` to ground a selector turn with the
 	// selector's runtime
@@ -26,7 +26,7 @@ export function useAgentConfigAssistant(ac) {
 			// The EXACT open BPMN Process Model record name — the assistant needs it
 			// verbatim for proposed_config.process_model (the human-facing process
 			// title is a different string and fails the creation gate).
-			process_model: window.__ONE_BPMN_CURRENT_MODEL__ || "",
+			process_model: window.__PROCESSA_CURRENT_MODEL__ || "",
 			current_config: JSON.stringify(
 				props.mode === "selector"
 					? {
@@ -95,19 +95,19 @@ export function useAgentConfigAssistant(ac) {
 	// Close the assistant's Chat Conversation on the backend so its BPMN
 	// orchestration runs the close branch (Cleanup → Conversation Ended) and the
 	// instance completes instead of staying parked at the event-based gateway.
-	// Fire-and-forget — same pattern as LogixChat's endConversation().
+	// Fire-and-forget.
 	function endAssistantConversation() {
 		const convName = assistantConversation.value;
 		if (!convName) return;
 		assistantConversation.value = "";
 		frappeRequest({
-			url: "/api/method/one_bpmn.api.server_scripts.end_chat_conversation",
+			url: "/api/method/processa.api.server_scripts.end_chat_conversation",
 			params: { conversation_name: convName },
 		}).catch(() => {});
 	}
 
-	// The modal is v-if mounted per open (BpmnEditor), so unmount fires on every
-	// close path: ✕, Cancel, overlay click, apply-then-close, and parent teardown.
+	// The modal is v-if mounted per element (BpmnEditor.vue), so unmount fires on
+	// Cancel, Save and parent teardown; the close button only hides it.
 	onUnmounted(endAssistantConversation);
 
 	const NUMERIC_FIELDS = ["aiTemperature", "aiTopP", "aiMaxTokens", "aiTimeout", "aiMaxRetries"];
@@ -164,7 +164,7 @@ export function useAgentConfigAssistant(ac) {
 		m.updateState = "applying";
 		try {
 			const res = await frappeRequest({
-				url: "/api/method/one_bpmn.ai_agent_registry.provisioning.agent_config_resolver.update_agent_config_from_shape",
+				url: "/api/method/processa.ai_agent_registry.provisioning.agent_config_resolver.update_agent_config_from_shape",
 				method: "POST",
 				params: {
 					config_name: m.update.config_name,

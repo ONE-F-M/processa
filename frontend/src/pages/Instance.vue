@@ -414,7 +414,7 @@ const selectedNode = computed(() => {
 // tasks — fetch them from the observability records (AI Agent Run → Step →
 // Tool Call) so the history and diagram can show what the agent did.
 
-// bpmnId → [ [calls of run 1], [calls of run 2], ... ] in run start order,
+// bpmnId -> [ { runName, startedAt, calls }, ... ] in run start order,
 // one entry per run even when a run made no tool calls — the flattener zips
 // this list to the agent task's visits, so slots must line up 1:1.
 const aiCallRunsByBpmnId = ref({})
@@ -510,8 +510,6 @@ async function loadAiToolCalls() {
 	}
 }
 
-// Diagram highlight: toolbox shapes the agent actually called.
-// bpmnId → "Success" | "Error" (an Error anywhere wins for that shape).
 // Shape ids present in the diagram currently on screen. Used to keep a caller's
 // tool calls off a called process's page and vice versa. Derived from the XML
 // rather than checked at fetch time because the XML and the tool calls load
@@ -591,7 +589,7 @@ async function loadSuspendedAiTasks() {
 	}
 	try {
 		const res = await frappeRequest({
-			url: "/api/method/one_bpmn.api.instances.get_suspended_ai_tasks",
+			url: "/api/method/processa.api.instances.get_suspended_ai_tasks",
 			params: { instance_name: instanceId.value },
 		})
 		suspendedAiTasks.value = Array.isArray(res) ? res : []
@@ -608,7 +606,7 @@ async function loadParkedAiTasks() {
 	}
 	try {
 		const res = await frappeRequest({
-			url: "/api/method/one_bpmn.api.instances.get_parked_ai_tasks",
+			url: "/api/method/processa.api.instances.get_parked_ai_tasks",
 			params: { instance_name: instanceId.value },
 		})
 		parkedAiTasks.value = Array.isArray(res) ? res : []
@@ -624,7 +622,7 @@ async function retryAiTasks() {
 	try {
 		for (const u of parkedAiTasks.value) {
 			await frappeRequest({
-				url: "/api/method/one_bpmn.api.instances.retry_ai_task",
+				url: "/api/method/processa.api.instances.retry_ai_task",
 				method: "POST",
 				params: { instance_name: instanceId.value, task_id: u.task_id, kind: u.kind },
 			})
@@ -676,7 +674,7 @@ async function loadDetails() {
 		activeTasks.value = res?.active_tasks
 			? res.active_tasks.filter((t) => !t.status || t.status === "Waiting")
 			: []
-		if (res?.process_model) loadProcessModelXml(res.process_model)
+		if (res?.process_model && res.process_model !== loadedModelName) loadProcessModelXml(res.process_model)
 		loadAiToolCalls()
 		loadParkedAiTasks()
 		loadSuspendedAiTasks()
@@ -685,13 +683,16 @@ async function loadDetails() {
 	}
 }
 
+let loadedModelName = null
+
 async function loadProcessModelXml(modelName) {
 	try {
 		const res = await frappeRequest({
-			url: "/api/method/one_bpmn.api.process_maps.get_process_model",
+			url: "/api/method/processa.api.process_maps.get_process_model",
 			params: { name: modelName },
 		})
 		const data = res
+		loadedModelName = modelName
 		modelProcessName.value = data?.process_name || ""
 		if (data?.xml_content) {
 			// Assign the XML verbatim. bpmn-js parses XML entities itself, so we
@@ -715,7 +716,7 @@ async function loadLogs() {
 			method: "POST",
 			params: {
 				doctype: "BPMN Activity Log",
-				fields: '["name", "task_id", "task_name", "action", "timestamp", "user", "data"]',
+				fields: '["name", "task_id", "task_name", "action", "timestamp", "user"]',
 				filters: JSON.stringify({ instance: instanceId.value }),
 				order_by: "timestamp desc",
 				limit_start: limitStart.value,
@@ -750,7 +751,7 @@ async function completeTask(task, detail) {
 		completingAction.value = actionName
 		try {
 			await frappeRequest({
-				url: "/api/method/one_bpmn.api.instances.complete_task",
+				url: "/api/method/processa.api.instances.complete_task",
 				method: "POST",
 				params: {
 					instance_name: instanceId.value,
@@ -849,11 +850,22 @@ const engineBusy = computed(
 // while waiting, so pending human actions stay enabled.
 const enginePolling = computed(() => engineBusy.value || waitingForAi.value)
 
+const POLL_IDLE_LIMIT_MS = 15 * 60 * 1000
 let enginePollTimer = null
+let lastChangeAt = 0
 watch(enginePolling, (busy) => {
 	if (busy && !enginePollTimer) {
+		lastChangeAt = Date.now()
 		enginePollTimer = setInterval(async () => {
+			const modifiedBefore = details.value?.modified
 			await loadDetails()
+			if (details.value?.modified !== modifiedBefore) {
+				lastChangeAt = Date.now()
+			} else if (Date.now() - lastChangeAt > POLL_IDLE_LIMIT_MS) {
+				clearInterval(enginePollTimer)
+				enginePollTimer = null
+				return
+			}
 			if (!enginePolling.value) {
 				logs.value = []
 				limitStart.value = 0
@@ -872,8 +884,8 @@ watch(enginePolling, (busy) => {
 onMounted(async () => {
 
 	await loadDetails()
-	await loadLogs()
 	loading.value = false
+	loadLogs()
 	if (window.frappe?.realtime) {
 		window.frappe.realtime.on("bpmn_instance_updated", handleRealtimeUpdate)
 	}

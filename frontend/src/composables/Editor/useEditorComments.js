@@ -22,6 +22,7 @@ export function useEditorComments(ed) {
 		activeMentionContext,
 		mentionSearchQuery,
 		mentionStartIndex,
+		commentError,
 		modelerInstance,
 		internalProcessName,
 	} = ed;
@@ -67,7 +68,7 @@ export function useEditorComments(ed) {
 		viewCommentsFromContextMenu,
 		registerEventListeners: registerContextMenuListeners,
 	} = useBpmnContextMenu({
-		readonly: computed(() => props.readonly),
+		commentsAllowed: computed(() => props.commentsAllowed),
 		comments,
 		selectCommentElement,
 		openViewCommentsDialog: (elementId) => {
@@ -112,6 +113,7 @@ export function useEditorComments(ed) {
 	}
 
 	function handleCommentInput(e) {
+		commentError.value = "";
 		if (!e || !e.target || typeof e.target.selectionStart !== "number") return;
 
 		const text = commentFormData.value.text || "";
@@ -139,7 +141,7 @@ export function useEditorComments(ed) {
 		if (users.value.length > 0) return; // Already fetched
 		try {
 			const response = await frappeRequest({
-				url: "/api/method/one_bpmn.api.lookups.get_system_users",
+				url: "/api/method/processa.api.lookups.get_system_users",
 			});
 			users.value = (response.message || response || []).filter((u) => u.full_name);
 		} catch (err) {
@@ -151,7 +153,7 @@ export function useEditorComments(ed) {
 		if (!props.modelName) return;
 		try {
 			const response = await frappeRequest({
-				url: "/api/method/one_bpmn.api.canvas_comments.get_canvas_comments",
+				url: "/api/method/processa.api.canvas_comments.get_canvas_comments",
 				params: { model_name: props.modelName },
 			});
 			comments.value = response.message || response || [];
@@ -246,14 +248,23 @@ export function useEditorComments(ed) {
 			return;
 		}
 
+		const assignedTo =
+			commentFormData.value.assigned_to || ed.resolveTypedMention(commentFormData.value.text);
+		if (commentFormData.value.is_task && !assignedTo) {
+			commentError.value =
+				"A task needs an assignee. Mention the person with @ and pick them from the list.";
+			return;
+		}
+		commentError.value = "";
+
 		try {
 			await frappeRequest({
-				url: "/api/method/one_bpmn.api.canvas_comments.post_canvas_comment",
+				url: "/api/method/processa.api.canvas_comments.post_canvas_comment",
 				params: {
 					model_name: props.modelName,
 					element_id: elementId,
 					comment: commentFormData.value.text,
-					assigned_to: commentFormData.value.assigned_to,
+					assigned_to: assignedTo,
 					is_task: commentFormData.value.is_task ? 1 : 0,
 				},
 			});
@@ -270,7 +281,7 @@ export function useEditorComments(ed) {
 	async function resolveComment(comment) {
 		try {
 			await frappeRequest({
-				url: "/api/method/one_bpmn.api.canvas_comments.update_comment_status",
+				url: "/api/method/processa.api.canvas_comments.update_comment_status",
 				params: {
 					name: comment.name,
 					status: "Resolved",
@@ -302,9 +313,8 @@ export function useEditorComments(ed) {
 		// Fetch users for assignment
 		fetchUsers();
 
-		// Expose the current model to bpmn-js properties providers that
-		// live outside Vue (Registry Tools applicability).
-		window.__ONE_BPMN_CURRENT_MODEL__ = props.modelName || "";
+		// Expose the current model name; useAgentConfigAssistant reads it.
+		window.__PROCESSA_CURRENT_MODEL__ = props.modelName || "";
 
 		// Initial fetch of comments
 		if (props.modelName) {

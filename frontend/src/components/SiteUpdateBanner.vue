@@ -13,7 +13,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from "vue"
 import { frappeRequest } from "frappe-ui"
 
 // One place to adjust if the server method or event is renamed.
-const COUNTDOWN_METHOD = "one_bpmn.api.site_update.get_site_update_countdown"
+const COUNTDOWN_METHOD = "processa.api.site_update.get_site_update_countdown"
 const COUNTDOWN_EVENT = "site_update_countdown"
 
 // Frappe's __() when the desk runtime is present; identity otherwise.

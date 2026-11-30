@@ -20,7 +20,7 @@ export function useEditorReadonly(ed) {
 			// panel may edit flow objects - but only what a step DOES, never
 			// what the map IS. The carve-outs live in
 			// @/bpmn/shared/releasedPanel and mirror
-			// one_bpmn/api/property_panel.py, which enforces them again on
+			// processa/api/property_panel.py, which enforces them again on
 			// save; that module's header explains each one.
 			const isPropertyCommand = (command, context) => {
 				if (!props.reassignMode) return false;
@@ -44,7 +44,7 @@ export function useEditorReadonly(ed) {
 			};
 
 			ed.commandStack.execute = (command, context) => {
-				// Allow canvas operations (zoom, scroll) but block element mutations
+				// Allow root-element changes (sub-process drill-down) and panel property edits; block other mutations
 				const allowedCommands = ["canvas.updateRootElement"];
 				if (allowedCommands.includes(command)) {
 					return originalExecute(command, context);

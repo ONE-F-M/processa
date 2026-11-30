@@ -37,7 +37,7 @@ export function useAgentConfigLoad(ac) {
 		// cannot be read here. The provider list is derived from the catalogue.
 		try {
 			const rows = await frappeRequest({
-				url: "/api/method/one_bpmn.ai_agent_registry.provisioning.agent_config_resolver.model_catalogue",
+				url: "/api/method/processa.ai_agent_registry.provisioning.agent_config_resolver.model_catalogue",
 				method: "POST",
 			});
 			catalogModels.value = Array.isArray(rows) ? rows : [];
@@ -129,6 +129,9 @@ export function useAgentConfigLoad(ac) {
 			aiToolChoice: "",
 			aiParallelToolCalls: true,
 			aiThinkingBudgetTokens: 0,
+			aiEffort: get("aiEffort") || "",
+			aiThinkingMinTokens: numOr("aiThinkingMinTokens", 0, parseInt),
+			aiStageEfforts: [],
 			aiTerminalTools: "",
 			aiSandboxUseJob: false,
 			aiSandboxRetryOnTestFailure: true,
@@ -137,10 +140,8 @@ export function useAgentConfigLoad(ac) {
 			aiCompactionOnTaskBoundary: get("aiCompactionOnTaskBoundary") === "true",
 			aiLoopCompactionThreshold: 0,
 			aiLoopCompactionKeepTurns: 8,
-			// agent-owned, with no diagram fallback — this assignment
-			// replaces form.value wholesale, so the keys must exist here or
-			// loadLinkedAgent has nothing to fill and the template binds
-			// to undefined.
+			// agent-owned, with no diagram fallback; applyLinkedAgentFields
+			// sets them, and the empty defaults keep the template off undefined.
 			aiExamples: [],
 			aiGuardrails: [],
 			aiAgentRoles: [],

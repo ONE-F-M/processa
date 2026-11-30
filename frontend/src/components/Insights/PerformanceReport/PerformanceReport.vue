@@ -107,6 +107,7 @@
 				:summary="summary"
 				:group-by="groupBy"
 				:element-runs="elementRuns"
+				:prior-days="priorDays"
 			/>
 		</template>
 	</div>
@@ -127,6 +128,7 @@ import PerformanceReportCards from "@/components/Insights/PerformanceReportCards
 import PerformanceReportChart from "@/components/Insights/PerformanceReportChart/PerformanceReportChart.vue"
 import PerformanceReportTable from "@/components/Insights/PerformanceReportTable/PerformanceReportTable.vue"
 import { useElementRuns } from "@/composables/useElementRuns"
+import { dayjs } from "@/dayjs"
 import { useWindowSize } from "@/composables/useWindowSize"
 import { openReportExport } from "@/utils/exportReport"
 import { Icon } from "@iconify/vue"
@@ -173,6 +175,10 @@ const measuredSubtitleShort = computed(() => {
 	const { runs, measured_runs: measured } = summary.value
 	return measured < runs ? `${fmtNum(measured)}/${fmtNum(runs)} ${__("runs")}` : `${fmtNum(runs)} ${__("runs")}`
 })
+const priorDays = computed(() => {
+	const { previous_from: from, previous_to: to } = reportData.value
+	return from && to ? dayjs(to).diff(dayjs(from), "day") + 1 : 0
+})
 const priorDates = computed(() => {
 	const { previous_from: from, previous_to: to } = reportData.value
 	return `${__("vs")} ${fmtDateRange(from, to)}`
@@ -207,7 +213,7 @@ function queryParams() {
 }
 
 function download(fmt) {
-	openReportExport("one_bpmn.api.insights.export_latency_report", { ...queryParams(), fmt })
+	openReportExport("processa.api.insights.export_latency_report", { ...queryParams(), fmt })
 }
 
 async function fetchReport() {
@@ -216,7 +222,7 @@ async function fetchReport() {
 	elementRuns.reset()
 	try {
 		const response = await frappeRequest({
-			url: "/api/method/one_bpmn.api.insights.get_performance_report",
+			url: "/api/method/processa.api.insights.get_performance_report",
 			method: "POST",
 			params: queryParams(),
 		})

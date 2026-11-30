@@ -7,7 +7,7 @@
 				<div class="w-8 h-8 rounded bg-gray-900 flex items-center justify-center">
 					<Icon icon="lucide:workflow" class="w-5 h-5 text-white" />
 				</div>
-				<span class="font-bold text-gray-900 text-sm tracking-tight uppercase">ONE BPMN</span>
+				<span class="font-bold text-gray-900 text-sm tracking-tight uppercase">Processa</span>
 			</div>
 			<button 
 				@click="isMobileMenuOpen = !isMobileMenuOpen"
@@ -43,7 +43,7 @@
 					class="text-[11px] font-bold text-gray-400 font-sans uppercase tracking-widest whitespace-nowrap transition-opacity duration-200"
 					:class="collapsed ? 'opacity-0 w-0' : 'opacity-100'"
 				>
-					ONE BPMN
+					Processa
 				</h2>
 				<Icon
 					v-if="collapsed"
@@ -57,7 +57,7 @@
 				<div class="w-10 h-10 rounded-lg bg-gray-900 flex items-center justify-center shadow-lg text-white">
 					<Icon icon="lucide:workflow" class="w-6 h-6" />
 				</div>
-				<span class="font-extrabold text-gray-900 text-lg uppercase tracking-wider">ONE BPMN</span>
+				<span class="font-extrabold text-gray-900 text-lg uppercase tracking-wider">Processa</span>
 			</div>
 
 			<!-- Navigation -->
@@ -327,7 +327,7 @@ const canSeeSecurity = ref(false)
 async function checkSecurityAccess() {
 	try {
 		const r = await frappeRequest({
-			url: "/api/method/one_bpmn.api.security.can_manage",
+			url: "/api/method/processa.api.security.can_manage",
 			method: "POST",
 		})
 		canSeeSecurity.value = Boolean(r && r.read_events)
@@ -341,7 +341,7 @@ const canSeeA2A = ref(false)
 async function checkA2AAccess() {
 	try {
 		const r = await frappeRequest({
-			url: "/api/method/one_bpmn.api.a2a_admin.get_permissions",
+			url: "/api/method/processa.api.a2a_admin.get_permissions",
 		})
 		canSeeA2A.value = Boolean(r && r.administer)
 	} catch (e) {
@@ -352,7 +352,7 @@ async function checkA2AAccess() {
 onMounted(() => {
 	checkSecurityAccess()
 	checkA2AAccess()
-	const saved = localStorage.getItem("one_bpmn_sidebar_collapsed")
+	const saved = localStorage.getItem("processa_sidebar_collapsed")
 	if (saved === "true") {
 		collapsed.value = true
 	}
@@ -360,7 +360,7 @@ onMounted(() => {
 
 function toggleCollapse() {
 	collapsed.value = !collapsed.value
-	localStorage.setItem("one_bpmn_sidebar_collapsed", String(collapsed.value))
+	localStorage.setItem("processa_sidebar_collapsed", String(collapsed.value))
 }
 </script>
 

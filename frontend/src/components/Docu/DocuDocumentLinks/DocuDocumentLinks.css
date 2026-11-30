@@ -1,0 +1,102 @@
+.dc-settings-section {
+	padding: 8px 0 18px;
+	border-bottom: 1px solid var(--md-outline-variant);
+	margin-bottom: 18px;
+}
+.dc-settings-title {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--md-on-surface);
+	margin-bottom: 14px;
+}
+.dc-conn-scroll {
+	overflow-x: auto;
+	border: 1px solid var(--md-outline-variant);
+	border-radius: 8px;
+}
+.dc-conn-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+}
+.dc-conn-table th {
+	text-align: left;
+	font-weight: 600;
+	color: #525252;
+	white-space: nowrap;
+	padding: 9px 10px;
+	background: var(--md-surface-container-low);
+	border-bottom: 1px solid var(--md-outline-variant);
+}
+.dc-conn-table td {
+	padding: 7px 10px;
+	border-bottom: 1px solid var(--md-outline-variant);
+}
+.dc-conn-table tr:last-child td {
+	border-bottom: none;
+}
+.dc-conn-table .dc-prop-input {
+	width: 100%;
+	min-width: 140px;
+	border: 1px solid var(--md-outline);
+	border-radius: 8px;
+	background: var(--md-surface-container-lowest);
+	padding: 6px 9px;
+	font-size: 13px;
+}
+.dc-conn-table .dc-prop-input:focus {
+	outline: none;
+	border-color: var(--md-primary);
+	box-shadow: inset 0 0 0 1px var(--md-primary);
+}
+.dc-conn-no {
+	width: 44px;
+	color: var(--md-on-surface-variant);
+}
+.dc-conn-x {
+	width: 40px;
+}
+.dc-conn-empty {
+	color: var(--md-on-surface-variant);
+	font-size: 12px;
+	padding: 14px 10px;
+}
+.dc-conn-remove {
+	border: none;
+	background: transparent;
+	color: var(--md-on-surface-variant);
+	cursor: pointer;
+	font-size: 12px;
+	padding: 4px 6px;
+	border-radius: var(--md-corner-full);
+}
+.dc-conn-remove:hover {
+	background: rgba(186, 26, 26, var(--md-state-hover));
+	color: var(--md-error);
+}
+.dc-conn-add {
+	margin-top: 10px;
+	border: 1px solid var(--md-outline);
+	background: var(--md-surface-container-lowest);
+	color: var(--md-on-surface);
+	border-radius: var(--md-corner-full);
+	padding: 7px 16px;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color var(--md-dur) var(--md-ease);
+}
+.dc-conn-add:hover {
+	background: var(--md-surface-container-high);
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}

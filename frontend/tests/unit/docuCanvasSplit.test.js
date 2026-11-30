@@ -12,6 +12,7 @@ const COMPOSABLES = [
 	"useDocuChat",
 	"useDocuHistory",
 	"useDocuIr",
+	"useDocuRename",
 	"useDocuSettings",
 	"useDocuTree",
 ].map((name) => `composables/Docu/${name}.js`);
@@ -34,12 +35,17 @@ describe("DocuCanvas split", () => {
 			"DocuSettingsView",
 			"DocuPermissionRules",
 			"DocuPropertiesPanel",
+			"DocuRename",
+			"DocuLinkFilters",
+			"DocuDeleteDialog",
+			"DocuSeedRecords",
+				"DocuDocumentLinks",
 		]) {
 			expect(PART_DIRS, part).toContain(part);
 			const files = readdirSync(new URL(`${DOCU_DIR}${part}/`, src)).sort();
 			expect(files, part).toEqual([`${part}.css`, `${part}.vue`]);
 		}
-		expect(PART_DIRS).toHaveLength(8);
+		expect(PART_DIRS).toHaveLength(13);
 	});
 
 	it("keeps every file under 500 lines and the shell under 300", () => {
@@ -83,9 +89,9 @@ describe("DocuCanvas split", () => {
 });
 
 describe("endpoints the Docu canvas calls", () => {
-	const apiModule = read("utils/docuApi.js").match(/one_bpmn\.api\.(\w+)\./)[1];
+	const apiModule = read("utils/docuApi.js").match(/processa\.api\.(\w+)\./)[1];
 	const python = readFileSync(
-		new URL(`../../../one_bpmn/api/${apiModule}.py`, import.meta.url),
+		new URL(`../../../processa/api/${apiModule}.py`, import.meta.url),
 		"utf8",
 	);
 	const sources = [...docuFiles.filter((f) => /\.(vue)$/.test(f)), ...COMPOSABLES]
@@ -93,12 +99,14 @@ describe("endpoints the Docu canvas calls", () => {
 		.join("\n");
 	const called = [...new Set([...sources.matchAll(/\$\{DOCU_API\}(\w+)/g)].map((m) => m[1]))];
 
-	it("calls the seven endpoints the original screen called", () => {
+	it("calls the endpoints the screen needs", () => {
 		expect(called.sort()).toEqual([
 			"apply_client_script",
 			"apply_doctype",
 			"can_change_forms",
+			"check_doctype_exists",
 			"get_doctype_schema",
+			"list_apps",
 			"list_modules",
 			"list_roles",
 			"preview_doctype",

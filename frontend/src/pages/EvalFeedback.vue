@@ -20,10 +20,8 @@
 		</header>
 
 		<main class="flex-1 p-6 overflow-auto space-y-6">
-			<!-- Counts, always with their denominator. Never a satisfaction score:
-			     under 1% of replies get rated and raters sit at the extremes, so an
-			     average would be confidently wrong. -->
-			<div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+			<!-- Counts, with Rated shown as X of Y plus its rated share. No satisfaction score. -->
+			<div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
 				<div
 					v-for="c in overviewCards"
 					:key="c.key"
@@ -193,9 +191,8 @@
 // The triage queue for response feedback.
 //
 // One job: decide which complaints are real regressions, and turn those into
-// tests. Everything on the page serves that decision — which is why the question
-// is shown above the reply, why Dismiss sits beside Mark reviewed rather than
-// hidden behind a menu, and why the counts never become a percentage.
+// tests. The question shows above the reply, Dismiss sits beside Mark reviewed,
+// and no satisfaction score is shown.
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Button, Dialog, FormControl, frappeRequest } from "frappe-ui";
@@ -259,6 +256,13 @@ const overviewCards = computed(() => {
 		},
 		{ key: "reviewed", label: "Reviewed", value: fmt.format(o.reviewed ?? 0), border: "border-indigo-500" },
 		{ key: "converted", label: "Became tests", value: fmt.format(o.converted ?? 0), border: "border-green-500" },
+		{
+			key: "repeated",
+			label: "Repeated replies",
+			value: fmt.format(o.repeated_replies ?? 0),
+			hint: "replaced before they were sent",
+			border: "border-gray-400",
+		},
 	];
 });
 
@@ -299,7 +303,7 @@ async function loadRows() {
 	try {
 		rows.value =
 			(await frappeRequest({
-				url: "/api/method/one_bpmn.api.evals.list_response_feedback",
+				url: "/api/method/processa.api.evals.list_response_feedback",
 				params: {
 					rating: rating.value,
 					status: status.value,
@@ -325,7 +329,7 @@ async function loadOverview() {
 	try {
 		overview.value =
 			(await frappeRequest({
-				url: "/api/method/one_bpmn.api.evals.get_feedback_overview",
+				url: "/api/method/processa.api.evals.get_feedback_overview",
 				params: { from_date: fromDate.value, to_date: toDate.value, agent: agent.value || undefined },
 			})) || {};
 	} catch (e) {
@@ -336,7 +340,7 @@ async function loadOverview() {
 async function loadAgents() {
 	try {
 		const list = (await frappeRequest({
-			url: "/api/method/one_bpmn.api.evals.list_assignable_agents",
+			url: "/api/method/processa.api.evals.list_assignable_agents",
 			// The endpoint defaults to Live-only so other callers are untouched;
 			// this screen asks for everything.
 			params: { include_all: 1 },
@@ -367,7 +371,7 @@ async function setStatus(row, next) {
 	busy[row.name] = true;
 	try {
 		await frappeRequest({
-			url: "/api/method/one_bpmn.api.feedback.set_feedback_status",
+			url: "/api/method/processa.api.feedback.set_feedback_status",
 			method: "POST",
 			params: { feedback: row.name, status: next },
 		});
@@ -384,7 +388,7 @@ async function convert(row) {
 		// a case never lands in the provisioned Baseline suite (which is wiped on
 		// every re-provision).
 		const out = await frappeRequest({
-			url: "/api/method/one_bpmn.api.feedback.create_eval_case_from_feedback",
+			url: "/api/method/processa.api.feedback.create_eval_case_from_feedback",
 			method: "POST",
 			params: { feedback: row.name },
 		});
