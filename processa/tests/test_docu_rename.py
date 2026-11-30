@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Docu renames a custom DocType through its two API scripts (WI-003936), and refuses what it must not rename.
+"""Docu renames a custom DocType through its two API scripts, and refuses what it must not rename.
 
 The scripts are called the way a browser reaches them, through Frappe's own dispatcher, as the patch installs them.
 """
@@ -84,7 +84,7 @@ class TestDocuRename(FrappeTestCase):
 		frappe.db.delete("Client Script", {"name": ["like", "Docu Rename Probe%"]})
 		for name in (OLD, NEW, OTHER):
 			if frappe.db.exists("DocType", name):
-				frappe.delete_doc("DocType", name, force=True, ignore_permissions=True)
+				frappe.delete_doc("DocType", name, force=True, ignore_permissions=True)  # test cleanup
 			frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{name}`")
 		frappe.db.commit()
 

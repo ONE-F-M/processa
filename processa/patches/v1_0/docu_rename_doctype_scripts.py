@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Docu can rename a custom DocType (WI-003936) through two API Server Scripts, with no backend code.
+"""Docu can rename a custom DocType through two API Server Scripts, with no backend code.
 
 'Docu: Preview Rename' (docu_preview_rename) lists what stands in the way and where the name is used. 'Docu: Rename
 Doctype' (docu_rename_doctype) renames once the person has confirmed. DocuCanvas calls both over HTTP, where the map
