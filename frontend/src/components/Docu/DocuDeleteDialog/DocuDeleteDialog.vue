@@ -61,8 +61,7 @@
 				</template>
 				<ErrorMessage v-if="deleteError" :message="deleteError" />
 			</div>
-		</template>
-		<template #actions>
+			</div>
 			<div class="flex justify-end gap-2">
 				<Button variant="subtle" @click="close">{{ __("Cancel") }}</Button>
 				<Button
