@@ -7,8 +7,8 @@ turn. A script already carrying the change is skipped, one whose anchors moved i
 
 import frappe
 
-from processa.patches.v1_0.logix_helpers_move_to_libraries import _approve, task_scripts
-from processa.patches.v1_0.prosally_replies_move_to_library import MODEL_NAME
+from processa.patches.v1_0.logix_helpers_move_to_libraries import task_scripts
+from processa.patches.v1_0.prosally_replies_move_to_library import MODEL_NAME, execute as approve_tasks
 from processa.patches.v1_0.prosally_scope_modify_to_subprocess import with_edits
 from processa.patches.v1_0.prosally_stage_replies_move_to_library import LIBRARY, LOAD
 
@@ -78,4 +78,4 @@ def execute():
 			continue
 		if edited != script:
 			frappe.db.set_value("Server Script", name, "script", edited)
-		_approve(model.process_name, task_id, name, REASON)
+	approve_tasks(LIBRARY, "prosally_lib_stage_replies.py", (), LOAD, tuple(EDITS), REASON)
