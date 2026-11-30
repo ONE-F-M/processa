@@ -118,6 +118,13 @@ def save_filters(fieldname, value):
 	).insert(ignore_permissions=True)  # same check
 
 
+def save_changed(changes):
+	for change in changes:
+		df = frappe.get_meta(doctype).get_field(change["fieldname"])
+		if df and df.fieldtype == "Link" and normal(change.get("link_filters")) != normal(df.link_filters):
+			save_filters(change["fieldname"], normal(change.get("link_filters")))
+
+
 if not may_change_forms():
 	frappe.throw(_("You are not allowed to change forms through Docu."), frappe.PermissionError)
 
@@ -137,13 +144,6 @@ else:
 	if problems:
 		frappe.throw("<br>".join(problems))
 	if confirm:
-		for change in changes:
-			df = frappe.get_meta(doctype).get_field(change["fieldname"])
-			if (
-				df
-				and df.fieldtype == "Link"
-				and normal(change.get("link_filters")) != normal(df.link_filters)
-			):
-				save_filters(change["fieldname"], normal(change.get("link_filters")))
+		save_changed(changes)
 	# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 	frappe.flags["modified"] = str(frappe.db.get_value("DocType", doctype, "modified"))
