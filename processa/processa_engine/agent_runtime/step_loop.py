@@ -435,7 +435,11 @@ async def _run_turns(
 		assistant_entry = {
 			"role": "assistant",
 			"content": step.content,
-			"tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in step.tool_calls],
+			"tool_calls": [
+				{"id": c.id, "name": c.name, "arguments": c.arguments}
+				| ({"thought_signature": c.thought_signature} if c.thought_signature else {})
+				for c in step.tool_calls
+			],
 		}
 		if getattr(step, "thinking", None):
 			assistant_entry["thinking"] = step.thinking

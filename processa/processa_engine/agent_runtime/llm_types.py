@@ -104,6 +104,7 @@ class StepToolCall:
 	id: str
 	name: str
 	arguments: dict = field(default_factory=dict)
+	thought_signature: str = ""
 
 
 @dataclass
