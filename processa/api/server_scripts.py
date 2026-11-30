@@ -14,6 +14,7 @@ from processa.processa_engine.agent_runtime import turn_signal
 from processa.processa_engine.agent_runtime.executor import ErrorCode
 from processa.processa_engine.dispatch.attachments import conversation_files
 from processa.ai_agent_registry.definitions.logix import helpers as logix_helpers
+from processa.ai_agent_registry.model_health import is_billing_failure
 from processa.ai_agent_security.rate_limit import RateLimited
 from processa.api.common import shape_reply
 from processa.utils.session import as_user
@@ -333,6 +334,10 @@ def _shape_reply(rows, inst_name: str, task_output=None) -> dict:
 	# good answer already saved in the conversation.
 	if not (result.get("response") or "").strip():
 		result["response"] = rows[0]["text"]
+	if not (result.get("response") or "").strip():
+		result["response"] = _(
+			"The agent finished without a reply, so nothing was done. Send your request again or ask for a smaller part."
+		)
 	if not result.get("intent"):
 		result["intent"] = meta.get("intent")
 	result["bpmn_driven"] = True
@@ -400,6 +405,10 @@ def _turn_failure_message(run) -> str:
 
 def turn_failure_text(error_code: str, error_message: str | None) -> str:
 	"""The reply a chat map's Save Response posts when its agent task failed with this code."""
+	if is_billing_failure(error_message):
+		return _(
+			"The AI account is out of credit, so nothing was run. Ask an administrator to top it up, then send your request again."
+		)
 	if error_code in PROVIDER_ERROR_CODES:
 		reason = str(error_message or error_code).strip().rstrip(".")
 		return _("The AI provider rejected the request: {0}. Please try again in a few minutes.").format(
@@ -412,7 +421,10 @@ def _stopped_reason(error_code: str | None, error_message: str | None) -> str:
 	if error_code == "TURN_CAP_REACHED":
 		return _("The agent hit its tool-call limit before it finished. Try a smaller request.")
 	if error_code == "TIMEOUT":
-		return _("The model timed out before it answered. Please try again.")
+		return _(
+			"The model took too long and stopped. Anything it had already saved is kept. "
+			"Send \"go ahead\" to carry on from there, or ask for a smaller part first."
+		)
 	if error_code == "BUDGET_EXCEEDED":
 		return _("The agent stopped because this request went over its budget. Try a smaller request.")
 	if error_code == "MODEL_REFUSED":
