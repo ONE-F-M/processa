@@ -26,7 +26,7 @@ import json
 import frappe
 
 from frappe import _
-from frappe.utils import get_datetime
+from frappe.utils import get_datetime, strip_html
 
 from processa.ai_agent_registry.definitions.docu.tools import (
 	diff_ir,
@@ -42,6 +42,7 @@ from processa.ai_agent_registry.definitions.docu.tools import (
 from processa.ai_agent_registry.definitions.docu.validators import (
 	RESERVED_FIELDNAMES,
 	child_table_is_editable,
+	seed_key_field,
 	validate_doctype_ir,
 )
 from processa.ai_agent_security.code_checks.client_script_validator import (
@@ -257,6 +258,12 @@ def preview_doctype(ir: str) -> dict:
 	)
 	out["destructive"] = out["destructive"] or any(c["diff"]["removed"] for c in changes)
 	out["warnings"] += verdict["warnings"]
+	seeds = ir_dict.get("seed_records") or []
+	if seeds:
+		present = _existing_seed_keys(name, seed_key_field(ir_dict), seeds)
+		out.update(seed_total=len(seeds), seed_new=len(seeds) - len(present), seed_existing=len(present))
+		out["summary"] += " " + _("{0} seed record(s): {1} new, {2} already there.").format(
+			len(seeds), out["seed_new"], out["seed_existing"])
 	return out
 
 
@@ -427,9 +434,12 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 		frappe.log_error(title=f"Docu apply_doctype failed ({name})", message=frappe.get_traceback())
 		frappe.throw(_("Could not apply the form: {0}").format(frappe.get_traceback().splitlines()[-1]))
 
+	seeded = _seed_records(name, ir_dict)
+
 	return {
 		"name": name,
 		"action": action,
+		"seeded": seeded,
 		"is_child_table": bool(is_child),
 		"child_tables": child_tables,
 		"url": f"/app/{frappe.scrub(name).replace('_', '-')}",
@@ -441,6 +451,38 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 			for d in skipped
 		],
 	}
+
+
+def _existing_seed_keys(doctype: str, key: str, records: list) -> set:
+	"""The key values from the seed records that already exist as records of the DocType."""
+	if not frappe.db.exists("DocType", doctype):
+		return set()
+	values = [str(r[key]).strip() for r in records]
+	return {str(v) for v in frappe.get_all(doctype, filters={key: ["in", values]}, pluck=key)}
+
+
+def _seed_records(name: str, ir_dict: dict) -> int:
+	"""Insert the seed records not there yet and return how many were added; existing records are never touched."""
+	records = ir_dict.get("seed_records") or []
+	if not records:
+		return 0
+	key = seed_key_field(ir_dict)
+	present = _existing_seed_keys(name, key, records)
+	added = 0
+	with as_user(_docu_user()):
+		for record in records:
+			value = str(record[key]).strip()
+			if value in present:
+				continue
+			try:
+				# the caller has passed the forms gate (_may_change_forms or an approver's decision)
+				frappe.get_doc({"doctype": name, **record}).insert(ignore_permissions=True)
+			except (frappe.ValidationError, frappe.DuplicateEntryError) as e:
+				frappe.db.rollback()
+				frappe.throw(_('Seed record "{0}" was not created: {1}').format(value, strip_html(str(e))))
+			added += 1
+	frappe.db.commit()
+	return added
 
 
 def _refused_type_changes(doctype: str, fields: list) -> list:
