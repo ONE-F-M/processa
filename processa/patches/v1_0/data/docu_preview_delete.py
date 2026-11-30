@@ -11,11 +11,11 @@ def fmt(text, *args):
 doctype = (frappe.form_dict.get("doctype") or "").strip()
 
 # Who may delete: System Manager or a role on the Docu Agent's allowed roles. A Process Owner alone is not enough.
-# nosemgrep: runs per request, not at import
+# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 roles = frappe.get_all(
 	"Has Role", filters={"parent": frappe.session.user, "parenttype": "User"}, pluck="role"
 )
-# nosemgrep: runs per request, not at import
+# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 allowed = frappe.get_all(
 	"AI Agent Allowed Role",
 	filters={"parent": "Docu Agent", "parenttype": "AI Agent Configuration"},
@@ -37,7 +37,7 @@ if not frappe.db.get_value("DocType", doctype, "custom"):
 	refusal = fmt(_("{0} is a standard DocType and cannot be deleted."), doctype)
 
 # Inline child DocTypes Docu made for this parent: custom child tables named after it and used by no other DocType.
-# nosemgrep: runs per request, not at import
+# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 candidates = frappe.get_all(
 	"DocField",
 	filters={"parent": doctype, "parenttype": "DocType", "fieldtype": ["in", ["Table", "Table MultiSelect"]]},
@@ -53,7 +53,7 @@ for option in candidates:
 		continue
 	if not option.startswith(doctype + " "):
 		continue
-	# nosemgrep: runs per request, not at import
+	# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 	elsewhere = frappe.get_all(
 		"DocField",
 		filters={"options": option, "fieldtype": ["in", linking], "parenttype": "DocType"},
@@ -117,7 +117,7 @@ for row in frappe.get_all(
 child_doctypes = []
 for child in children:
 	child_doctypes.append({"name": child, "record_count": frappe.db.count(child)})
-# nosemgrep: runs per request, not at import
+# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 record_count = 0 if frappe.db.get_value("DocType", doctype, "issingle") else frappe.db.count(doctype)
 lost = record_count + sum(child["record_count"] for child in child_doctypes)
 
