@@ -138,6 +138,11 @@ class TestTextArgumentTools(FrappeTestCase):
 		doctype = "ZZ Protected Alpha"
 		self.assertTrue(tp.evaluate("scan_codebase_for_process", {"process_elements": [doctype]}).allowed)
 
+	def test_a_search_term_equal_to_a_protected_doctype_does_not_block_the_process_search(self):
+		self.assertTrue(
+			tp.evaluate("search_processes_on_production", {"query": "ZZ Protected Alpha"}).allowed
+		)
+
 	def test_the_same_value_still_blocks_a_tool_that_acts_on_records(self):
 		doctype = "ZZ Protected Alpha"
 		self.assertFalse(tp.evaluate("update_record", {"doctype": doctype}).allowed)

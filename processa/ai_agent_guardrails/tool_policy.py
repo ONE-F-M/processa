@@ -339,7 +339,7 @@ READ_ONLY_TOOLS = {
 
 # Tools whose arguments are free-text labels from a process, never record types. A label that happens to
 # equal a protected DocType name must not read as a call that acts on that DocType.
-TEXT_ARGUMENT_TOOLS = {"scan_codebase_for_process"}
+TEXT_ARGUMENT_TOOLS = {"scan_codebase_for_process", "search_processes_on_production"}
 
 
 def permission_type_for(tool_name: str) -> str:
