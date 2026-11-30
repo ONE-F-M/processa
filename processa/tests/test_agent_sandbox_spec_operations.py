@@ -109,6 +109,34 @@ class TestSpecToolDispatch(AgentSandboxCase):
 			post.assert_not_called()
 		self.assertEqual(frappe.get_all("Agent Sandbox Run", filters={"action": "write_spec"}, pluck="state")[0], "failed")
 
+	def test_a_caller_with_no_work_item_names_its_own_session_and_always_goes_through_it(self):
+		settings = SimpleNamespace(agent_sandbox_url="https://sandbox.example.run.app", get_password=lambda *a, **k: "fake-github-token")
+		with patch.object(frappe, "get_cached_doc", side_effect=_scoped_get_cached_doc(settings)), patch("requests.post") as post, \
+				patch.object(ops.sessions, "uses_job", return_value=False), \
+				patch.object(ops.sessions, "ensure_session", return_value=SimpleNamespace(name="S")) as ensure, \
+				patch.object(ops.sessions, "enqueue"), patch.object(ops.sessions, "wait_for", return_value={"ok": True, "screenshot_base64": "QUJD"}):
+			result = ops.sandbox_dispatch(
+				"browser_snapshot", "processa", "staging", "Manual screenshots", {"run_id": "r", "url": "/app", "role": "HR User"},
+				session_key="DOC-REQ-1",
+			)
+		self.assertEqual((result["ok"], result["response"]["screenshot_base64"]), (True, "QUJD"))
+		self.assertEqual(ensure.call_args.kwargs["work_item"], "DOC-REQ-1")
+		post.assert_not_called()
+
+	def test_prepare_site_for_a_named_session_is_queued_there_and_the_session_name_is_not_sent_as_an_argument(self):
+		settings = SimpleNamespace(agent_sandbox_url="https://sandbox.example.run.app", get_password=lambda *a, **k: "fake-github-token")
+		params = {"target_app": "processa", "git_branch": "staging", "work_item_description": "Manual screenshots", "run_id": "r1",
+		          "base_branch": "staging", "roles": "HR User", "serve": "true", "session": "DOC-REQ-1"}
+		ctx = {"instance": None, "task": SimpleNamespace(data={}), "operation": "prepare_site"}
+		with patch.object(frappe, "get_cached_doc", side_effect=_scoped_get_cached_doc(settings)), patch("requests.post") as post, \
+				patch.object(ops, "dispatch_error", return_value=None), patch.object(ops.sessions, "uses_job", return_value=False), \
+				patch.object(ops, "_slow_action_in_session") as in_session:
+			ops.dispatch_action(params, ctx)
+		_run, action, payload, args = in_session.call_args.args
+		self.assertEqual((action, payload["work_item_id"]), ("prepare_site", "DOC-REQ-1"))
+		self.assertEqual((args["serve"], "session" in args, "pr_number" in args), ("true", False, False))
+		post.assert_not_called()
+
 	def test_in_a_job_session_a_page_capture_is_waited_for_longer_and_every_other_tool_gets_the_default(self):
 		for action, expected in (("browser_snapshot", 90), ("write_spec", None), ("trigger_job", None), ("seed_docs", None), ("seed_context", None), ("read_file", None)):
 			with patch.object(ops.sessions, "ensure_session", return_value=SimpleNamespace(name="S")), patch.object(ops.sessions, "enqueue") as enqueue, \
