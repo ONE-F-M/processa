@@ -142,17 +142,7 @@ def _fix_hint():
 
 
 def _diff_attrs():
-	return (
-		"label",
-		"fieldtype",
-		"options",
-		"reqd",
-		"unique",
-		"in_list_view",
-		"read_only",
-		"default",
-		"link_filters",
-	)
+	return ("label", "fieldtype", "options", "reqd", "unique", "in_list_view", "read_only", "default")
 
 
 def format_history(chat_history: list, agent_label: str = "ProsAlly") -> str:
@@ -382,7 +372,6 @@ def validate_doctype_ir(ir: dict, existing_fieldnames: set | None = None) -> dic
 	violations.extend(_permission_violations(ir.get("permissions")))
 	violations.extend(_autoname_violations(ir.get("autoname")))
 	violations.extend(_fetch_from_violations(ir))
-	violations.extend(_link_filter_violations(ir))
 
 	return {
 		"valid": not violations,
@@ -476,68 +465,6 @@ def _fetch_from_violations(ir: dict) -> list:
 					label, fetch, target, linked
 				)
 			)
-	return out
-
-
-def _link_filter_violations(ir: dict) -> list:
-	"""Each Link field's link_filters must be a list of [DocType, fieldname, operator, value] on real fields of its target."""
-	import json
-
-	operators = ("=", "!=", ">", "<", ">=", "<=", "like", "not like", "in", "not in", "is", "between")
-	out = []
-	for f in ir.get("fields") or []:
-		if not isinstance(f, dict) or f.get("link_filters") in (None, "", "[]", []):
-			continue
-		label = f.get("label") or f.get("fieldname") or "?"
-		target = (f.get("options") or "").strip()
-		if f.get("fieldtype") != "Link":
-			out.append(frappe._("'{0}': link_filters apply only to a Link field.").format(label))
-			continue
-		try:
-			rows = json.loads(f["link_filters"]) if isinstance(f["link_filters"], str) else f["link_filters"]
-		except ValueError:
-			rows = None
-		if not isinstance(rows, list):
-			out.append(frappe._("'{0}': link_filters must be a JSON list of filters.").format(label))
-			continue
-		if not frappe.db.exists("DocType", target):
-			out.append(frappe._("'{0}': there is no DocType named '{1}' to filter.").format(label, target))
-			continue
-		meta = frappe.get_meta(target)
-		for number, row in enumerate(rows, start=1):
-			if not isinstance(row, list) or len(row) != 4:
-				out.append(
-					frappe._("'{0}' filter {1}: write it as [DocType, fieldname, operator, value].").format(
-						label, number
-					)
-				)
-				continue
-			row_doctype, fieldname, operator, value = row
-			field = meta.get_field(fieldname) if isinstance(fieldname, str) else None
-			if row_doctype != target:
-				out.append(
-					frappe._("'{0}' filter {1}: the DocType must be {2}.").format(label, number, target)
-				)
-			if fieldname not in frappe.model.default_fields and (
-				not field or field.fieldtype in frappe.model.no_value_fields
-			):
-				out.append(
-					frappe._("'{0}' filter {1}: {2} has no field '{3}'.").format(
-						label, number, target, fieldname
-					)
-				)
-			if operator not in operators:
-				out.append(
-					frappe._("'{0}' filter {1}: '{2}' is not a filter operator.").format(
-						label, number, operator
-					)
-				)
-			if isinstance(value, str) and value.startswith("eval:"):
-				out.append(
-					frappe._("'{0}' filter {1}: a value cannot depend on other fields of the form.").format(
-						label, number
-					)
-				)
 	return out
 
 
@@ -717,7 +644,6 @@ def _docfield_strs():
 		"mandatory_depends_on",
 		"read_only_depends_on",
 		"fetch_from",
-		"link_filters",
 		"precision",
 		"print_width",
 		"width",

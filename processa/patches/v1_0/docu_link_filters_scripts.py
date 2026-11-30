@@ -1,9 +1,8 @@
 # Copyright (c) 2026, one-fm and contributors
 """Docu keeps link_filters on a Link field, with no backend code.
 
-'Docu: Link Filters' (docu_link_filters) is the API script DocuCanvas calls to check, save and read them. 'Docu: Lib
-Schema' on the Docu map reads, diffs and validates the attribute for the agent. A site that has either is brought up to
-date, and a second run changes nothing.
+'Docu: Link Filters' (docu_link_filters) is the API script DocuCanvas calls to check, save and read them. A site that
+has it is brought up to date, and a second run changes nothing.
 """
 
 from pathlib import Path
@@ -13,7 +12,6 @@ import frappe
 DATA = Path(__file__).parent / "data"
 SCRIPTS = {
 	"Docu: Link Filters": ("docu_link_filters", "docu_link_filters.py"),
-	"Docu: Lib Schema": ("docu_lib_schema", "docu_lib_schema.py"),
 }
 
 

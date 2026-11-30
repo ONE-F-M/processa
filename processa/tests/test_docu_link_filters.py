@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Docu saves, reads and validates link_filters on a Link field through its API script and its library.
+"""Docu saves, reads and validates link_filters on a Link field through its API script.
 
 The script is called the way a browser reaches it, through Frappe's own dispatcher, as the patch installs it.
 """
@@ -12,7 +12,6 @@ from frappe.tests.utils import FrappeTestCase
 
 from processa.api.docu import apply_doctype, get_doctype_schema
 from processa.patches.v1_0 import docu_link_filters_scripts as patch
-from processa.tests.library import library
 
 TARGET, SOURCE = "Docu Filter Probe Target", "Docu Filter Probe Source"
 ACTIVE = [[TARGET, "status", "=", "Active"]]
@@ -180,26 +179,6 @@ class TestDocuLinkFilters(FrappeTestCase):
 			call(**change(SOURCE, "probe", TARGET, ACTIVE), confirm=1)
 		frappe.set_user("Administrator")
 		self.assertEqual(self.saved(SOURCE, "probe"), "")
-
-	def test_the_library_reads_validates_and_diffs_link_filters(self):
-		lib = library("docu_lib_schema.py")
-		call(**change(SOURCE, "probe", TARGET, ACTIVE), confirm=1)
-		ir = lib.read_doctype_definition(SOURCE)
-		probe = next(f for f in ir["fields"] if f["fieldname"] == "probe")
-		self.assertEqual(json.loads(probe["link_filters"]), ACTIVE)
-		self.assertEqual(lib.validate_doctype_ir(ir)["violations"], [])
-
-		bad = json.loads(json.dumps(ir))
-		next(f for f in bad["fields"] if f["fieldname"] == "probe")["link_filters"] = json.dumps(
-			[[TARGET, "no_such_field", "=", "x"]]
-		)
-		found = lib.validate_doctype_ir(bad)
-		self.assertFalse(found["valid"])
-		self.assertTrue(any("no_such_field" in v for v in found["violations"]))
-
-		changes = lib.diff_ir(ir, bad)["changed"]
-		self.assertEqual([c["fieldname"] for c in changes], ["probe"])
-		self.assertIn("link_filters", changes[0]["changes"])
 
 	def test_a_second_patch_run_changes_nothing(self):
 		before = frappe.db.get_value("Server Script", "Docu: Link Filters", "modified")

@@ -71,13 +71,6 @@ def _map_xml():
 	)
 
 
-def without_link_filters(ir):
-	"""The library reads link_filters from a DocType; the Python tools do not."""
-	for row in (ir or {}).get("fields", []):
-		row.pop("link_filters")
-	return ir
-
-
 class TestDocuLibraryCode(FrappeTestCase):
 	def test_the_library_only_defines_functions_and_needs_no_approval(self):
 		code = (move.DATA / "docu_lib_schema.py").read_text()
@@ -255,8 +248,7 @@ class TestDocuLibraryOnTheMap(FrappeTestCase):
 		self.assertTrue(custom)
 		for doctype in ("ToDo", custom[0], "No Such DocType"):
 			self.assertEqual(
-				without_link_filters(self.lib.read_doctype_definition(doctype)),
-				tools.read_doctype_definition(doctype),
+				self.lib.read_doctype_definition(doctype), tools.read_doctype_definition(doctype)
 			)
 
 	def test_the_tools_through_import_script(self):
@@ -264,14 +256,11 @@ class TestDocuLibraryOnTheMap(FrappeTestCase):
 			(self.lib.list_doctypes, tools.list_doctypes, ("To",)),
 			(self.lib.doctype_exists, tools.doctype_exists, ("ToDo",)),
 			(self.lib.list_roles, library("docu_lib_schema.py").list_roles, ("Sys",)),
+			(self.lib.get_doctype_definition, tools.get_doctype_definition, ("ToDo",)),
 			(self.lib.get_doctype_fields, shared_tools.get_doctype_fields, ("ToDo",)),
 		)
 		for lib_fn, backend_fn, args in pairs:
 			self.assertEqual(lib_fn(*args), backend_fn(*args), backend_fn.__name__)
-		self.assertEqual(
-			without_link_filters(json.loads(self.lib.get_doctype_definition("ToDo"))),
-			json.loads(tools.get_doctype_definition("ToDo")),
-		)
 
 	def test_a_tool_error_is_logged_and_answered_as_before(self):
 		pairs = (
