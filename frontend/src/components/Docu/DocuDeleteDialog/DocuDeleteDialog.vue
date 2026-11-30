@@ -61,7 +61,6 @@
 				</template>
 				<ErrorMessage v-if="deleteError" :message="deleteError" />
 			</div>
-			</div>
 			<div class="flex justify-end gap-2">
 				<Button variant="subtle" @click="close">{{ __("Cancel") }}</Button>
 				<Button
@@ -75,13 +74,13 @@
 					{{ __("Delete") }}
 				</Button>
 			</div>
-		</template>
-	</Dialog>
+		</div>
+	</div>
 </template>
 
 <script setup>
 import { computed, watch } from "vue";
-import { Button, Dialog, ErrorMessage, FormControl } from "frappe-ui";
+import { Button, ErrorMessage, FormControl } from "frappe-ui";
 import { referenceLines, useDocuDelete } from "@/composables/Docu/useDocuDelete";
 
 const props = defineProps({
