@@ -23,6 +23,9 @@ vi.mock("@/components/Docu/DocuPropertiesPanel/DocuPropertiesPanel.vue", () => (
 vi.mock("@/components/Docu/DocuChangesPreview/DocuChangesPreview.vue", () => ({
 	default: { render: () => null },
 }));
+vi.mock("@/components/Docu/DocuRename/DocuRename.vue", () => ({
+	default: { render: () => null },
+}));
 vi.mock("@/components/Docu/DocuApplyBar/DocuApplyBar.vue", async () => {
 	const { useDocu } = await import("@/composables/Docu/useDocu");
 	return {

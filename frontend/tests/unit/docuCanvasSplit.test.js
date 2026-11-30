@@ -12,6 +12,7 @@ const COMPOSABLES = [
 	"useDocuChat",
 	"useDocuHistory",
 	"useDocuIr",
+	"useDocuRename",
 	"useDocuSettings",
 	"useDocuTree",
 ].map((name) => `composables/Docu/${name}.js`);
@@ -34,12 +35,13 @@ describe("DocuCanvas split", () => {
 			"DocuSettingsView",
 			"DocuPermissionRules",
 			"DocuPropertiesPanel",
+			"DocuRename",
 		]) {
 			expect(PART_DIRS, part).toContain(part);
 			const files = readdirSync(new URL(`${DOCU_DIR}${part}/`, src)).sort();
 			expect(files, part).toEqual([`${part}.css`, `${part}.vue`]);
 		}
-		expect(PART_DIRS).toHaveLength(8);
+		expect(PART_DIRS).toHaveLength(9);
 	});
 
 	it("keeps every file under 500 lines and the shell under 300", () => {
@@ -98,6 +100,7 @@ describe("endpoints the Docu canvas calls", () => {
 			"apply_client_script",
 			"apply_doctype",
 			"can_change_forms",
+			"check_doctype_exists",
 			"get_doctype_schema",
 			"list_apps",
 			"list_modules",
