@@ -91,6 +91,8 @@
 
 			<DocuPermissionRules v-if="!isChild" />
 
+			<DocuSeedRecords v-if="!isChild" />
+
 			<p class="dc-hint">
 				These settings apply to the whole DocType. Switch to the <strong>Form</strong> tab
 				to design its fields.
@@ -101,6 +103,7 @@
 
 <script setup>
 import DocuPermissionRules from "@/components/Docu/DocuPermissionRules/DocuPermissionRules.vue";
+import DocuSeedRecords from "@/components/Docu/DocuSeedRecords/DocuSeedRecords.vue";
 import { useDocu } from "@/composables/Docu/useDocu";
 
 const {

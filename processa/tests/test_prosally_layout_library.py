@@ -4,13 +4,13 @@
 from processa.tests.library import library
 import copy
 import json
+import os
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import tools_pipeline
 from processa.ai_agent_security.code_checks.script_gate import collect_script_security_violations
 from processa.ai_agent_security.code_checks.script_validator import runs_code_on_import, validate_script
 from processa.patches.v1_0 import prosally_ir_move_to_library as ir
@@ -194,8 +194,9 @@ class TestProsAllyLayoutLibraryOnTheMap(FrappeTestCase):
 					imported = {n.strip() for n in line.split(" import ", 1)[1].split(",")}
 					self.assertFalse(imported & set(move.MOVED), line)
 
-	def test_the_pipeline_path_matches_the_backend(self):
-		self.assertEqual(self.lib_raw._pipeline_path(), tools_pipeline._pipeline_path())
+	def test_the_pipeline_path_points_at_the_pipeline(self):
+		self.assertTrue(self.lib_raw._pipeline_path().endswith("frontend/tools/bpmn-pipeline/pipeline.mjs"))
+		self.assertTrue(os.path.isfile(self.lib_raw._pipeline_path()))
 
 	def test_compile_and_relayout_through_import_script(self):
 		ir = json.loads(json.dumps(STEPS))

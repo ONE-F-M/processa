@@ -121,6 +121,7 @@ class TestSpecToolDispatch(AgentSandboxCase):
 			)
 		self.assertEqual((result["ok"], result["response"]["screenshot_base64"]), (True, "QUJD"))
 		self.assertEqual(ensure.call_args.kwargs["work_item"], "DOC-REQ-1")
+		self.assertIs(ensure.call_args.kwargs["needs_branch"], False)
 		post.assert_not_called()
 
 	def test_prepare_site_for_a_named_session_is_queued_there_and_the_session_name_is_not_sent_as_an_argument(self):

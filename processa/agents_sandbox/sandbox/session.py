@@ -7,7 +7,7 @@ import secrets
 import time
 
 import frappe
-from frappe.utils import now_datetime, time_diff_in_seconds
+from frappe.utils import cint, now_datetime, time_diff_in_seconds
 
 from processa.agents_sandbox.sandbox import job
 
@@ -27,7 +27,15 @@ def uses_job(agent_name: str | None) -> bool:
 	return bool(agent_name and frappe.db.get_value("AI Agent Configuration", agent_name, "sandbox_use_job"))
 
 
-def ensure_session(*, work_item: str, target_app: str, git_branch: str, agent_name: str, caller_instance: str | None):
+def ensure_session(
+	*,
+	work_item: str,
+	target_app: str,
+	git_branch: str,
+	agent_name: str,
+	caller_instance: str | None,
+	needs_branch: bool = True,
+):
 	"""The live session for this Work Item, or a new one that starts now or waits in the queue."""
 	live = frappe.get_all(SESSION, filters={"work_item": work_item, "state": ["in", list(LIVE_STATES)]}, pluck="name", limit=1)
 	if live:
@@ -36,6 +44,7 @@ def ensure_session(*, work_item: str, target_app: str, git_branch: str, agent_na
 		"doctype": SESSION, "state": "queued", "work_item": work_item, "target_app": target_app, "git_branch": git_branch,
 		"agent_name": agent_name, "caller_instance": caller_instance, "started_at": now_datetime(),
 		"attempt": frappe.db.count(SESSION, {"work_item": work_item}) + 1,
+		"needs_branch": cint(needs_branch),
 	})
 	session.flags.ignore_links = True
 	session.insert(ignore_permissions=True)
@@ -132,6 +141,7 @@ def register(session_name: str, token: str, apps=None) -> dict | None:
 		"git_branch": session.git_branch, "agent_name": session.agent_name,
 		"github_token": frappe.get_cached_doc("Processa Settings").get_password("github_token", raise_exception=False) or "",
 		"idle_timeout_seconds": session.idle_timeout_seconds,
+		"needs_branch": bool(session.needs_branch),
 	}
 
 

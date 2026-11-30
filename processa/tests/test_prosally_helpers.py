@@ -14,7 +14,6 @@ from processa.ai_agent_observability.observability import terminal_tool_failure
 from processa.ai_agent_registry.definitions.prosally import (
 	helpers,
 	tools_prompts,
-	tools_properties,
 )
 from processa.ai_agent_registry.definitions.shared import helpers as shared_helpers
 from processa.patches.v1_0 import seed_prosally_confirmed_brief_cases as seed
@@ -72,7 +71,7 @@ class TestPreserverMatchesTheInlinedCopy(FrappeTestCase):
 		self.inlined = _inlined_preserver()
 
 	def test_extract_is_unchanged(self):
-		configured = tools_properties.extract_configured_elements(OLD_XML)
+		configured = library("prosally_lib_map_xml.py").extract_configured_elements(OLD_XML)
 		self.assertEqual(configured, self.inlined("extract", OLD_XML))
 		self.assertEqual(sorted(configured), ["approve", "notify"])
 
@@ -99,7 +98,7 @@ class TestPreserverMatchesTheInlinedCopy(FrappeTestCase):
 		from xml.etree import ElementTree as ET
 
 		with self.assertRaises(ET.ParseError):
-			tools_properties.extract_configured_elements("<bpmn:definitions")
+			library("prosally_lib_map_xml.py").extract_configured_elements("<bpmn:definitions")
 		with self.assertRaises(ET.ParseError):
 			library("prosally_lib_map_xml.py").transfer_properties(OLD_XML, "<bpmn:definitions")
 

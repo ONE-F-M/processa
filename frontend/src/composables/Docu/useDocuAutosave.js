@@ -123,7 +123,8 @@ export function useDocuAutosave({
 					(await saveLinkFilters(res.name, ir.fields)) || res.modified || "";
 				emit("applied", res.name); // write the DocType name back onto the shape
 			}
-			saveNotes.value = (res?.notes || []).join(" ");
+			const seeded = res?.seeded ? [`${res.seeded} seed record(s) created.`] : [];
+			saveNotes.value = [...(res?.notes || []), ...seeded].join(" ");
 			storeUnsaved(null);
 			saveState.value = "saved";
 		} catch (e) {

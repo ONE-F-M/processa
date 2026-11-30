@@ -12,7 +12,7 @@ import {
 
 export function useDocuIr({ tree, settings }) {
 	const { buildTree, flatten, selectForm } = tree;
-	const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, permissions, sanitizeModule } =
+	const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, permissions, seedRecords, sanitizeModule } =
 		settings;
 
 	const applyError = ref("");
@@ -36,6 +36,8 @@ export function useDocuIr({ tree, settings }) {
 		// the ones on screen alone, so the agent adding a field cannot wipe them.
 		if (Array.isArray(ir.permissions))
 			permissions.value = ir.permissions.map(normalizePermission);
+		// Same rule again: seed records on screen survive a turn that does not mention them.
+		if (Array.isArray(ir.seed_records)) seedRecords.value = ir.seed_records.map((r) => ({ ...r }));
 		buildTree(ir.fields || []);
 		selectForm();
 		appliedName.value = "";
@@ -50,6 +52,13 @@ export function useDocuIr({ tree, settings }) {
 		return out;
 	}
 
+	function seedPayload() {
+		const filled = (v) => v !== undefined && v !== null && v !== "";
+		return seedRecords.value
+			.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => filled(v))))
+			.filter((r) => Object.keys(r).length);
+	}
+
 	function currentIr() {
 		return {
 			doctype_name: dtName.value.trim(),
@@ -61,6 +70,7 @@ export function useDocuIr({ tree, settings }) {
 			permissions: permissions.value
 				.filter((p) => (p.role || "").trim())
 				.map(normalizePermission),
+			...(seedPayload().length ? { seed_records: seedPayload() } : {}),
 			fields: flatten().map((f) => {
 				const out = { ...f }; // preserve all properties, incl. ones the builder doesn't show
 				const structural = STRUCTURAL.has(f.fieldtype);

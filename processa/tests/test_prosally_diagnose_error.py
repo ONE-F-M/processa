@@ -8,7 +8,6 @@ from unittest.mock import patch as mock_patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import tools_review
 from processa.patches.v1_0 import prosally_diagnoses_errors as patch
 from processa.patches.v1_0 import prosally_draws_none_tasks as none_tasks
 from processa.patches.v1_0.prosally_relayouts_and_compares import AGENT_ID
@@ -175,7 +174,7 @@ class TestProsAllyDiagnoseError(FrappeTestCase):
 			mock_patch.object(frappe, "has_permission", return_value=True),
 			mock_patch.object(frappe.db, "get_value", return_value="doc = frappe.get_doc(employee_id)"),
 		):
-			task = tools_review.script_task_for_error(SCRIPT_TASK_XML, ENGINE_ERROR)
+			task = library("prosally_lib_stage_replies.py").script_task_for_error(SCRIPT_TASK_XML, ENGINE_ERROR)
 		self.assertEqual((task["id"], task["name"]), ("Activity_9", "Fetch employee"))
 		self.assertIn("get_doc", task["script"])
 
@@ -184,7 +183,7 @@ class TestProsAllyDiagnoseError(FrappeTestCase):
 			mock_patch.object(frappe.db, "exists", return_value=True),
 			mock_patch.object(frappe, "has_permission", return_value=False),
 		):
-			task = tools_review.script_task_for_error(SCRIPT_TASK_XML, ENGINE_ERROR)
+			task = library("prosally_lib_stage_replies.py").script_task_for_error(SCRIPT_TASK_XML, ENGINE_ERROR)
 		self.assertEqual(task["script"], "")
 
 	def test_script_origin_reply_names_the_task_on_the_map(self):
