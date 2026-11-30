@@ -182,7 +182,7 @@ export function useProcessConfig(pc) {
 			const resp = await frappeRequest({
 				url: "/api/method/processa.api.config_export_import.import_bpmn_config",
 				method: "POST",
-				params: { config_json: jsonText },
+				params: { config_json: jsonText, model_name: activeDiagramName.value },
 			});
 
 			configImportResults.value = resp.message || resp;

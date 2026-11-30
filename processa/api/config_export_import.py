@@ -213,7 +213,7 @@ def _record_payload(doc) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def import_bpmn_config(config_json: str) -> dict:
+def import_bpmn_config(config_json: str, model_name: str | None = None) -> dict:
 	"""Import the records of an export_bpmn_config payload; returns created, skipped, needs_confirmation and failed.
 	Workflow States, Action Masters and agent users are created if missing; Server Scripts and agent records
 	are created if missing, skipped if identical and flagged if modified."""
@@ -320,11 +320,22 @@ def import_bpmn_config(config_json: str) -> dict:
 		for data in config.get(key, []):
 			_import_agent_record(doctype, data, created, skipped, needs_confirmation, failed)
 
-	# Approvals last: each one names a Server Script imported above.
+	# Approvals last: each one names a Server Script imported above, and belongs to the map being imported into.
 	source_site = (config.get("export_metadata") or {}).get("source_site") or ""
+	target_process = None
+	if model_name:
+		frappe.has_permission("BPMN Process Model", "read", model_name, throw=True)
+		target_process = frappe.db.get_value("BPMN Process Model", model_name, "process_name")
 	held_back = {row["name"] for row in needs_confirmation if row["type"] == "Server Script"}
 	for data in config.get("script_approval_requests", []):
-		_import_script_approval(data, source_site, held_back, created, skipped, failed)
+		_import_script_approval(
+			{**data, "process_name": target_process or data.get("process_name")},
+			source_site,
+			held_back,
+			created,
+			skipped,
+			failed,
+		)
 
 	frappe.db.commit()
 
@@ -345,7 +356,7 @@ def _import_script_approval(
 	label = f"{data.get('server_script')} ({data.get('script_task')})"
 	entry = {"name": label, "type": "Script Approval Request"}
 	if "System Manager" not in frappe.get_roles():
-		failed.append({**entry, "error": _("Only a System Manager can import script approvals.")})
+		failed.append({**entry, "reason": _("Only a System Manager can import script approvals.")})
 		return
 	missing = [
 		doctype
@@ -356,13 +367,13 @@ def _import_script_approval(
 		if not name or not frappe.db.exists(doctype, name)
 	]
 	if missing:
-		failed.append({**entry, "error": _("{0} not found on this site.").format(", ".join(missing))})
+		failed.append({**entry, "reason": _("{0} not found on this site.").format(", ".join(missing))})
 		return
 	if data["server_script"] in held_back:
 		failed.append(
 			{
 				**entry,
-				"error": _(
+				"reason": _(
 					"Its Server Script differs on this site; confirm the overwrite, then import again."
 				),
 			}
