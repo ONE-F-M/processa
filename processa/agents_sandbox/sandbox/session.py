@@ -177,6 +177,15 @@ def next_command(session) -> dict | None:
 	return {"seq": row.seq, "kind": row.kind, "action": row.action, "payload": json.loads(row.payload or "{}")}
 
 
+def heartbeat(session) -> None:
+	"""Show a session that is busy with a long command is still alive, and hand it nothing.
+
+	The container polls only between commands, so a command that runs longer than the reaper's silence limit (a migration, a frontend
+	build) got the session marked lost while it was still working. next_command also marks the session alive but would deliver the next
+	pending command to a container that cannot take it, so a busy container calls this instead."""
+	session.db_set("last_heartbeat", now_datetime(), update_modified=False)
+
+
 def accept_result(session, seq: int, status: str, result: dict) -> bool:
 	"""Record command seq's result. A repeat of a finished command changes nothing."""
 	rows = frappe.get_all(COMMAND, filters={"session": session.name, "seq": seq}, fields=["name", "state", "run", "kind"], limit_page_length=1)
