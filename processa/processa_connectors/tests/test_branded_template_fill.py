@@ -31,11 +31,14 @@ the fake document is shaped like the real Policy template (verified against it �
 see test_branded_templates.py for the operation-level tests).
 """
 
+import json
 import unittest
 from unittest.mock import patch
 
 import frappe
+import httplib2
 from frappe.tests.utils import FrappeTestCase
+from googleapiclient.errors import HttpError
 
 from processa.processa_connectors.google import docs as gdocs
 
@@ -182,6 +185,9 @@ class _FillCase(unittest.TestCase):
 			return state
 
 		def fake_batch(_document_id, requests):
+			for request in requests:
+				if (request.get("insertInlineImage") or {}).get("uri") in getattr(self, "unfetchable", ()):
+					raise HttpError(httplib2.Response({"status": 400}), b'{"error": {"message": "not retrievable"}}')
 			self.batches.append(requests)
 			# Row edits are applied to the fake, because the code re-reads the
 			# document after resizing the table and the second read has to show
@@ -409,6 +415,98 @@ class TestTemplatesWithMergedRows(_FillCase):
 		self.assertEqual(_pattern(document), "SM")
 
 
+class TestScreenshotRows(_FillCase):
+	"""Each step's screenshot goes in the merged row under it, and only there."""
+
+	SHOT = "https://drive.google.com/uc?export=view&id=shot"
+
+	def images(self):
+		return [r["insertInlineImage"] for r in self.writes if "insertInlineImage" in r]
+
+	def screenshot_cell(self, document, step):
+		layout = gdocs._find_item_table(document)
+		row = gdocs._rows(layout["table"])[layout["start_row"] + (step - 1) * 2 + 1]
+		return gdocs._cells(row)[0]
+
+	def test_each_step_gets_its_screenshot_in_the_row_under_it(self):
+		document = manual_document()
+		items = [{"en": "a", "ar": "أ", "screenshot": self.SHOT + "1"}, {"en": "b", "ar": "ب", "screenshot": self.SHOT + "2"}]
+		report = self.fill({"items": items}, document=document)
+		placed = {image["uri"]: image["location"]["index"] for image in self.images()}
+		self.assertEqual(placed, {
+			self.SHOT + "1": gdocs._cell_insert_index(self.screenshot_cell(document, 1)),
+			self.SHOT + "2": gdocs._cell_insert_index(self.screenshot_cell(document, 2)),
+		})
+		self.assertEqual((report["filled"]["screenshots"], report["unmatched"]), (2, []))
+
+	def test_a_second_fill_replaces_what_the_row_held(self):
+		"""Without the delete, the new picture is added next to the old one."""
+		document = manual_document()
+		self.fill({"items": [{"en": "a", "ar": "أ", "screenshot": self.SHOT}]}, document=document)
+		cell = self.screenshot_cell(document, 1)
+		batch = next(b for b in self.batches if any("insertInlineImage" in r for r in b))
+		self.assertEqual(list(batch[0]), ["deleteContentRange"])
+		self.assertEqual(
+			(batch[0]["deleteContentRange"]["range"]["startIndex"], batch[0]["deleteContentRange"]["range"]["endIndex"]),
+			gdocs._cell_text_range(cell))
+		self.assertEqual(list(batch[1]), ["insertInlineImage"])
+
+	def test_a_step_with_no_screenshot_keeps_the_placeholder_and_the_others_still_get_theirs(self):
+		document = manual_document(steps=3)
+		items = [
+			{"en": "a", "ar": "أ", "screenshot": self.SHOT + "1"},
+			{"en": "b", "ar": "ب", "screenshot_error": "element not found on /app/x: text=Nope"},
+			{"en": "c", "ar": "ج", "screenshot": self.SHOT + "3"},
+		]
+		report = self.fill({"items": items}, document=document)
+		self.assertEqual([image["uri"] for image in self.images()], [self.SHOT + "3", self.SHOT + "1"])
+		self.assertEqual(report["unmatched"], ["screenshot:2:element not found on /app/x: text=Nope"])
+		at = gdocs._cell_insert_index(self.screenshot_cell(document, 2))
+		self.assertIn((at, gdocs.SCREENSHOT_PLACEHOLDER),
+		              [(i["location"]["index"], i["text"]) for i in self.inserted()])
+
+	def test_a_row_already_showing_the_placeholder_is_left_alone(self):
+		document = manual_document(steps=1)
+		layout = gdocs._find_item_table(document)
+		cell = self.screenshot_cell(document, 1)
+		cell["content"][0]["paragraph"]["elements"] = [{"textRun": {"content": gdocs.SCREENSHOT_PLACEHOLDER + "\n"}}]
+		self.fill({"items": [{"en": "a", "ar": "أ", "screenshot_error": "the page answered 500"}]}, document=document)
+		self.assertNotIn(gdocs.SCREENSHOT_PLACEHOLDER, self.inserted_text())
+		self.assertTrue(layout)
+
+	def test_a_picture_docs_cannot_fetch_is_reported_and_the_rest_are_placed(self):
+		document = manual_document()
+		self.unfetchable = {self.SHOT + "1"}
+		items = [{"en": "a", "ar": "أ", "screenshot": self.SHOT + "1"}, {"en": "b", "ar": "ب", "screenshot": self.SHOT + "2"}]
+		report = self.fill({"items": items}, document=document)
+		self.assertEqual([image["uri"] for image in self.images()], [self.SHOT + "2"])
+		self.assertEqual(report["filled"]["screenshots"], 1)
+		self.assertEqual(len(report["unmatched"]), 1)
+		self.assertTrue(report["unmatched"][0].startswith("screenshot:1:Google Docs could not place the image"))
+
+	def test_a_picture_left_from_an_earlier_fill_is_cleared_when_its_step_no_longer_asks_for_one(self):
+		document = manual_document()
+		cell = self.screenshot_cell(document, 2)
+		cell["content"][0]["paragraph"]["elements"] = [{"inlineObjectElement": {"inlineObjectId": "kix.old"}}, {"textRun": {"content": "\n"}}]
+		cell["content"][0]["endIndex"] = cell["content"][0]["startIndex"] + 2
+		items = [{"en": "a", "ar": "أ", "screenshot": self.SHOT}, {"en": "b", "ar": "ب"}]
+		report = self.fill({"items": items}, document=document)
+		at = gdocs._cell_insert_index(cell)
+		self.assertIn((at, gdocs.SCREENSHOT_PLACEHOLDER), [(i["location"]["index"], i["text"]) for i in self.inserted()])
+		self.assertEqual(report["unmatched"], [])
+
+	def test_steps_that_ask_for_no_screenshot_leave_their_rows_untouched(self):
+		document = manual_document()
+		self.fill({"items": [{"en": "a", "ar": "أ"}, {"en": "b", "ar": "ب"}]}, document=document)
+		self.assertEqual(self.images(), [])
+		self.assertNotIn(gdocs.SCREENSHOT_PLACEHOLDER, self.inserted_text())
+
+	def test_a_template_with_no_screenshot_rows_reports_the_step(self):
+		report = self.fill({"items": [{"en": "a", "ar": "أ", "screenshot": self.SHOT}]})
+		self.assertEqual(self.images(), [])
+		self.assertEqual(report["unmatched"], ["screenshot:1:no screenshot row in this template"])
+
+
 class TestATemplateWithAClosingMergedRow(_FillCase):
 	"""With no merged row under a step, a merged row at the end is the table's footer."""
 
@@ -575,6 +673,89 @@ class TestTheConnectorOperation(unittest.TestCase):
 			ops.fill_branded_template({"document": DOC_ID, "content": '["not", "an", "object"]'}, None)
 		self.assertIn("title", str(caught.exception))
 
+	SHOTS = {"target_app": "one_fm", "git_branch": "staging", "run_id": "manual-1", "role": "HR User", "session": "DOC-REQ-1"}
+
+	def _fill_with_screenshots(self, items, answers, fill=None, deleted=None):
+		"""Runs the operation with the sandbox and Drive faked; returns (result, sandbox calls, deleted file ids)."""
+		from processa.agents_sandbox.sandbox import ops as sandbox_ops
+		from processa.processa_connectors.operations import google_docs as ops
+		deleted, uploads = ([] if deleted is None else deleted), iter(range(1, 100))
+		seen = {}
+
+		def fake_fill(_document_id, content):
+			seen["items"] = content["items"]
+			return {"filled": {}, "unmatched": []}
+
+		with patch.object(sandbox_ops, "sandbox_dispatch", side_effect=answers) as send, \
+		     patch.object(ops.gdrive, "parent_folder", return_value="folder"), \
+		     patch.object(ops.gdrive, "upload_public_image",
+		                  side_effect=lambda *a, **k: (lambda n: {"id": f"file{n}", "url": f"https://x/{n}"})(next(uploads))), \
+		     patch.object(ops.gdrive, "discard_public_image", side_effect=deleted.append), \
+		     patch.object(gdocs, "fill_branded_template", side_effect=fill or fake_fill):
+			result = ops.fill_branded_template(
+				{"document": DOC_ID, "content": {"items": items}, "screenshots": json.dumps(self.SHOTS)}, {"instance": None})
+		return result, send, deleted, seen.get("items")
+
+	def test_each_step_that_names_a_route_is_captured_with_its_element_and_number(self):
+		shot = {"ok": True, "response": {"screenshot_base64": "QUJD"}}
+		items = [{"en": "a", "route": "/app/leave-application", "element": "text=Save"}, {"en": "no page"},
+		         {"en": "c", "route": "/app/todo"}]
+		_result, send, _deleted, filled = self._fill_with_screenshots(items, [shot, shot])
+		sent = [(call.args[0], call.args[4], call.kwargs["session_key"]) for call in send.call_args_list]
+		self.assertEqual(sent, [
+			("browser_snapshot", {"run_id": "manual-1", "url": "/app/leave-application", "role": "HR User",
+			                      "selector": "text=Save", "callout": 1}, "DOC-REQ-1"),
+			("browser_snapshot", {"run_id": "manual-1", "url": "/app/todo", "role": "HR User", "selector": "", "callout": 3}, "DOC-REQ-1"),
+		])
+		self.assertEqual([item.get("screenshot") for item in filled], ["https://x/1", None, "https://x/2"])
+
+	def test_a_step_naming_a_public_page_sends_its_full_address(self):
+		shot = {"ok": True, "response": {"screenshot_base64": "QUJD"}}
+		items = [{"en": "read the guide", "route": "https://docs.example.com/guide", "element": "h1"}]
+		_result, send, _deleted, filled = self._fill_with_screenshots(items, [shot])
+		self.assertEqual(send.call_args.args[4]["url"], "https://docs.example.com/guide")
+		self.assertEqual(filled[0]["screenshot"], "https://x/1")
+
+	def test_a_step_the_sandbox_could_not_capture_carries_the_reason_and_the_others_are_still_captured(self):
+		answers = [
+			{"ok": True, "response": {"error": "element not found on /app/a: text=Nope"}},
+			{"ok": True, "response": {"error": "the page could not be captured (exit 2): the page answered 500"}},
+			{"ok": True, "response": {"screenshot_base64": "QUJD"}},
+		]
+		items = [{"en": x, "route": "/app/" + x, "element": "text=Nope"} for x in "abc"]
+		_result, _send, _deleted, filled = self._fill_with_screenshots(items, answers)
+		self.assertEqual([item.get("screenshot_error") for item in filled],
+		                 ["element not found on /app/a: text=Nope",
+		                  "the page could not be captured (exit 2): the page answered 500", None])
+		self.assertEqual(filled[2]["screenshot"], "https://x/1")
+
+	def test_a_sandbox_that_does_not_answer_is_asked_once_and_every_step_carries_the_reason(self):
+		gone = {"ok": False, "error": "The sandbox session gave no answer in time."}
+		items = [{"en": x, "route": "/app/" + x} for x in "abc"]
+		_result, send, _deleted, filled = self._fill_with_screenshots(items, [gone])
+		self.assertEqual(send.call_count, 1)
+		self.assertEqual({item["screenshot_error"] for item in filled}, {"The sandbox session gave no answer in time."})
+
+	def test_the_public_pictures_are_deleted_once_the_document_is_filled_and_when_the_fill_fails(self):
+		shot = {"ok": True, "response": {"screenshot_base64": "QUJD"}}
+		items = [{"en": "a", "route": "/app/a"}, {"en": "b", "route": "/app/b"}]
+		_result, _send, deleted, _filled = self._fill_with_screenshots(items, [shot, shot])
+		self.assertEqual(deleted, ["file1", "file2"])
+
+		def broken(_document_id, _content):
+			raise RuntimeError("Docs is down")
+
+		deleted = []
+		with self.assertRaises(RuntimeError):
+			self._fill_with_screenshots(items, [shot, shot], fill=broken, deleted=deleted)
+		self.assertEqual(deleted, ["file1", "file2"])
+
+	def test_screenshots_without_the_run_they_belong_to_are_refused(self):
+		from processa.processa_connectors.operations import google_docs as ops
+		with self.assertRaises(ValueError) as caught:
+			ops.fill_branded_template({"document": DOC_ID, "content": "{}", "screenshots": '{"target_app": "one_fm"}'}, {})
+		self.assertIn("git_branch, run_id, role, session", str(caught.exception))
+
 	def test_unmatched_targets_do_not_fail_the_task_by_default(self):
 		"""Unlike fillTemplate. The three templates genuinely differ, so a section
 		a type does not own is expected rather than broken."""
@@ -609,5 +790,5 @@ class TestTheOperationIsDeclared(FrappeTestCase):
 			{"connector": "google_docs", "operation_id": "fillBrandedTemplate"}, "name")
 		fields = {row.field_name for row in frappe.get_doc(
 			"BPMN Connector Operation", name).get("fields")}
-		self.assertEqual(fields, {"document", "content", "failIfUnmatched"})
+		self.assertEqual(fields, {"document", "content", "screenshots", "failIfUnmatched"})
 
