@@ -408,8 +408,13 @@ def _import_script_approval(
 			),
 		}
 	)
-	doc.flags.imported_approval = True
-	doc.insert()
+	# Written without hooks: a new request starts the Script Security Approval review and would reopen it.
+	doc.set_new_name()
+	doc.set_parent_in_children()
+	doc.set_user_and_timestamp()
+	doc.db_insert()
+	for row in doc.requested_items:
+		row.db_insert()
 	created.append({"name": doc.name, "type": "Script Approval Request"})
 
 
