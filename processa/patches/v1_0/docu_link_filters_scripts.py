@@ -8,15 +8,27 @@ date, and a second run changes nothing.
 
 from pathlib import Path
 
-from processa.patches.v1_0.logix_helpers_move_to_libraries import _ensure_library
+import frappe
 
 DATA = Path(__file__).parent / "data"
 SCRIPTS = {
-	"Docu: Link Filters": "docu_link_filters.py",
-	"Docu: Lib Schema": "docu_lib_schema.py",
+	"Docu: Link Filters": ("docu_link_filters", "docu_link_filters.py"),
+	"Docu: Lib Schema": ("docu_lib_schema", "docu_lib_schema.py"),
 }
 
 
 def execute():
-	for name, file_name in SCRIPTS.items():
-		_ensure_library(name, (DATA / file_name).read_text())
+	for name, (api_method, file_name) in SCRIPTS.items():
+		code = (DATA / file_name).read_text()
+		if not frappe.db.exists("Server Script", name):
+			frappe.get_doc(
+				{
+					"doctype": "Server Script",
+					"name": name,
+					"script_type": "API",
+					"api_method": api_method,
+					"script": code,
+				}
+			).insert(ignore_permissions=True)  # patch: the endpoint DocuCanvas calls for link filters
+		elif frappe.db.get_value("Server Script", name, "script") != code:
+			frappe.db.set_value("Server Script", name, "script", code)

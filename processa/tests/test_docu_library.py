@@ -71,7 +71,6 @@ def _map_xml():
 	)
 
 
-
 def without_link_filters(ir):
 	"""The library reads link_filters from a DocType; the Python tools do not."""
 	for row in (ir or {}).get("fields", []):

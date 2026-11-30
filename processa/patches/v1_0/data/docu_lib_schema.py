@@ -515,16 +515,22 @@ def _link_filter_violations(ir: dict) -> list:
 			row_doctype, fieldname, operator, value = row
 			field = meta.get_field(fieldname) if isinstance(fieldname, str) else None
 			if row_doctype != target:
-				out.append(frappe._("'{0}' filter {1}: the DocType must be {2}.").format(label, number, target))
+				out.append(
+					frappe._("'{0}' filter {1}: the DocType must be {2}.").format(label, number, target)
+				)
 			if fieldname not in frappe.model.default_fields and (
 				not field or field.fieldtype in frappe.model.no_value_fields
 			):
 				out.append(
-					frappe._("'{0}' filter {1}: {2} has no field '{3}'.").format(label, number, target, fieldname)
+					frappe._("'{0}' filter {1}: {2} has no field '{3}'.").format(
+						label, number, target, fieldname
+					)
 				)
 			if operator not in operators:
 				out.append(
-					frappe._("'{0}' filter {1}: '{2}' is not a filter operator.").format(label, number, operator)
+					frappe._("'{0}' filter {1}: '{2}' is not a filter operator.").format(
+						label, number, operator
+					)
 				)
 			if isinstance(value, str) and value.startswith("eval:"):
 				out.append(

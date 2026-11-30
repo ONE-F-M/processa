@@ -140,6 +140,10 @@ else:
 		live = frappe.get_meta(doctype)
 		for change in changes:
 			df = live.get_field(change["fieldname"])
-			if df and df.fieldtype == "Link" and normal(change.get("link_filters")) != normal(df.link_filters):
+			if (
+				df
+				and df.fieldtype == "Link"
+				and normal(change.get("link_filters")) != normal(df.link_filters)
+			):
 				save_filters(change["fieldname"], normal(change.get("link_filters")))
 	frappe.flags["modified"] = str(frappe.db.get_value("DocType", doctype, "modified"))

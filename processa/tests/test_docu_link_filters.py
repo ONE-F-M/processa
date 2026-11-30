@@ -58,7 +58,12 @@ class TestDocuLinkFilters(FrappeTestCase):
 			TARGET,
 			[
 				{"fieldname": "title", "fieldtype": "Data", "label": "Title", "unique": 1, "reqd": 1},
-				{"fieldname": "status", "fieldtype": "Select", "label": "Status", "options": "Active\nClosed"},
+				{
+					"fieldname": "status",
+					"fieldtype": "Select",
+					"label": "Status",
+					"options": "Active\nClosed",
+				},
 			],
 		)
 		make_doctype(
@@ -104,10 +109,17 @@ class TestDocuLinkFilters(FrappeTestCase):
 			if field["fieldtype"] == "Link":
 				field["link_filters"] = call(doctype=SOURCE)["filters"][field["fieldname"]]
 		apply_doctype(json.dumps(ir), confirm=1)
-		call(doctype=SOURCE, changes=json.dumps([
-			{"fieldname": f["fieldname"], "options": f["options"], "link_filters": f["link_filters"]}
-			for f in ir["fields"] if f["fieldtype"] == "Link"
-		]), confirm=1)
+		call(
+			doctype=SOURCE,
+			changes=json.dumps(
+				[
+					{"fieldname": f["fieldname"], "options": f["options"], "link_filters": f["link_filters"]}
+					for f in ir["fields"]
+					if f["fieldtype"] == "Link"
+				]
+			),
+			confirm=1,
+		)
 		self.assertEqual(json.loads(self.saved(SOURCE, "probe")), ACTIVE)
 
 	def test_clearing_the_filters_removes_them(self):
@@ -127,12 +139,16 @@ class TestDocuLinkFilters(FrappeTestCase):
 		self.assertEqual(setter, "JSON")
 		call(**change("ToDo", STANDARD_FIELD, "User", None), confirm=1)
 		self.assertEqual(self.saved("ToDo", STANDARD_FIELD), "")
-		self.assertFalse(frappe.db.exists("Property Setter", {"doc_type": "ToDo", "property": "link_filters"}))
+		self.assertFalse(
+			frappe.db.exists("Property Setter", {"doc_type": "ToDo", "property": "link_filters"})
+		)
 
 	def test_a_filter_on_a_field_the_target_lacks_is_refused_and_nothing_is_saved(self):
 		for confirm in (0, 1):
 			with self.assertRaises(frappe.ValidationError) as refused:
-				call(**change(SOURCE, "probe", TARGET, [[TARGET, "no_such_field", "=", "x"]]), confirm=confirm)
+				call(
+					**change(SOURCE, "probe", TARGET, [[TARGET, "no_such_field", "=", "x"]]), confirm=confirm
+				)
 			self.assertIn("no_such_field", str(refused.exception))
 		self.assertEqual(self.saved(SOURCE, "probe"), "")
 
