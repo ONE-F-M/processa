@@ -475,13 +475,10 @@ def _seed_records(name: str, ir_dict: dict) -> int:
 			if value in present:
 				continue
 			try:
-				# the caller has passed the forms gate (_may_change_forms or an approver's decision)
-				frappe.get_doc({"doctype": name, **record}).insert(ignore_permissions=True)
+				frappe.get_doc({"doctype": name, **record}).insert(ignore_permissions=True)  # caller passed the forms gate
 			except (frappe.ValidationError, frappe.DuplicateEntryError) as e:
-				frappe.db.rollback()
 				frappe.throw(_('Seed record "{0}" was not created: {1}').format(value, strip_html(str(e))))
 			added += 1
-	frappe.db.commit()
 	return added
 
 

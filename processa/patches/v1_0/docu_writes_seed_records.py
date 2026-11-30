@@ -97,7 +97,7 @@ def _edit_prompt(config, target: str, old: str, new: str) -> None:
 		if edited is None:
 			return _anchor_missing(config, old)
 		row.prompt_text = edited
-	config.save(ignore_permissions=True)
+	config.save(ignore_permissions=True)  # patch: edits the Docu prompts
 
 
 def _anchor_missing(config, anchor: str) -> None:

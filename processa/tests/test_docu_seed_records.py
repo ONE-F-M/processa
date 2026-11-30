@@ -42,7 +42,7 @@ class TestDocuSeedRecords(FrappeTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 		if frappe.db.exists("DocType", DT):
-			frappe.delete_doc("DocType", DT, force=True, ignore_permissions=True)
+			frappe.delete_doc("DocType", DT, force=True, ignore_permissions=True)  # test cleanup
 		frappe.db.sql_ddl(f"drop table if exists `tab{DT}`")
 		shutil.rmtree(frappe.get_app_path("processa", "processa", "doctype", frappe.scrub(DT)), ignore_errors=True)
 
