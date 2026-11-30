@@ -35,14 +35,21 @@ ALLOWED_FIELDTYPES = frozenset({
 	"Select", "Link", "Dynamic Link", "Table", "Table MultiSelect",
 	"Attach", "Attach Image", "Signature", "Color", "Rating",
 	"Password", "Read Only", "Phone",
+	"Autocomplete", "Barcode", "Geolocation", "HTML Editor", "Icon", "JSON",
+	# Display-only: hold no value
+	"Button", "Image",
 	# Layout / presentational
 	"Section Break", "Column Break", "Tab Break", "HTML", "Heading",
 })
 
 # Field types that MUST carry a non-empty ``options`` value.
 _OPTIONS_REQUIRED = frozenset({
-	"Link", "Table", "Table MultiSelect", "Dynamic Link", "Select",
+	"Link", "Table", "Table MultiSelect", "Dynamic Link", "Select", "Autocomplete",
 })
+
+# Display-only types: Frappe stores no value for them.
+_NO_VALUE_FIELDTYPES = frozenset({"Button", "Image"})
+_NO_VALUE_REFUSED_KEYS = ("reqd", "default", "unique", "fetch_from", "search_index")
 
 # "Repeating list" field types — may define their rows inline via ``child_fields``.
 _TABLE_FIELDTYPES = frozenset({"Table", "Table MultiSelect"})
@@ -227,11 +234,14 @@ def validate_doctype_ir(ir: dict, existing_fieldnames: set | None = None) -> dic
 				"Table MultiSelect": "the child-table DocType name (or provide 'child_fields')",
 				"Dynamic Link": "the fieldname holding the target DocType",
 				"Select": "newline-separated choices",
+				"Autocomplete": "newline-separated suggestions",
 			}[fieldtype]
 			violations.append(
 				f"{pos} ({fieldname or label}): a '{fieldtype}' field requires 'options' "
 				f"({hint})."
 			)
+
+	violations.extend(_display_field_violations(ir, existing_fieldnames))
 
 	if fields and not has_data_field:
 		violations.append("The DocType has only layout breaks and no real data fields.")
@@ -246,6 +256,33 @@ def validate_doctype_ir(ir: dict, existing_fieldnames: set | None = None) -> dic
 		"warnings": _child_table_warnings(ir.get("fields")),
 		"fix_hints": [] if not violations else [_FIX_HINT],
 	}
+
+
+def _display_field_violations(ir: dict, existing_fieldnames: set) -> list:
+	"""Button and Image hold no value; an Image shows the Attach Image field its options name."""
+	fields = [f for f in ir.get("fields") or [] if isinstance(f, dict)]
+	attach_images = {f.get("fieldname") for f in fields if f.get("fieldtype") == "Attach Image"}
+	name = (ir.get("doctype_name") or "").strip()
+	if name and frappe.db.exists("DocType", name):
+		attach_images |= {df.fieldname for df in frappe.get_meta(name).fields if df.fieldtype == "Attach Image"}
+
+	out = []
+	for f in fields:
+		fieldtype = f.get("fieldtype")
+		fieldname = (f.get("fieldname") or "").strip()
+		if fieldtype not in _NO_VALUE_FIELDTYPES or fieldname in existing_fieldnames:
+			continue
+		who = f"'{fieldname or f.get('label') or fieldtype}'"
+		for key in _NO_VALUE_REFUSED_KEYS:
+			if f.get(key) not in (None, "", 0, "0"):
+				out.append(f"{who}: a '{fieldtype}' field holds no value, so '{key}' cannot be set on it.")
+		if fieldtype == "Image":
+			target = (f.get("options") or "").strip()
+			if not target:
+				out.append(f"{who}: an 'Image' field requires 'options' (the fieldname of an 'Attach Image' field).")
+			elif target not in attach_images:
+				out.append(f"{who}: an 'Image' field needs 'options' naming an 'Attach Image' field, and '{target}' is not one.")
+	return out
 
 
 def child_table_is_editable(name: str) -> bool:

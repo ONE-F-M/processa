@@ -59,7 +59,12 @@
 						<p v-if="p.hint" class="fb-prop-hint">{{ p.hint }}</p>
 					</div>
 				</template>
-				<p v-if="!visibleFieldProps.length" class="dc-hint">
+				<DocuLinkFilters
+					v-if="showLinkFilters"
+					v-model="sel.node.df.link_filters"
+					:target="sel.node.df.options"
+				/>
+				<p v-if="!visibleFieldProps.length && !showLinkFilters" class="dc-hint">
 					No properties match “{{ propSearch }}”.
 				</p>
 				<button class="dc-delete-btn" @click="deleteSelected()">Delete field</button>
@@ -112,10 +117,18 @@ import { computed, ref } from "vue";
 import { fieldPropDefs } from "@/utils/docuFieldDefs";
 import { capitalize } from "@/utils/docuFieldDefs";
 import { useDocu } from "@/composables/Docu/useDocu";
+import DocuLinkFilters from "@/components/Docu/DocuLinkFilters/DocuLinkFilters.vue";
 
 const { view, sel, selectForm, autoName, deleteSelected, canChange } = useDocu();
 
 const propSearch = ref("");
+
+const showLinkFilters = computed(
+	() =>
+		sel.type === "field" &&
+		sel.node?.df.fieldtype === "Link" &&
+		"link filters".includes(propSearch.value.trim().toLowerCase()),
+);
 
 const visibleFieldProps = computed(() => {
 	if (sel.type !== "field" || !sel.node) return [];

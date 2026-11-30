@@ -2,6 +2,7 @@ import { computed } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { serverMessage } from "@/utils/serverMessage.js";
 import { DOCU_API } from "@/utils/docuApi";
+import { previewDocumentLinks } from "@/utils/docuDocumentLinks";
 
 export function useDocuChat({ props, dtName, dtApp, dtModule, loadIr, baseModified, autosave }) {
 	const { saveNotes, childChanges, childTables, saveError, saveState } = autosave;
@@ -49,9 +50,16 @@ export function useDocuChat({ props, dtName, dtApp, dtModule, loadIr, baseModifi
 				url: `${DOCU_API}preview_doctype`,
 				params: { ir: JSON.stringify(ir) },
 			});
+			const connections = ir.links?.length
+				? await previewDocumentLinks(ir.doctype_name, ir.links)
+				: [];
 			childChanges.value = [
 				...(res?.child_changes || []).map((c) => `${c.table}: ${c.lines.join(" ")}`),
+				...connections,
 				...(res?.warnings || []),
+				...(res?.seed_total
+					? [`${res.seed_total} seed record(s): ${res.seed_new} new, ${res.seed_existing} already there.`]
+					: []),
 			];
 			childTables.value = res?.child_tables_preview || [];
 		} catch (e) {
