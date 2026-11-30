@@ -98,10 +98,14 @@ function onChoice({ option, actionIntent }) {
 	confirmedAction.value = option.toLowerCase().startsWith("yes") ? actionIntent : "";
 }
 
-function onCardAction({ name, action, value }) {
-	if (name === "onefm.bpmn_preview" && action === "apply-diagram" && value.bpmn_xml) {
-		emit("bpmn-generated", value.bpmn_xml);
+function onCardAction({ name, action, value, confirm, fail }) {
+	if (name !== "onefm.bpmn_preview" || action !== "apply-diagram") return;
+	if (!value.bpmn_xml) {
+		fail("The proposed diagram was empty, so nothing was applied.");
+		return;
 	}
+	emit("bpmn-generated", value.bpmn_xml);
+	confirm();
 }
 </script>
 

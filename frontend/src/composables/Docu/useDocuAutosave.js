@@ -128,6 +128,11 @@ export function useDocuAutosave({
 			}
 			const seeded = res?.seeded ? [`${res.seeded} seed record(s) created.`] : [];
 			saveNotes.value = [...(res?.notes || []), ...seeded].join(" ");
+			if (res?.unapplied?.length) {
+				saveError.value = `Not everything was saved. ${res.unapplied.join(" ")}`;
+				saveState.value = "error";
+				return;
+			}
 			storeUnsaved(null);
 			saveState.value = "saved";
 		} catch (e) {

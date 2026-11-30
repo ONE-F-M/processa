@@ -546,14 +546,17 @@ const logixTurnContext = computed(() => ({
 	process_context: props.processContext || null,
 }));
 
-async function onLogixCardAction({ name, action, value, payload }) {
+async function onLogixCardAction({ name, action, value, payload, confirm, fail }) {
 	if (name === "onefm.test_cases" && action === "run-test") {
 		await runTestCase(payload);
 		return;
 	}
 	if (name !== "onefm.script_diff" || action !== "apply-script") return;
 	const code = value.modified_script || "";
-	if (!code) return;
+	if (!code) {
+		fail("The proposed script is empty, so nothing was applied.");
+		return;
+	}
 	// Set the canvas, mark dirty, and save through the one path that owns
 	// naming, linking and version history.
 	if (value.mode === "CREATE" && value.suggested_name && !canvasScriptName.value) {
@@ -562,7 +565,8 @@ async function onLogixCardAction({ name, action, value, payload }) {
 	canvasCode.value = code;
 	isDirty.value = true;
 	isSaved.value = false;
-	await saveScript();
+	if (await saveScript()) confirm();
+	else fail(saveError.value || "The script was not saved, so nothing was applied. Name the script and try again.");
 }
 
 // The TestCaseCard renders and requests; the host owns the linked-script name, so it starts the run.
@@ -769,9 +773,9 @@ async function ensureUniqueName() {
 
 // ── Save script ───────────────────────────────────────────────────────
 async function saveScript() {
-	if (props.readonly) return; // view-only: never persist edits
+	if (props.readonly) return false; // view-only: never persist edits
 	const name = canvasScriptName.value.trim();
-	if (!name) return; // silently wait — user hasn't named the script yet
+	if (!name) return false; // wait until the user names the script
 
 	isSaving.value = true;
 	try {
@@ -823,9 +827,11 @@ async function saveScript() {
 
 		emit("script-saved", scriptName);
 		await fetchVersionHistory();
+		return true;
 	} catch (err) {
 		console.error("Auto-save failed:", err);
 		saveError.value = err?.messages?.[0] || err?.message || "Auto-save failed";
+		return false;
 	} finally {
 		isSaving.value = false;
 	}

@@ -50,7 +50,7 @@
 					@card-action="onLogixCardAction"
 				/>
 
-		<div v-if="showApplyDialog" class="lx-scrim lx-apply-scrim" @click.self="showApplyDialog = false">
+		<div v-if="showApplyDialog" class="lx-scrim lx-apply-scrim" @click.self="cancelApply">
 			<div class="lx-apply-window" role="dialog" aria-modal="true">
 				<div class="lx-apply-header">
 					<span class="lx-apply-title">Apply Script</span>
@@ -72,7 +72,7 @@
 					<div v-if="applyError" class="lx-apply-error">{{ applyError }}</div>
 				</div>
 				<div class="lx-apply-actions">
-					<button class="lx-btn-text" @click="showApplyDialog = false">Cancel</button>
+					<button class="lx-btn-text" @click="cancelApply">Cancel</button>
 					<button
 						class="lx-btn-filled"
 						@click="applyScript"
@@ -121,14 +121,20 @@ const logixTurnContext = computed(() => ({
 	process_context: null,
 }));
 
-async function onLogixCardAction({ name, action, value, payload }) {
+// The create-path card waits here until the naming dialog is applied or cancelled.
+let pendingApply = null;
+
+async function onLogixCardAction({ name, action, value, payload, confirm, fail }) {
 	if (name === "onefm.test_cases" && action === "run-test") {
 		await runTestCase(payload);
 		return;
 	}
 	if (name !== "onefm.script_diff" || action !== "apply-script") return;
 	const code = value.modified_script || "";
-	if (!code) return;
+	if (!code) {
+		fail("The proposed script is empty, so nothing was applied.");
+		return;
+	}
 	const linked = localCurrentScript.value || props.currentScript || "";
 	if (value.mode === "MODIFY" && linked) {
 		try {
@@ -141,13 +147,16 @@ async function onLogixCardAction({ name, action, value, payload }) {
 					element: props.element, scriptType: props.scriptType, script: linked,
 				});
 			}
+			confirm();
 		} catch (e) {
 			applyError.value = e?.message || String(e);
+			fail(applyError.value);
 		}
 		return;
 	}
 	// CREATE (or MODIFY with nothing linked): the naming dialog is the
-	// apply target — same endpoint, same permission checks as before.
+	// apply target; the card stays pending until it is applied or cancelled.
+	pendingApply = { confirm, fail };
 	applyScriptCode.value = code;
 	applyScriptName.value = value.suggested_name || "";
 	showApplyDialog.value = true;
@@ -209,6 +218,12 @@ watch(
 	},
 );
 
+function cancelApply() {
+	showApplyDialog.value = false;
+	pendingApply?.fail("Naming the script was cancelled, so nothing was applied.");
+	pendingApply = null;
+}
+
 async function applyScript() {
 	const name = applyScriptName.value.trim();
 	if (!name) return;
@@ -233,6 +248,8 @@ async function applyScript() {
 
 		localCurrentScript.value = scriptName;
 		showApplyDialog.value    = false;
+		pendingApply?.confirm();
+		pendingApply = null;
 		setTimeout(() => handleClose(), 1400);
 	} catch (err) {
 		applyError.value = err.message || "Failed to create script. Please try again.";

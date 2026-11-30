@@ -9,6 +9,8 @@ const { useDocuChat } = await import("../../src/composables/Docu/useDocuChat.js"
 const API = "/api/method/processa.api.docu.";
 const IR = { doctype_name: "Vehicle", fields: [] };
 
+const host = () => ({ confirm: vi.fn(), fail: vi.fn() });
+
 function make(props = {}, names = {}) {
 	const autosave = {
 		saveNotes: ref(""),
@@ -76,12 +78,17 @@ describe("schema cards", () => {
 			warnings: ["Heads up"],
 		});
 		const { chat, autosave, loadIr } = make();
+		const { confirm, fail } = host();
 		chat.onDocuCardAction({
 			name: "onefm.doctype_schema",
 			action: "apply-schema",
 			value: { doctype_ir: IR },
+			confirm,
+			fail,
 		});
 		expect(loadIr).toHaveBeenCalledWith(IR);
+		expect(confirm).toHaveBeenCalledOnce();
+		expect(fail).not.toHaveBeenCalled();
 		await vi.waitFor(() => expect(autosave.childChanges.value).toHaveLength(2));
 		expect(autosave.childChanges.value).toEqual(["Items: Add row Drop column", "Heads up"]);
 		expect(frappeRequest.mock.calls[0][0]).toEqual({
@@ -97,12 +104,14 @@ describe("schema cards", () => {
 			name: "onefm.doctype_schema",
 			action: "apply-schema",
 			value: { doctype_ir: IR, base_modified: "2026-11-19 09:00:00" },
+			...host(),
 		});
 		expect(baseModified.value).toBe("2026-11-19 09:00:00");
 		chat.onDocuCardAction({
 			name: "onefm.doctype_schema",
 			action: "apply-schema",
 			value: { doctype_ir: IR },
+			...host(),
 		});
 		expect(baseModified.value).toBe("2026-11-19 09:00:00");
 	});
@@ -126,15 +135,47 @@ describe("schema cards", () => {
 			name: "onefm.doctype_schema",
 			action: "apply-schema",
 			value: { doctype_ir: IR },
+			...host(),
 		});
 		await vi.waitFor(() => expect(autosave.saveState.value).toBe("error"));
 		expect(autosave.saveError.value).toBe("Bad IR");
 		expect(autosave.childChanges.value).toEqual([]);
 	});
 
-	it("ignores a schema card without an IR, and other cards", () => {
+	it("fails a schema card without an IR instead of reporting it applied", () => {
 		const { chat, loadIr } = make();
-		chat.onDocuCardAction({ name: "onefm.doctype_schema", action: "apply-schema", value: {} });
+		const { confirm, fail } = host();
+		chat.onDocuCardAction({
+			name: "onefm.doctype_schema",
+			action: "apply-schema",
+			value: {},
+			confirm,
+			fail,
+		});
+		expect(fail).toHaveBeenCalledWith("The proposed form was empty, so nothing was applied.");
+		expect(confirm).not.toHaveBeenCalled();
+		expect(loadIr).not.toHaveBeenCalled();
+	});
+
+	it("fails a schema card when the form cannot be loaded", () => {
+		const { chat, loadIr } = make();
+		loadIr.mockImplementation(() => {
+			throw new Error("Bad IR");
+		});
+		const { confirm, fail } = host();
+		chat.onDocuCardAction({
+			name: "onefm.doctype_schema",
+			action: "apply-schema",
+			value: { doctype_ir: IR },
+			confirm,
+			fail,
+		});
+		expect(fail).toHaveBeenCalledOnce();
+		expect(confirm).not.toHaveBeenCalled();
+	});
+
+	it("ignores other cards", () => {
+		const { chat, loadIr } = make();
 		chat.onDocuCardAction({
 			name: "other",
 			action: "apply-schema",
@@ -160,8 +201,11 @@ describe("script cards", () => {
 	it("posts the script to the doctype and keeps the server's note", async () => {
 		frappeRequest.mockResolvedValue("Script saved.");
 		const { chat, autosave } = make();
-		chat.onDocuCardAction({ ...card, fail: vi.fn() });
+		const { confirm, fail } = host();
+		chat.onDocuCardAction({ ...card, confirm, fail });
 		await vi.waitFor(() => expect(autosave.saveNotes.value).toBe("Script saved."));
+		expect(confirm).toHaveBeenCalledOnce();
+		expect(fail).not.toHaveBeenCalled();
 		expect(frappeRequest.mock.calls[0][0]).toEqual({
 			url: `${API}apply_client_script`,
 			method: "POST",
@@ -171,9 +215,10 @@ describe("script cards", () => {
 
 	it("hands the server's message to the card when the script is refused", async () => {
 		frappeRequest.mockRejectedValue({ messages: ["Not allowed"] });
-		const fail = vi.fn();
+		const { confirm, fail } = host();
 		const { chat } = make();
-		chat.onDocuCardAction({ ...card, fail });
+		chat.onDocuCardAction({ ...card, confirm, fail });
 		await vi.waitFor(() => expect(fail).toHaveBeenCalledWith("Not allowed"));
+		expect(confirm).not.toHaveBeenCalled();
 	});
 });

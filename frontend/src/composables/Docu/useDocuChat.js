@@ -20,24 +20,34 @@ export function useDocuChat({ props, dtName, dtApp, dtModule, loadIr, baseModifi
 			: "",
 	);
 
-	function onDocuCardAction({ name, action, value, fail }) {
-		if (name === "onefm.doctype_schema" && action === "apply-schema" && value.doctype_ir) {
-			// A card built on an older copy of the form must not save over a newer one.
-			if (value.base_modified) baseModified.value = value.base_modified;
-			loadIr(value.doctype_ir);
-			loadChildChanges(value.doctype_ir);
+	function onDocuCardAction({ name, action, value, confirm, fail }) {
+		if (name === "onefm.doctype_schema" && action === "apply-schema") {
+			if (!value.doctype_ir) {
+				fail("The proposed form was empty, so nothing was applied.");
+				return;
+			}
+			try {
+				// A card built on an older copy of the form must not save over a newer one.
+				if (value.base_modified) baseModified.value = value.base_modified;
+				loadIr(value.doctype_ir);
+				loadChildChanges(value.doctype_ir);
+				confirm();
+			} catch (e) {
+				fail(serverMessage(e));
+			}
 		}
 		if (name === "onefm.script_diff" && action === "apply-script")
-			applyFormScript(value, fail);
+			applyFormScript(value, confirm, fail);
 	}
 
-	async function applyFormScript({ apply_target: doctype, modified_script: script }, fail) {
+	async function applyFormScript({ apply_target: doctype, modified_script: script }, confirm, fail) {
 		try {
 			saveNotes.value = await frappeRequest({
 				url: `${DOCU_API}apply_client_script`,
 				method: "POST",
 				params: { doctype, script },
 			});
+			confirm();
 		} catch (e) {
 			fail(serverMessage(e));
 		}
