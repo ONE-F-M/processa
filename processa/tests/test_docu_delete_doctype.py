@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Docu deletes a custom DocType through its two API scripts (WI-003935), and refuses what it must not delete.
+"""Docu deletes a custom DocType through its two API scripts, and refuses what it must not delete.
 
 The scripts are called the way a browser reaches them, through Frappe's own dispatcher, as the patch installs them.
 """
@@ -51,10 +51,10 @@ class TestDocuDeleteDoctype(FrappeTestCase):
 		frappe.db.delete("Process", {"name": PROCESS})
 		frappe.db.delete("Process Doctype", {"parent": PROCESS})
 		if frappe.db.exists("User", USER):
-			frappe.delete_doc("User", USER, force=True, ignore_permissions=True)
+			frappe.delete_doc("User", USER, force=True, ignore_permissions=True)  # test cleanup
 		for name in (LINKER, DT, CHILD):
 			if frappe.db.exists("DocType", name):
-				frappe.delete_doc("DocType", name, force=True, ignore_permissions=True)
+				frappe.delete_doc("DocType", name, force=True, ignore_permissions=True)  # test cleanup
 			frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{name}`")
 		frappe.db.commit()
 

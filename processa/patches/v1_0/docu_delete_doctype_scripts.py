@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Docu can delete a custom DocType (WI-003935) through two API Server Scripts, with no backend code.
+"""Docu can delete a custom DocType through two API Server Scripts, with no backend code.
 
 'Docu: Preview Delete' (docu_preview_delete) lists what would be lost and what still uses the DocType. 'Docu: Delete
 Doctype' (docu_delete_doctype) deletes once the person has confirmed the data loss. DocuCanvas calls both over HTTP,
