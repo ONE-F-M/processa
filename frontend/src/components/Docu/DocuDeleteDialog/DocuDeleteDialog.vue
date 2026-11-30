@@ -2,7 +2,7 @@
 	<!-- Rendered inside the canvas, not as a frappe-ui Dialog: the canvas sits at z-index 2000, above any Dialog. -->
 	<div
 		v-if="modelValue"
-		class="fixed inset-0 z-10 flex items-center justify-center bg-black/40 p-4"
+		class="dc-delete-overlay fixed inset-0 flex items-center justify-center bg-black/40 p-4"
 		@click.self="close"
 		@keydown.esc="close"
 	>
@@ -125,3 +125,5 @@ async function onDelete() {
 	if (await confirmDelete(props.doctype)) close();
 }
 </script>
+
+<style scoped src="./DocuDeleteDialog.css"></style>

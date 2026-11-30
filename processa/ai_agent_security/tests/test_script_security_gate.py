@@ -218,10 +218,16 @@ class TestApprovalGates(FrappeTestCase):
 		self.assertEqual(details["requests needs approval (Network)"], f"Waiting on {request.name}")
 		self.assertTrue(details["socket needs approval (Network)"].startswith(f"Not in {request.name}"))
 
-	def _security_items(self):
+	def test_readiness_after_an_import_finds_the_saved_maps_approval(self):
+		self._request("Approved")
+		self.assertEqual(self._security_items(None, MODEL), [])
+		self.assertEqual(len(self._security_items(None, None)), 1)
+
+	def _security_items(self, model_name=MODEL, security_model=None):
+		xml = _bpmn_with_server_script(SCRIPT, TASK)
 		return [
 			item
-			for category in check_readiness(_bpmn_with_server_script(SCRIPT, TASK), MODEL)["categories"]
+			for category in check_readiness(xml, model_name, security_model)["categories"]
 			if category["label"] == "Script Security"
 			for item in category["items"]
 		]
