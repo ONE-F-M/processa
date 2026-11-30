@@ -65,6 +65,10 @@ REVIEW_EDITS = (
 		'if _valid and shape_kind == "script_task":',
 		'if _valid and shape_kind == "script_task" and not _is_library:',
 	),
+	(
+		'if _valid and _py_block and shape_kind == "script_task":',
+		'if _valid and _py_block and shape_kind == "script_task" and not _is_library:',
+	),
 )
 
 
@@ -122,11 +126,12 @@ def _edit_review_script():
 
 def review_script(script: str) -> str:
 	"""The Review Script text with the library contract pick and, where it has one, the dry run skipped for a library."""
-	(contract_old, contract_new), (dry_run_old, dry_run_new) = REVIEW_EDITS
+	(contract_old, contract_new), *dry_run_edits = REVIEW_EDITS
 	if contract_new not in script:
 		if script.count(contract_old) != 1:
 			return script
 		script = script.replace(contract_old, contract_new)
-	if script.count(dry_run_old) == 1:
-		script = script.replace(dry_run_old, dry_run_new)
+	for dry_run_old, dry_run_new in dry_run_edits:
+		if script.count(dry_run_old) == 1:
+			script = script.replace(dry_run_old, dry_run_new)
 	return script
