@@ -27,6 +27,16 @@ def next_command() -> dict:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+def heartbeat() -> dict:
+	"""Shows a session that is busy with a long command is still alive. Unlike next_command it hands over no command."""
+	session = _signed_session()
+	if not session:
+		return REFUSED
+	sessions.heartbeat(session)
+	return {"accepted": True}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 def post_result() -> dict:
 	"""The result of command seq, signed with the session key."""
 	session = _signed_session()
