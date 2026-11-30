@@ -222,4 +222,7 @@ body.docu-open #headlessui-portal-root {
 	position: relative;
 	z-index: 2100;
 }
+body.docu-open .dialog-overlay {
+	z-index: 2100 !important;
+}
 </style>

@@ -122,4 +122,16 @@ describe("DocuRename", () => {
 		expect(state.emit).not.toHaveBeenCalled();
 		expect(rename.renameOpen.value).toBe(true);
 	});
+
+	it("lifts frappe-ui dialogs above the canvas overlay while the canvas is open", async () => {
+		const { readFileSync } = await import("node:fs");
+		const sfc = readFileSync("src/components/Docu/DocuCanvas/DocuCanvas.vue", "utf8");
+		const css = readFileSync("src/components/Docu/DocuCanvas/DocuCanvas.css", "utf8");
+		const canvas = Number(css.match(/z-index:\s*(\d+)/)[1]);
+		const rule = sfc.match(
+			/body\.docu-open \.dialog-overlay\s*{[^}]*z-index:\s*(\d+) !important/,
+		);
+		expect(rule).not.toBeNull();
+		expect(Number(rule[1])).toBeGreaterThan(canvas);
+	});
 });
