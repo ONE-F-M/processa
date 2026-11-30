@@ -39,12 +39,13 @@ describe("DocuCanvas split", () => {
 			"DocuLinkFilters",
 			"DocuDeleteDialog",
 			"DocuSeedRecords",
+				"DocuDocumentLinks",
 		]) {
 			expect(PART_DIRS, part).toContain(part);
 			const files = readdirSync(new URL(`${DOCU_DIR}${part}/`, src)).sort();
 			expect(files, part).toEqual([`${part}.css`, `${part}.vue`]);
 		}
-		expect(PART_DIRS).toHaveLength(12);
+		expect(PART_DIRS).toHaveLength(13);
 	});
 
 	it("keeps every file under 500 lines and the shell under 300", () => {

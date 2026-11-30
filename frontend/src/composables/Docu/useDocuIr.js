@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { DOCU_API } from "@/utils/docuApi";
 import { mergeLinkFilters } from "@/utils/docuLinkFilters";
+import { filledLinks, mergeDocumentLinks, normalizeLink } from "@/utils/docuDocumentLinks";
 import { FIELD_FLAGS, STRUCTURAL } from "@/utils/docuFieldDefs";
 import {
 	SETTING_FLAG_KEYS,
@@ -12,8 +13,18 @@ import {
 
 export function useDocuIr({ tree, settings }) {
 	const { buildTree, flatten, selectForm } = tree;
-	const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, permissions, seedRecords, sanitizeModule } =
-		settings;
+	const {
+		dtName,
+		dtApp,
+		dtModule,
+		dtAutoname,
+		isChild,
+		dtSettings,
+		permissions,
+		seedRecords,
+		links,
+		sanitizeModule,
+	} = settings;
 
 	const applyError = ref("");
 	const appliedName = ref("");
@@ -38,6 +49,8 @@ export function useDocuIr({ tree, settings }) {
 			permissions.value = ir.permissions.map(normalizePermission);
 		// Same rule again: seed records on screen survive a turn that does not mention them.
 		if (Array.isArray(ir.seed_records)) seedRecords.value = ir.seed_records.map((r) => ({ ...r }));
+		// And again for connections: a turn that leaves out links keeps the ones on screen.
+		if (Array.isArray(ir.links)) links.value = ir.links.map(normalizeLink);
 		buildTree(ir.fields || []);
 		selectForm();
 		appliedName.value = "";
@@ -70,6 +83,7 @@ export function useDocuIr({ tree, settings }) {
 			permissions: permissions.value
 				.filter((p) => (p.role || "").trim())
 				.map(normalizePermission),
+			links: filledLinks(links.value),
 			...(seedPayload().length ? { seed_records: seedPayload() } : {}),
 			fields: flatten().map((f) => {
 				const out = { ...f }; // preserve all properties, incl. ones the builder doesn't show
@@ -93,6 +107,7 @@ export function useDocuIr({ tree, settings }) {
 			});
 			if (res?.exists && res.doctype_ir) {
 				await mergeLinkFilters(dt, res.doctype_ir);
+				await mergeDocumentLinks(dt, res.doctype_ir);
 				loadIr(res.doctype_ir);
 				baseModified.value = res.modified || "";
 			}
@@ -110,6 +125,7 @@ export function useDocuIr({ tree, settings }) {
 		});
 		if (!res?.exists || res.modified === baseModified.value) return false;
 		await mergeLinkFilters(dt, res.doctype_ir);
+		await mergeDocumentLinks(dt, res.doctype_ir);
 		loadIr(res.doctype_ir);
 		baseModified.value = res.modified;
 		return true;

@@ -1,6 +1,7 @@
 import { computed, reactive, ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { DOCU_API } from "@/utils/docuApi";
+import { emptyLink } from "@/utils/docuDocumentLinks";
 import {
 	buildSettingsSections,
 	defaultSettings,
@@ -20,6 +21,17 @@ export function useDocuSettings({ doctype, onChange }) {
 	const permissions = ref([]);
 	const roles = ref([]);
 	const seedRecords = ref([]);
+	const links = ref([]);
+
+	function addLink() {
+		links.value.push(emptyLink());
+		onChange();
+	}
+
+	function removeLink(index) {
+		links.value.splice(index, 1);
+		onChange();
+	}
 
 	// Keep a role the agent named selectable even before the list arrives, and even
 	// if it is disabled - dropping it silently would look like the rule was ignored.
@@ -113,6 +125,9 @@ export function useDocuSettings({ doctype, onChange }) {
 		dtSettings,
 		permissions,
 		seedRecords,
+		links,
+		addLink,
+		removeLink,
 		addSeedRecord,
 		removeSeedRecord,
 		roles,
