@@ -23,12 +23,8 @@ make the LLM calls through ``helpers.complete_sub_prompt`` and import these tran
 
 from __future__ import annotations
 
-import json
-import os
 import re
-import subprocess
 
-from processa.ai_agent_registry.definitions.shared.helpers import find_node
 
 
 # ── IR repair hints (rule name -> IR-level fix description) ──────────────────
@@ -125,20 +121,6 @@ _ID_SKIP_TYPES: frozenset[str] = frozenset({
 
 
 # ── Node.js discovery + pipeline invocation ─────────────────────────────────
-def _pipeline_path() -> str:
-    """Absolute path to frontend/tools/bpmn-pipeline/pipeline.mjs, resolved relative to this module.
-
-    This module lives at ``processa/processa/ai_agent_registry/definitions/prosally/tools_pipeline.py``;
-    the pipeline lives at ``processa/frontend/tools/bpmn-pipeline/pipeline.mjs`` (under the app root's
-    frontend dir), four directories up from ``prosally/``.
-    """
-    return os.path.normpath(os.path.join(
-        os.path.dirname(__file__),
-        "..", "..", "..", "..",
-        "frontend", "tools", "bpmn-pipeline", "pipeline.mjs",
-    ))
-
-
 # ── Topology ─────────────────────────────────────────────────────────────────
 def _flow_pairs(flows) -> list[tuple[str, str]]:
     """IR flow dicts or (from, to) tuples, minus self-loops and blanks."""
@@ -186,19 +168,6 @@ def check_topology(flows) -> dict:
 # system lane when no lanes are named (serviceTask/scriptTask). Matches
 # process_generator's own "System (Automatic)" fallback rule verbatim.
 _SYSTEM_LANE_NODE_TYPES = frozenset({"scriptTask", "serviceTask"})
-
-
-def audit_layout(xml: str) -> dict:
-    """How the drawing of xml measures: crossings, lines through shapes, lines on top of each other, label clashes."""
-    result = subprocess.run(
-        [find_node(), _pipeline_path()],
-        input=json.dumps({"audit": xml}),
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=True,
-    )
-    return json.loads(result.stdout)
 
 
 # ── Diagram reading (pure string parsing) ────────────────────────────────────

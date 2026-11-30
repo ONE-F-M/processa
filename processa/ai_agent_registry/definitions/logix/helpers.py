@@ -24,19 +24,6 @@ NAMED_DOCTYPE = re.compile(r"((?:[A-Z][\w-]*\s+){0,3}[A-Z][\w-]*)\s+((?i:doctype
 # "this Medical Appointment", "each Leave Application": a capitalised name after a word that points at records.
 REFERRED_DOCTYPE = re.compile(r"\b(this|the|each|every|an?|for)\s+((?:[A-Z][\w-]*\s+){0,3}[A-Z][\w-]*)")
 STANDARD_FIELDS = frozenset(default_fields + child_table_fields + optional_fields)
-DOC_LOADERS = ("get_doc", "new_doc", "get_cached_doc", "get_last_doc")
-FIELD_QUERIES = {
-	"get_all": "fields",
-	"get_list": "fields",
-	"get_value": "fieldname",
-	"get_values": "fieldname",
-	"set_value": "fieldname",
-	"exists": None,
-	"count": None,
-	"delete": None,
-}
-
-
 def step_functions(process_model: str | None, current_script: str = "") -> list[dict]:
 	"""The functions defined in scripts on a map that also run code, which the user can read, other than the open script.
 
@@ -145,51 +132,6 @@ def step_function_text(steps: list[dict]) -> str:
 	return "\n".join(lines)
 
 
-def _leading_doctype(words: list[str]) -> str | None:
-	"""The longest run of leading words that names a DocType."""
-	return next(
-		(" ".join(words[:i]) for i in range(len(words), 0, -1) if _is_doctype(" ".join(words[:i]))), None
-	)
-
-
-def _trigger_doctype(process_context: dict) -> str | None:
-	process_id = process_context.get("process_name")
-	return process_id and frappe.db.get_value(
-		"BPMN Process Model", {"process_id": process_id}, "trigger_doctype", order_by="modified desc"
-	)
-
-
-def _called_fields(node: ast.Call, bound: dict):
-	func = node.func
-	if (
-		isinstance(func.value, ast.Name)
-		and func.value.id in bound
-		and func.attr in ("get", "set", "db_set", "append")
-	):
-		if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-			yield bound[func.value.id], node.args[0].value
-		return
-	if func.attr in DOC_LOADERS and node.args and isinstance(node.args[0], ast.Constant):
-		yield node.args[0].value, None
-		return
-	if func.attr not in FIELD_QUERIES or not node.args:
-		return
-	doctype = node.args[0].value if isinstance(node.args[0], ast.Constant) else None
-	if not isinstance(doctype, str):
-		return
-	yield doctype, None
-	keyword = {k.arg: k.value for k in node.keywords}
-	filters = keyword.get("filters") or (node.args[1] if len(node.args) > 1 else None)
-	fields = keyword.get(FIELD_QUERIES[func.attr]) if FIELD_QUERIES[func.attr] else None
-	if fields is None and func.attr in ("get_value", "get_values") and len(node.args) > 2:
-		fields = node.args[2]
-	if fields is None and func.attr == "set_value" and len(node.args) > 2:
-		fields = node.args[2]
-	for value in (filters, fields, keyword.get("pluck")):
-		for field in _field_names(value):
-			yield doctype, field
-
-
 def _field_names(node) -> list[str]:
 	"""Field names in a literal fields list, field name, filters dict or filters list."""
 	if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -210,12 +152,3 @@ def _field_names(node) -> list[str]:
 	return []
 
 
-def _is_doctype(name: str) -> bool:
-	return bool(name) and bool(frappe.db.exists("DocType", name))
-
-
-def _dict_doctype(node: ast.Dict) -> str | None:
-	for key, value in zip(node.keys, node.values, strict=True):
-		if isinstance(key, ast.Constant) and key.value == "doctype" and isinstance(value, ast.Constant):
-			return value.value
-	return None

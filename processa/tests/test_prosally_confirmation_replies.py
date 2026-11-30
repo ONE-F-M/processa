@@ -19,15 +19,15 @@ CONVERSATION = "_test_prosally_confirmation"
 class TestConfirmationReply(FrappeTestCase):
 	def test_affirmations_and_the_approve_button(self):
 		for text in ("yes", "Yes, proceed", "ok go ahead!", "Go ahead please", "<p>Sure</p>", "That's right"):
-			self.assertEqual(helpers.confirmation_reply(text), "yes", text)
+			self.assertEqual(library("prosally_lib_context.py").confirmation_reply(text), "yes", text)
 
 	def test_declines_and_the_adjust_button(self):
 		for text in ("No, let me adjust", "no", "Wait", "change the second lane", "not yet", "Don't"):
-			self.assertEqual(helpers.confirmation_reply(text), "no", text)
+			self.assertEqual(library("prosally_lib_context.py").confirmation_reply(text), "no", text)
 
 	def test_a_reply_that_adds_detail_is_neither(self):
 		for text in ("yes but add an HR lane", "draw a leave process", "", "nothing"):
-			self.assertEqual(helpers.confirmation_reply(text), "", text)
+			self.assertEqual(library("prosally_lib_context.py").confirmation_reply(text), "", text)
 
 
 class TestAnswerToConfirmation(FrappeTestCase):

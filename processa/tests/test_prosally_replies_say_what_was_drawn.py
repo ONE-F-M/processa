@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import helpers, tools_pipeline, tools_review, tools_subprocess
+from processa.ai_agent_registry.definitions.prosally import helpers, tools_pipeline, tools_subprocess
 from processa.processa_engine.agent_runtime.turn_state import clear_turn, get_turn, set_turn
 from processa.patches.v1_0.prosally_replies_say_what_was_drawn import STAGES, with_reply_call
 
@@ -387,11 +387,11 @@ class TestCompareReadsInlineLists(FrappeTestCase):
 
 	def test_dash_items_run_together_on_one_line_are_each_an_item(self):
 		self.assertEqual(
-			tools_review.spec_items(self.SPEC), ["Set to Draft", "Manager approves the request", "Send reminder to HR"]
+			library("prosally_lib_map_xml.py").spec_items(self.SPEC), ["Set to Draft", "Manager approves the request", "Send reminder to HR"]
 		)
 
 	def test_a_hyphen_inside_an_item_does_not_split_it(self):
-		self.assertEqual(tools_review.spec_items("- Review - then approve\n- Close"), ["Review - then approve", "Close"])
+		self.assertEqual(library("prosally_lib_map_xml.py").spec_items("- Review - then approve\n- Close"), ["Review - then approve", "Close"])
 
 	def test_the_missing_items_of_an_inline_list_are_asked_about(self):
 		output = library("prosally_lib_map_xml.py").compare_output(self.XML, [self.SPEC])
