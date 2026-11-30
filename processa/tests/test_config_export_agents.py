@@ -316,3 +316,136 @@ class TestAgentUsersTravelWithTheirAgents(FrappeTestCase):
 		import_bpmn_config(json.dumps(payload))
 
 		self.assertNotIn("Administrator", frappe.get_roles(f"copy_{self.email}"))
+
+
+class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
+	def setUp(self):
+		patcher = patch("processa.processa_engine.triggers.on_doc_event")
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		suffix = frappe.generate_hash(length=6)
+		self.process = f"Approval Export Probe {suffix}"
+		self.script = f"Approval Export Script {suffix}"
+		self.model = f"Approval Export Map {suffix}"
+		frappe.get_doc(
+			{
+				"doctype": "Process",
+				"process_name": self.process,
+				"description": "x",
+				"process_owner": "Administrator",
+			}
+		).insert()
+		frappe.get_doc(
+			{
+				"doctype": "Server Script",
+				"name": self.script,
+				"script_type": "API",
+				"api_method": frappe.scrub(self.script),
+				"script": "result['ok'] = 1",
+			}
+		).db_insert()
+		self.xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" id="d1">
+  <bpmn:process id="p1" isExecutable="true">
+    <bpmn:scriptTask id="check" name="Check" spiffworkflow:serverScript="{self.script}" />
+  </bpmn:process>
+</bpmn:definitions>"""
+		frappe.get_doc(
+			{
+				"doctype": "BPMN Process Model",
+				"name": self.model,
+				"title": self.model,
+				"process_id": f"approval_export_{suffix}",
+				"version": 1,
+				"bpmn_xml": self.xml,
+				"process_name": self.process,
+			}
+		).db_insert()
+		self.approved = self.request("check", "Approved", "frappe.get_all")
+		self.request("check", "Pending Review", "frappe.db.sql")
+		self.request("gone_task", "Approved", "frappe.get_doc")
+
+	def request(self, task, status, item):
+		doc = frappe.get_doc(
+			{
+				"doctype": "Script Approval Request",
+				"process_name": self.process,
+				"script_task": task,
+				"server_script": self.script,
+				"status": status,
+				"approved_by": "Administrator",
+				"requested_items": [{"category": "Processa backend", "item_name": item, "lines": "1"}],
+			}
+		)
+		doc.flags.imported_approval = True
+		doc.insert()
+		return doc.name
+
+	def exported(self):
+		return export_bpmn_config(self.xml, self.model)["script_approval_requests"]
+
+	def test_only_the_approved_requests_for_the_maps_script_tasks_are_exported(self):
+		requests = self.exported()
+		self.assertEqual([r["name"] for r in requests], [self.approved])
+		self.assertEqual(requests[0]["process_name"], self.process)
+		self.assertEqual([i["item_name"] for i in requests[0]["requested_items"]], ["frappe.get_all"])
+		self.assertEqual(export_bpmn_config(self.xml)["script_approval_requests"], [])
+
+	def test_an_approval_lands_approved_on_a_site_without_it_and_is_skipped_the_second_time(self):
+		payload = {
+			"export_metadata": {"source_site": "ba.example"},
+			"script_approval_requests": self.exported(),
+		}
+		frappe.delete_doc("Script Approval Request", self.approved, force=True)
+		from processa.ai_agent_security.code_checks.script_gate import approved_request_names
+
+		self.assertNotIn("frappe.get_all", approved_request_names(self.process, "check", self.script))
+
+		result = import_bpmn_config(json.dumps(payload))
+
+		created = sorted(names(result["created"], "Script Approval Request"))
+		self.assertEqual(len(created), 1)
+		doc = frappe.get_doc("Script Approval Request", created[0])
+		self.assertEqual((doc.status, doc.source), ("Approved", "Imported"))
+		self.assertIn("ba.example", doc.decision_note)
+		self.assertIn("frappe.get_all", approved_request_names(self.process, "check", self.script))
+		again = import_bpmn_config(json.dumps(payload))
+		self.assertEqual(again["created"], [])
+		self.assertEqual(len(names(again["skipped"], "Script Approval Request")), 1)
+
+	def test_only_a_system_manager_can_import_an_approval(self):
+		payload = {"script_approval_requests": self.exported()}
+		frappe.delete_doc("Script Approval Request", self.approved, force=True)
+		user = f"approval-importer-{frappe.generate_hash(length=6)}@example.com"
+		frappe.get_doc(
+			{"doctype": "User", "email": user, "first_name": "Importer", "send_welcome_email": 0}
+		).insert()
+		frappe.set_user(user)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		result = import_bpmn_config(json.dumps(payload))
+
+		self.assertEqual(result["created"], [])
+		self.assertIn("System Manager", result["failed"][0]["error"])
+
+	def test_an_approval_for_a_script_this_site_lacks_is_reported(self):
+		payload = {"script_approval_requests": self.exported()}
+		payload["script_approval_requests"][0]["server_script"] = "No Such Script"
+
+		result = import_bpmn_config(json.dumps(payload))
+
+		self.assertEqual(result["created"], [])
+		self.assertIn("Server Script", result["failed"][0]["error"])
+
+	def test_an_approval_waits_while_its_script_differs_on_this_site(self):
+		payload = {
+			"server_scripts": [{"name": self.script, "script": "result['ok'] = 2"}],
+			"script_approval_requests": self.exported(),
+		}
+		frappe.delete_doc("Script Approval Request", self.approved, force=True)
+
+		result = import_bpmn_config(json.dumps(payload))
+
+		self.assertEqual(names(result["created"], "Script Approval Request"), set())
+		self.assertIn("confirm the overwrite", result["failed"][0]["error"])
