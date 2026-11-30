@@ -78,6 +78,7 @@ private-import processa/processa_engine/engine/__init__.py processa.processa_eng
 private-import processa/processa_engine/engine/__init__.py processa.processa_engine.engine.script_engine._check_script_permissions
 private-import processa/processa_engine/engine/__init__.py processa.processa_engine.engine.script_engine._make_script_engine
 private-import processa/processa_engine/engine/serializer.py processa.processa_engine.engine.script_engine._make_script_engine
+size processa/patches/v1_0/data/docu_lib_schema.py 1088
 size processa/a2a/delegation.py 1114
 size processa/ai_agent_registry/provisioning/agent_config_resolver.py 1199
 size processa/ai_agent_memory/tools.py 1126
