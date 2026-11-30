@@ -30,7 +30,7 @@ describe("useDocuDelete", () => {
 		const d = useDocuDelete();
 		await d.loadPreview("Vehicle");
 		expect(frappeRequest).toHaveBeenCalledTimes(1);
-		expect(frappeRequest.mock.calls[0][0].url).toMatch(/preview_delete$/);
+		expect(frappeRequest.mock.calls[0][0].url).toMatch(/docu_preview_delete$/);
 		expect(d.deletable.value).toBe(true);
 	});
 
@@ -44,7 +44,7 @@ describe("useDocuDelete", () => {
 		d.confirmed.value = true;
 		expect(await d.confirmDelete("Vehicle")).toBe(true);
 		const call = frappeRequest.mock.calls[1][0];
-		expect(call.url).toMatch(/delete_doctype$/);
+		expect(call.url).toMatch(/docu_delete_doctype$/);
 		expect(call.params).toEqual({ doctype: "Vehicle", confirm: 1 });
 		expect(onDeleted).toHaveBeenCalledWith({ status: "deleted" });
 	});

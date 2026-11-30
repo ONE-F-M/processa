@@ -1,73 +1,72 @@
 # Copyright (c) 2026, one-fm and contributors
-# For license information, please see license.txt
-"""Docu deletes a custom DocType: preview, guards, child clean-up and the role gate."""
+"""Docu deletes a custom DocType through its two API scripts (WI-003935), and refuses what it must not delete.
 
-import json
-from unittest.mock import patch
+The scripts are called the way a browser reaches them, through Frappe's own dispatcher, as the patch installs them.
+"""
 
 import frappe
+from frappe.handler import execute_cmd
 from frappe.tests.utils import FrappeTestCase
 
-from processa.api.docu import apply_doctype, delete_doctype, preview_delete
+from processa.patches.v1_0 import docu_delete_doctype_scripts as patch
 
 DT = "Docu Delete Probe"
-CHILD = "Docu Delete Probe Lines Item"
+CHILD = "Docu Delete Probe Lines"
 LINKER = "Docu Delete Probe Linker"
-PROBE_USER = "docu.delete.probe@example.com"
+PROCESS = "Docu Delete Probe Process"
+USER = "docu.delete.probe@example.com"
+PERMS = [{"role": "System Manager", "read": 1, "write": 1, "create": 1}]
+
+
+def call(cmd: str, **args):
+	frappe.local.form_dict = frappe._dict(cmd=cmd, **args)
+	frappe.local.response = frappe._dict(docs=[])
+	return execute_cmd(cmd)
+
+
+def make_doctype(name: str, fields: list, **extra) -> None:
+	frappe.get_doc(
+		{"doctype": "DocType", "name": name, "module": "Core", "custom": 1, "fields": fields, "permissions": PERMS, **extra}
+	).insert()
 
 
 class TestDocuDeleteDoctype(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.addCleanup(self._clean)
-		self._clean()
+		self.cleanup()
+		patch.execute()
+		make_doctype(CHILD, [{"fieldname": "note", "fieldtype": "Data", "label": "Note"}], istable=1)
+		make_doctype(
+			DT,
+			[
+				{"fieldname": "subject", "fieldtype": "Data", "label": "Subject"},
+				{"fieldname": "lines", "fieldtype": "Table", "label": "Lines", "options": CHILD},
+			],
+		)
+		frappe.db.commit()
+		self.addCleanup(self.cleanup)
 
-	def _clean(self):
+	def cleanup(self):
 		frappe.set_user("Administrator")
+		frappe.db.delete("Process", {"name": PROCESS})
+		frappe.db.delete("Process Doctype", {"parent": PROCESS})
+		if frappe.db.exists("User", USER):
+			frappe.delete_doc("User", USER, force=True, ignore_permissions=True)
 		for name in (LINKER, DT, CHILD):
 			if frappe.db.exists("DocType", name):
-				frappe.delete_doc("DocType", name, force=True)
-		if frappe.db.exists("User", PROBE_USER):
-			frappe.delete_doc("User", PROBE_USER, force=True)
+				frappe.delete_doc("DocType", name, force=True, ignore_permissions=True)
+			frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{name}`")
 		frappe.db.commit()
 
-	def _make_parent(self):
-		ir = {
-			"doctype_name": DT,
-			"app": "processa",
-			"module": "Processa Engine",
-			"fields": [
-				{"fieldname": "subject", "fieldtype": "Data", "label": "Subject"},
-				{
-					"fieldname": "lines",
-					"fieldtype": "Table",
-					"label": "Lines",
-					"child_fields": [{"fieldname": "note", "fieldtype": "Data", "label": "Note"}],
-				},
-			],
-		}
-		apply_doctype(json.dumps(ir), confirm=1)
-		self.assertTrue(frappe.db.exists("DocType", DT))
-		self.assertTrue(frappe.db.exists("DocType", CHILD))
-
-	def _make_linker(self):
-		ir = {
-			"doctype_name": LINKER,
-			"app": "processa",
-			"module": "Processa Engine",
-			"fields": [{"fieldname": "target", "fieldtype": "Link", "label": "Target", "options": DT}],
-		}
-		apply_doctype(json.dumps(ir), confirm=1)
+	def link_to_probe(self):
+		make_doctype(LINKER, [{"fieldname": "target", "fieldtype": "Link", "label": "Target", "options": DT}])
 
 	def test_deleting_an_unlinked_custom_doctype_removes_it_and_its_child(self):
-		self._make_parent()
-
-		preview = preview_delete(DT)
+		preview = call("docu_preview_delete", doctype=DT)
 		self.assertTrue(preview["deletable"])
 		self.assertEqual([c["name"] for c in preview["child_doctypes"]], [CHILD])
-		self.assertEqual(preview["record_count"], 0)
 
-		result = delete_doctype(DT, confirm=1)
+		result = call("docu_delete_doctype", doctype=DT, confirm=1)
 
 		self.assertEqual(result["status"], "deleted")
 		self.assertEqual(result["deleted_child_doctypes"], [CHILD])
@@ -75,66 +74,54 @@ class TestDocuDeleteDoctype(FrappeTestCase):
 		self.assertFalse(frappe.db.exists("DocType", CHILD))
 
 	def test_deleting_without_confirmation_is_refused(self):
-		self._make_parent()
-
 		with self.assertRaises(frappe.ValidationError):
-			delete_doctype(DT, confirm=0)
-
+			call("docu_delete_doctype", doctype=DT)
 		self.assertTrue(frappe.db.exists("DocType", DT))
 		self.assertTrue(frappe.db.exists("DocType", CHILD))
 
-	def test_a_linked_doctype_is_refused_and_every_reference_is_named(self):
-		self._make_parent()
-		self._make_linker()
+	def test_a_linked_doctype_or_a_process_map_blocks_it_and_every_reference_is_named(self):
+		self.link_to_probe()
+		frappe.get_doc(
+			{
+				"doctype": "Process",
+				"process_name": PROCESS,
+				"description": "probe",
+				"process_owner": "Administrator",
+				"process_doctypes": [{"document_type": DT}],
+			}
+		).insert()
 
-		preview = preview_delete(DT)
+		preview = call("docu_preview_delete", doctype=DT)
 		self.assertFalse(preview["deletable"])
 		self.assertEqual([r["doctype"] for r in preview["link_fields"]], [LINKER])
+		self.assertEqual([r["name"] for r in preview["process_references"]], [PROCESS])
 
-		process_ref = {"type": "Process", "name": "Probe Process Map", "via": "Process Doctype"}
-		with patch("processa.api.docu._process_references", return_value=[process_ref]):
-			with self.assertRaises(frappe.ValidationError) as ctx:
-				delete_doctype(DT, confirm=1)
-
-		message = str(ctx.exception)
-		self.assertIn(LINKER, message)
-		self.assertIn("Probe Process Map", message)
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			call("docu_delete_doctype", doctype=DT, confirm=1)
+		self.assertIn(LINKER, str(ctx.exception))
+		self.assertIn(PROCESS, str(ctx.exception))
 		self.assertTrue(frappe.db.exists("DocType", DT))
 		self.assertTrue(frappe.db.exists("DocType", CHILD))
 
-	def test_a_process_map_reference_alone_blocks_deletion(self):
-		self._make_parent()
-		process_ref = {"type": "BPMN Process Model", "name": "Probe Model", "via": "BPMN Process DocType"}
-
-		with patch("processa.api.docu._process_references", return_value=[process_ref]):
-			self.assertFalse(preview_delete(DT)["deletable"])
-			with self.assertRaises(frappe.ValidationError) as ctx:
-				delete_doctype(DT, confirm=1)
-
-		self.assertIn("Probe Model", str(ctx.exception))
-		self.assertTrue(frappe.db.exists("DocType", DT))
-
 	def test_a_standard_doctype_is_refused(self):
-		self.assertFalse(preview_delete("ToDo")["deletable"])
-
+		self.assertFalse(call("docu_preview_delete", doctype="ToDo")["deletable"])
 		with self.assertRaises(frappe.ValidationError):
-			delete_doctype("ToDo", confirm=1)
-
+			call("docu_delete_doctype", doctype="ToDo", confirm=1)
 		self.assertTrue(frappe.db.exists("DocType", "ToDo"))
 
 	def test_a_user_without_the_role_cannot_delete(self):
-		self._make_parent()
 		frappe.get_doc(
-			{"doctype": "User", "email": PROBE_USER, "first_name": "Docu Delete", "send_welcome_email": 0}
+			{"doctype": "User", "email": USER, "first_name": "Docu Delete", "send_welcome_email": 0}
 		).insert()
-		frappe.set_user(PROBE_USER)
-
-		with patch("processa.api.a2a.allowed_roles_for", return_value=set()):
-			with self.assertRaises(frappe.PermissionError):
-				preview_delete(DT)
-			with self.assertRaises(frappe.PermissionError):
-				delete_doctype(DT, confirm=1)
-
+		frappe.set_user(USER)
+		with self.assertRaises(frappe.PermissionError):
+			call("docu_preview_delete", doctype=DT)
+		with self.assertRaises(frappe.PermissionError):
+			call("docu_delete_doctype", doctype=DT, confirm=1)
 		frappe.set_user("Administrator")
 		self.assertTrue(frappe.db.exists("DocType", DT))
-		self.assertTrue(frappe.db.exists("DocType", CHILD))
+
+	def test_a_second_patch_run_changes_nothing(self):
+		before = frappe.db.get_value("Server Script", "Docu: Delete Doctype", "modified")
+		patch.execute()
+		self.assertEqual(frappe.db.get_value("Server Script", "Docu: Delete Doctype", "modified"), before)

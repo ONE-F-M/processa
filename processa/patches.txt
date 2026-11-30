@@ -454,3 +454,4 @@ processa.patches.v1_0.libraries_chunk_word_count_refresh #27-11-2026 LuCrusher L
 processa.patches.v1_0.prosally_operations_libraries_refresh #28-11-2026 ProsAlly Lib IR, Lib Map XML, Lib Layout and Lib Replies take the retype, move and condition edits, keep untouched shapes in place and list the edits made
 processa.patches.v1_0.prosally_stage_replies_scoped_confirmation #28-11-2026 ProsAlly Lib Stage Replies answers a yes that has nothing to confirm and keeps the clarifier's options to the open map
 processa.patches.v1_0.add_manual_screenshot_operation_fields #26-11-2026 Fill branded template takes a screenshots setting, and prepare_site can serve a run that has no pull request
+processa.patches.v1_0.docu_delete_doctype_scripts #30-11-2026 Docu gets two API scripts that preview and perform the deletion of a custom DocType

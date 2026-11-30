@@ -1,17 +1,17 @@
 import { computed, ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { serverMessage } from "@/utils/serverMessage.js";
-import { DOCU_API } from "@/utils/docuApi";
 
+// Served by the API Server Scripts 'Docu: Preview Delete' and 'Docu: Delete Doctype' (no backend code).
 // Read-only: what deleting this DocType would lose, and whether the server will allow it.
 export function previewDeleteApi(doctype) {
-	return frappeRequest({ url: `${DOCU_API}preview_delete`, params: { doctype } });
+	return frappeRequest({ url: "/api/method/docu_preview_delete", params: { doctype } });
 }
 
 // confirm=1 is the 'Confirm data loss' step; the server refuses without it.
 export function deleteDoctypeApi(doctype, confirm) {
 	return frappeRequest({
-		url: `${DOCU_API}delete_doctype`,
+		url: "/api/method/docu_delete_doctype",
 		method: "POST",
 		params: { doctype, confirm: confirm ? 1 : 0 },
 	});
