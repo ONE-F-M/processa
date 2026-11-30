@@ -54,6 +54,7 @@
 										@focus="selectForm()"
 									/>
 								</div>
+								<DocuRename />
 							</div>
 							<DocuFormCanvas />
 						</template>
@@ -76,12 +77,14 @@ import DocuApplyBar from "@/components/Docu/DocuApplyBar/DocuApplyBar.vue";
 import DocuChangesPreview from "@/components/Docu/DocuChangesPreview/DocuChangesPreview.vue";
 import DocuFormCanvas from "@/components/Docu/DocuFormCanvas/DocuFormCanvas.vue";
 import DocuPropertiesPanel from "@/components/Docu/DocuPropertiesPanel/DocuPropertiesPanel.vue";
+import DocuRename from "@/components/Docu/DocuRename/DocuRename.vue";
 import DocuSettingsView from "@/components/Docu/DocuSettingsView/DocuSettingsView.vue";
 import { DOCU_KEY } from "@/composables/Docu/useDocu";
 import { useDocuAutosave } from "@/composables/Docu/useDocuAutosave";
 import { useDocuChat } from "@/composables/Docu/useDocuChat";
 import { useDocuHistory } from "@/composables/Docu/useDocuHistory";
 import { useDocuIr } from "@/composables/Docu/useDocuIr";
+import { useDocuRename } from "@/composables/Docu/useDocuRename";
 import { useDocuSettings } from "@/composables/Docu/useDocuSettings";
 import { useDocuTree } from "@/composables/Docu/useDocuTree";
 import { cardRegistry } from "@/utils/cardRegistry";
@@ -122,7 +125,15 @@ const chat = useDocuChat({
 	autosave,
 });
 
-provide(DOCU_KEY, { ...settings, ...tree, ...ir, ...autosave, ...chat });
+const rename = useDocuRename({
+	dtName: settings.dtName,
+	appliedName: ir.appliedName,
+	baseModified: ir.baseModified,
+	flushAutosave: autosave.flushAutosave,
+	emit,
+});
+
+provide(DOCU_KEY, { ...settings, ...tree, ...ir, ...autosave, ...chat, ...rename });
 
 const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, loadRoles, loadModules } =
 	settings;
