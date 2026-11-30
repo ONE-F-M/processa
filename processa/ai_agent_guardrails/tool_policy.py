@@ -92,6 +92,7 @@ class PolicyDecision:
 	outcome: str = ALLOW
 	reason: str = ""
 	rule: str = ""
+	tool: str = ""
 
 	@property
 	def allowed(self) -> bool:
@@ -113,12 +114,16 @@ class PolicyDecision:
 		A block nobody is told about is indistinguishable from no block at all,
 		and on a real tool the substitute answer would be a fabricated result.
 		"""
+		blocked = f"the tool '{self.tool}'" if self.tool else "this action"
+		rule = f" by the rule '{self.rule}'" if self.rule else ""
 		return (
 			f"Blocked by policy: {self.reason} "
 			"This action was NOT performed. Do not retry it, and do not work "
-			"around it — you must not perform this action yourself by another "
-			"means, or answer as if it had succeeded. Tell the user plainly "
-			"that it was blocked and repeat the reason above."
+			"around it - you must not perform this action yourself by another "
+			"means, or answer as if it had succeeded. Tell the user in one plain "
+			f"sentence what was blocked ({blocked}), which rule blocked it{rule}, and what they can "
+			"do instead: ask for a result that does not need this action, or ask an "
+			"administrator to change the rule."
 		)
 
 
@@ -492,6 +497,7 @@ def guard(fn, tool_name: str):
 				rule="evaluation-error",
 			)
 		if not decision.allowed:
+			decision.tool = tool_name
 			_record_violation(tool_name, kwargs, decision)
 			raise PolicyViolation(decision)
 		return fn(**kwargs)

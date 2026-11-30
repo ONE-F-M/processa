@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -111,13 +112,21 @@ class TestWhatTheModelIsTold(FrappeTestCase):
 		self.assertIn("do not work", text)
 		self.assertIn("tell the user", text)
 
-	def test_it_does_not_leak_the_rule_internals(self):
-		"""Enough for the model to explain itself, not enough to probe the
-		policy: the rule name, the bound and the matched DocType stay out."""
+	def test_it_names_the_tool_the_rule_and_what_to_do_instead(self):
 		decision = tp.PolicyDecision(
-			outcome=tp.DENY, reason="that is not allowed.", rule="Secret Rule Name"
+			outcome=tp.DENY, reason="that is not allowed.", rule="Deny changes to executable code", tool="update_script"
 		)
-		self.assertNotIn("Secret Rule Name", decision.as_tool_result())
+		text = decision.as_tool_result()
+		self.assertIn("'update_script'", text)
+		self.assertIn("'Deny changes to executable code'", text)
+		self.assertIn("what they can do instead", text)
+
+	def test_a_guarded_call_carries_the_tool_name_into_the_message(self):
+		decision = tp.PolicyDecision(outcome=tp.DENY, reason="no.", rule="R")
+		with patch.object(tp, "evaluate", return_value=decision), patch.object(tp, "_record_violation"):
+			with self.assertRaises(tp.PolicyViolation) as caught:
+				tp.guard(lambda **kw: "ran", "scan_codebase_for_process")()
+		self.assertIn("'scan_codebase_for_process'", str(caught.exception))
 
 
 class TestAgentScoping(FrappeTestCase):
