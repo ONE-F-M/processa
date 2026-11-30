@@ -41,9 +41,6 @@ class ScriptApprovalRequest(Document):
 		status: DF.Literal["Pending Review", "Pending Approval", "Approved", "Rejected"]
 	# end: auto-generated types
 	def before_insert(self):
-		# An approval carried from another site by a System Manager keeps the items and status it arrived with.
-		if self.flags.imported_approval:
-			return
 		script = frappe.get_doc("Server Script", self.server_script)
 		script.check_permission("read")
 		self.refuse_second_open_request()

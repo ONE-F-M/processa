@@ -320,9 +320,11 @@ class TestAgentUsersTravelWithTheirAgents(FrappeTestCase):
 
 class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
 	def setUp(self):
-		patcher = patch("processa.processa_engine.triggers.on_doc_event")
-		patcher.start()
-		self.addCleanup(patcher.stop)
+		# The import commits; with commit patched out each test's records roll back.
+		for target in ("processa.processa_engine.triggers.on_doc_event", "frappe.db.commit"):
+			patcher = patch(target)
+			patcher.start()
+			self.addCleanup(patcher.stop)
 		suffix = frappe.generate_hash(length=6)
 		self.process = f"Approval Export Probe {suffix}"
 		self.script = f"Approval Export Script {suffix}"
@@ -378,8 +380,11 @@ class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
 				"requested_items": [{"category": "Processa backend", "item_name": item, "lines": "1"}],
 			}
 		)
-		doc.flags.imported_approval = True
-		doc.insert()
+		doc.set_new_name()
+		doc.set_parent_in_children()
+		doc.db_insert()
+		for row in doc.requested_items:
+			row.db_insert()
 		return doc.name
 
 	def exported(self):
@@ -449,3 +454,16 @@ class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
 
 		self.assertEqual(names(result["created"], "Script Approval Request"), set())
 		self.assertIn("confirm the overwrite", result["failed"][0]["error"])
+
+	def test_an_imported_approval_starts_no_review(self):
+		payload = {"script_approval_requests": self.exported()}
+		frappe.delete_doc("Script Approval Request", self.approved, force=True)
+
+		with patch("processa.processa_engine.triggers.on_doc_event") as trigger:
+			result = import_bpmn_config(json.dumps(payload))
+
+		name = sorted(names(result["created"], "Script Approval Request"))[0]
+		self.assertFalse(
+			[c for c in trigger.call_args_list if c.args[0].doctype == "Script Approval Request"]
+		)
+		self.assertEqual(frappe.db.get_value("Script Approval Request", name, "status"), "Approved")
