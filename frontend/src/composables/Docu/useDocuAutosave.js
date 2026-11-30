@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { serverMessage } from "@/utils/serverMessage.js";
 import { DOCU_API } from "@/utils/docuApi";
+import { checkLinkFilters, saveLinkFilters } from "@/utils/docuLinkFilters";
 
 export function useDocuAutosave({
 	dtName,
@@ -84,12 +85,14 @@ export function useDocuAutosave({
 		saveError.value = "";
 		saveNotes.value = "";
 		try {
+			const ir = currentIr();
+			await checkLinkFilters(ir.doctype_name, ir.fields);
 			const res = await frappeRequest({
 				url: `${DOCU_API}apply_doctype`,
 				method: "POST",
 				// confirm=1: the builder edits are the user's intent - no extra prompt.
 				params: {
-					ir: JSON.stringify(currentIr()),
+					ir: JSON.stringify(ir),
 					confirm: 1,
 					process: getProcessContext()?.process || undefined,
 					list_in_process: listingAnswer.value ?? undefined,
@@ -116,7 +119,8 @@ export function useDocuAutosave({
 			}
 			if (res?.name) {
 				appliedName.value = res.name;
-				baseModified.value = res.modified || "";
+				baseModified.value =
+					(await saveLinkFilters(res.name, ir.fields)) || res.modified || "";
 				emit("applied", res.name); // write the DocType name back onto the shape
 			}
 			const seeded = res?.seeded ? [`${res.seeded} seed record(s) created.`] : [];

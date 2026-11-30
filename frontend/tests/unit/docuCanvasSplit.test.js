@@ -36,6 +36,7 @@ describe("DocuCanvas split", () => {
 			"DocuPermissionRules",
 			"DocuPropertiesPanel",
 			"DocuRename",
+			"DocuLinkFilters",
 			"DocuDeleteDialog",
 			"DocuSeedRecords",
 		]) {
@@ -43,7 +44,7 @@ describe("DocuCanvas split", () => {
 			const files = readdirSync(new URL(`${DOCU_DIR}${part}/`, src)).sort();
 			expect(files, part).toEqual([`${part}.css`, `${part}.vue`]);
 		}
-		expect(PART_DIRS).toHaveLength(11);
+		expect(PART_DIRS).toHaveLength(12);
 	});
 
 	it("keeps every file under 500 lines and the shell under 300", () => {

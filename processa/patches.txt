@@ -457,4 +457,5 @@ processa.patches.v1_0.add_manual_screenshot_operation_fields #26-11-2026 Fill br
 processa.patches.v1_0.docu_writes_seed_records #30-11-2026 Docu can design starting records for a master or Select-option DocType: the library checks them, the writer and classifier know the seed_records key
 processa.patches.v1_0.docu_delete_doctype_scripts #30-11-2026 Docu gets two API scripts that preview and perform the deletion of a custom DocType
 processa.patches.v1_0.docu_rename_doctype_scripts #30-11-2026 Docu gets two API scripts that preview and perform the rename of a custom DocType
+processa.patches.v1_0.docu_link_filters_scripts #30-11-2026 Docu keeps link_filters on a Link field through an API script and the schema library
 processa.patches.v1_0.logix_library_review_skips_dry_run_refresh #30-11-2026 Logix's Review Script skips the dry run for a library where it checks the Python block first

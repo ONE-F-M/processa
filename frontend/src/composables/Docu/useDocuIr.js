@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { DOCU_API } from "@/utils/docuApi";
+import { mergeLinkFilters } from "@/utils/docuLinkFilters";
 import { FIELD_FLAGS, STRUCTURAL } from "@/utils/docuFieldDefs";
 import {
 	SETTING_FLAG_KEYS,
@@ -91,6 +92,7 @@ export function useDocuIr({ tree, settings }) {
 				params: { doctype: dt },
 			});
 			if (res?.exists && res.doctype_ir) {
+				await mergeLinkFilters(dt, res.doctype_ir);
 				loadIr(res.doctype_ir);
 				baseModified.value = res.modified || "";
 			}
@@ -107,6 +109,7 @@ export function useDocuIr({ tree, settings }) {
 			params: { doctype: dt },
 		});
 		if (!res?.exists || res.modified === baseModified.value) return false;
+		await mergeLinkFilters(dt, res.doctype_ir);
 		loadIr(res.doctype_ir);
 		baseModified.value = res.modified;
 		return true;
