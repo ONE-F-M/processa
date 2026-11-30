@@ -419,20 +419,29 @@ class TestScriptApprovalsTravelWithTheMap(FrappeTestCase):
 		self.assertEqual(again["created"], [])
 		self.assertEqual(len(names(again["skipped"], "Script Approval Request")), 1)
 
-	def test_only_a_system_manager_can_import_an_approval(self):
+	def import_as(self, roles):
 		payload = {"script_approval_requests": self.exported()}
 		frappe.delete_doc("Script Approval Request", self.approved, force=True)
 		user = f"approval-importer-{frappe.generate_hash(length=6)}@example.com"
 		frappe.get_doc(
 			{"doctype": "User", "email": user, "first_name": "Importer", "send_welcome_email": 0}
 		).insert()
+		frappe.get_doc("User", user).add_roles(*roles)
 		frappe.set_user(user)
 		self.addCleanup(frappe.set_user, "Administrator")
+		return import_bpmn_config(json.dumps(payload))
 
-		result = import_bpmn_config(json.dumps(payload))
+	def test_only_a_system_manager_or_business_analyst_can_import_an_approval(self):
+		result = self.import_as([])
 
 		self.assertEqual(result["created"], [])
-		self.assertIn("System Manager", result["failed"][0]["reason"])
+		self.assertIn("Business Analyst", result["failed"][0]["reason"])
+
+	def test_a_business_analyst_can_import_an_approval(self):
+		result = self.import_as(["Business Analyst"])
+
+		self.assertEqual(result["failed"], [])
+		self.assertEqual(len(names(result["created"], "Script Approval Request")), 1)
 
 	def test_an_approval_for_a_script_this_site_lacks_is_reported(self):
 		payload = {"script_approval_requests": self.exported()}
