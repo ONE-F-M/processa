@@ -26,7 +26,7 @@ def _saved(*fields) -> dict:
 class TestUnappliedChanges(FrappeTestCase):
 	def _check(self, saved: dict, requested_fields: list) -> list[str]:
 		requested = {"doctype_name": DOCTYPE, "fields": requested_fields}
-		with patch("processa.api.docu_verify._read_doctype_ir", return_value=saved):
+		with patch("processa.api.docu_verify.read_doctype_definition", return_value=saved):
 			return unapplied_changes(DOCTYPE, requested)
 
 	def test_a_field_missing_from_the_saved_doctype_is_reported(self):

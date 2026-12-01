@@ -5,14 +5,12 @@
 import frappe
 from frappe import _
 
+from processa.ai_agent_registry.definitions.docu.tools import diff_ir, read_doctype_definition
 from processa.api.common import parse_json_or_passthrough
-from processa.api.docu import (
-	_LAYOUT_FIELDTYPES,
-	_TABLE_FIELDTYPES,
-	_may_change_forms,
-	_read_doctype_ir,
-	diff_ir,
-)
+from processa.api.docu import can_change_forms
+
+LAYOUT_FIELDTYPES = ("Section Break", "Column Break", "Tab Break")
+TABLE_FIELDTYPES = ("Table", "Table MultiSelect")
 
 
 @frappe.whitelist()
@@ -20,7 +18,7 @@ def verify_doctype(ir: str) -> dict:
 	"""Read the saved DocType back and report what the requested form has that it lacks."""
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Please sign in to use Docu."), frappe.PermissionError)
-	if not _may_change_forms():
+	if not can_change_forms():
 		frappe.throw(_("You are not allowed to create or change forms through Docu."), frappe.PermissionError)
 	requested = parse_json_or_passthrough(ir)
 	if not isinstance(requested, dict) or not frappe.db.exists("DocType", requested.get("doctype_name")):
@@ -32,13 +30,13 @@ def verify_doctype(ir: str) -> dict:
 def unapplied_changes(name: str, requested: dict) -> list[str]:
 	"""Requested fields, types, options and required flags that are missing when the saved DocType is read back."""
 	frappe.clear_cache(doctype=name)
-	saved = _read_doctype_ir(name) or {}
+	saved = read_doctype_definition(name) or {}
 	saved_labels = {str(f.get("label") or "").strip().lower() for f in saved.get("fields") or []}
 	diff = diff_ir(saved, requested)
 	unapplied = [
 		_("Field {0} was not added.").format(f.get("label") or f.get("fieldname"))
 		for f in diff["added"]
-		if f.get("fieldtype") not in _LAYOUT_FIELDTYPES
+		if f.get("fieldtype") not in LAYOUT_FIELDTYPES
 		and str(f.get("label") or "").strip().lower() not in saved_labels
 	]
 	requested_types = {f.get("fieldname"): f.get("fieldtype") for f in requested.get("fields") or []}
@@ -46,7 +44,7 @@ def unapplied_changes(name: str, requested: dict) -> list[str]:
 		for attr, values in change["changes"].items():
 			if attr not in ("fieldtype", "options", "reqd"):
 				continue
-			if attr == "options" and requested_types.get(change["fieldname"]) in _TABLE_FIELDTYPES:
+			if attr == "options" and requested_types.get(change["fieldname"]) in TABLE_FIELDTYPES:
 				continue
 			unapplied.append(
 				_("Field {0} still has {1} {2}, not {3}.").format(
