@@ -465,6 +465,14 @@ class TestScreenshotRows(_FillCase):
 		self.assertIn((at, gdocs.SCREENSHOT_PLACEHOLDER),
 		              [(i["location"]["index"], i["text"]) for i in self.inserted()])
 
+	def test_a_page_shown_without_its_box_is_placed_and_still_reported(self):
+		document = manual_document(steps=1)
+		note = "element not found on https://x/a: #toc; the page is shown without a box"
+		report = self.fill({"items": [{"en": "a", "ar": "أ", "screenshot": self.SHOT, "screenshot_error": note}]},
+		                   document=document)
+		self.assertEqual([image["uri"] for image in self.images()], [self.SHOT])
+		self.assertEqual((report["filled"]["screenshots"], report["unmatched"]), (1, [f"screenshot:1:{note}"]))
+
 	def test_a_row_already_showing_the_placeholder_is_left_alone(self):
 		document = manual_document(steps=1)
 		layout = gdocs._find_item_table(document)
@@ -728,6 +736,14 @@ class TestTheConnectorOperation(unittest.TestCase):
 		                 ["element not found on /app/a: text=Nope",
 		                  "the page could not be captured (exit 2): the page answered 500", None])
 		self.assertEqual(filled[2]["screenshot"], "https://x/1")
+
+	def test_a_missing_element_keeps_the_page_and_says_it_has_no_box(self):
+		answer = {"ok": True, "response": {"screenshot_base64": "QUJD", "element_missing": "element not found on /app/a: #toc"}}
+		items = [{"en": "a", "route": "/app/a", "element": "#toc"}]
+		_result, _send, _deleted, filled = self._fill_with_screenshots(items, [answer])
+		self.assertEqual(filled[0]["screenshot"], "https://x/1")
+		self.assertEqual(filled[0]["screenshot_error"],
+		                 "element not found on /app/a: #toc; the page is shown without a box")
 
 	def test_a_sandbox_that_does_not_answer_is_asked_once_and_every_step_carries_the_reason(self):
 		gone = {"ok": False, "error": "The sandbox session gave no answer in time."}
