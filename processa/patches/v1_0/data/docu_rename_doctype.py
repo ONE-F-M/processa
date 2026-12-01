@@ -1,5 +1,5 @@
 # Docu: Rename Doctype. An API script, /api/method/docu_rename_doctype, called by DocuCanvas once the person
-# has seen 'Docu: Preview Rename' and confirmed. It asks the preview for the checks, so the two never disagree.
+# has seen 'Docu: Preview Rename' and confirmed. It checks, then queues 'Docu: Run Rename' on the long queue.
 # ruff: noqa: F821
 old = (frappe.form_dict.get("old") or "").strip()
 new = (frappe.form_dict.get("new") or "").strip()
@@ -14,23 +14,17 @@ if not confirm:
 		_("Renaming") + " " + old + " " + _("changes every place it is used. Preview it, then confirm.")
 	)
 
-# Frappe moves the table and the records and rewrites every Link, Table and child-table reference, the Custom Fields,
-# Property Setters and Custom DocPerm rows, and the Process Doctype and BPMN Process DocType rows, which are Links.
-frappe.rename_doc("DocType", old, new, ignore_permissions=True)  # the preview checked the caller
-# The List View script is named after the DocType; left alone, Docu would not find it and would make a second one.
-if frappe.db.exists("Client Script", old + "-List"):
-	frappe.rename_doc(
-		"Client Script",
-		old + "-List",
-		new + "-List",
-		force=True,
-		ignore_permissions=True,  # same check
-	)
+# One job per DocType: a second click while it runs queues nothing.
+frappe.enqueue(
+	"docu_run_rename",
+	queue="long",
+	timeout=3600,
+	job_id="docu_rename:" + old,
+	deduplicate=True,
+	old=old,
+	new=new,
+)
 
-
-def modified_on(name):
-	return str(frappe.db.get_value("DocType", name, "modified"))
-
-
+frappe.flags["status"] = "queued"
 frappe.flags["name"] = new
-frappe.flags["modified"] = modified_on(new)
+frappe.flags["started"] = str(frappe.utils.now())

@@ -4,6 +4,8 @@
 The scripts are called the way a browser reaches them, through Frappe's own dispatcher, as the patch installs them.
 """
 
+from unittest import mock
+
 import frappe
 from frappe.handler import execute_cmd
 from frappe.tests.utils import FrappeTestCase
@@ -16,6 +18,10 @@ OLD, NEW, OTHER, PROCESS = (
 	"Docu Rename Probe Other",
 	"Docu Rename Probe Process",
 )
+
+
+# Inserting an Error Log starts a process map on some sites; these tests only need the row.
+NO_ENGINE_START = "processa.processa_engine.triggers.on_doc_event"
 
 
 def call(cmd: str, **args):
@@ -82,6 +88,7 @@ class TestDocuRename(FrappeTestCase):
 		frappe.db.delete("Process", {"name": PROCESS})
 		frappe.db.delete("Process Doctype", {"parent": PROCESS})
 		frappe.db.delete("Client Script", {"name": ["like", "Docu Rename Probe%"]})
+		frappe.db.delete("Error Log", {"method": "docu_rename:" + OLD})
 		for name in (OLD, NEW, OTHER):
 			if frappe.db.exists("DocType", name):
 				frappe.delete_doc("DocType", name, force=True, ignore_permissions=True)  # test cleanup
@@ -104,9 +111,59 @@ class TestDocuRename(FrappeTestCase):
 			call("docu_rename_doctype", old=OLD, new=NEW)
 		self.assertTrue(frappe.db.exists("DocType", OLD))
 
+	def test_a_confirmed_rename_is_queued_and_changes_nothing_until_the_job_runs(self):
+		with mock.patch("frappe.utils.safe_exec.enqueue") as enqueue:
+			result = call("docu_rename_doctype", old=OLD, new=NEW, confirm=1)
+		self.assertEqual((result["status"], result["name"]), ("queued", NEW))
+		self.assertTrue(result["started"])
+		kwargs = enqueue.call_args.kwargs
+		self.assertEqual(enqueue.call_args.args, ("frappe.utils.safe_exec.call_whitelisted_function",))
+		self.assertEqual(
+			(kwargs["function"], kwargs["queue"], kwargs["job_id"], kwargs["deduplicate"]),
+			("docu_run_rename", "long", "docu_rename:" + OLD, True),
+		)
+		self.assertEqual((kwargs["old"], kwargs["new"]), (OLD, NEW))
+		self.assertTrue(frappe.db.exists("DocType", OLD))
+		self.assertFalse(frappe.db.exists("DocType", NEW))
+
+	def test_the_job_script_refuses_what_the_preview_refuses(self):
+		with self.assertRaises(frappe.ValidationError):
+			call("docu_run_rename", old="ToDo", new="Docu Rename Probe Todo")
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			call("docu_run_rename", old=OLD, new=NEW)
+		frappe.set_user("Administrator")
+		self.assertTrue(frappe.db.exists("DocType", OLD))
+
+	@mock.patch(NO_ENGINE_START, new=lambda *args, **kwargs: None)
+	def test_the_status_reports_running_failed_and_done(self):
+		started = frappe.utils.now()
+		self.assertEqual(call("docu_rename_status", old=OLD, new=NEW, since=started)["status"], "running")
+		frappe.log_error(title="docu_rename:" + OLD, message="Deadlock found")
+		failed = call("docu_rename_status", old=OLD, new=NEW, since=started)
+		self.assertEqual(failed["status"], "failed")
+		self.assertIn("Deadlock found", failed["message"])
+		frappe.db.delete("Error Log", {"method": "docu_rename:" + OLD})
+		call("docu_run_rename", old=OLD, new=NEW)
+		done = call("docu_rename_status", old=OLD, new=NEW, since=started)
+		self.assertEqual((done["status"], done["name"]), ("done", NEW))
+		self.assertTrue(done["modified"])
+
+	@mock.patch(NO_ENGINE_START, new=lambda *args, **kwargs: None)
+	def test_a_job_that_fails_leaves_the_form_and_a_note_the_status_reports(self):
+		started = frappe.utils.now()
+		boom = frappe.QueryDeadlockError("Deadlock found when trying to get lock")
+		with mock.patch("frappe.utils.safe_exec.rename_doc", side_effect=boom):
+			with self.assertRaises(frappe.QueryDeadlockError):
+				call("docu_run_rename", old=OLD, new=NEW)
+		self.assertTrue(frappe.db.exists("DocType", OLD))
+		failed = call("docu_rename_status", old=OLD, new=NEW, since=started)
+		self.assertEqual(failed["status"], "failed")
+		self.assertIn("Deadlock found", failed["message"])
+
 	def test_rename_keeps_records_links_list_script_and_process_binding(self):
-		result = call("docu_rename_doctype", old=OLD, new=NEW, confirm=1)
-		self.assertEqual(result["name"], NEW)
+		result = call("docu_run_rename", old=OLD, new=NEW)
+		self.assertIsNone(result)
 		self.assertFalse(frappe.db.exists("DocType", OLD))
 		self.assertEqual(frappe.get_doc(NEW, "rec-1").title, "rec-1")
 		self.assertEqual(frappe.get_meta(OTHER).get_field("probe").options, NEW)

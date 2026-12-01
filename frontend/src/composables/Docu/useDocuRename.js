@@ -3,10 +3,17 @@ import { frappeRequest } from "frappe-ui";
 import { serverMessage } from "@/utils/serverMessage.js";
 import { DOCU_API } from "@/utils/docuApi";
 
-// The two API Server Scripts the rename patch installs; they sit outside the processa.api.docu module.
+// The API Server Scripts the rename patches install; they sit outside the processa.api.docu module.
 const PREVIEW_URL = "/api/method/docu_preview_rename";
 const RENAME_URL = "/api/method/docu_rename_doctype";
+const STATUS_URL = "/api/method/docu_rename_status";
 const PREVIEW_DELAY = 400;
+const POLL_DELAY = 3000;
+const POLL_LIMIT = 20 * 60 * 1000;
+
+function sleep(ms) {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export function useDocuRename({ dtName, appliedName, baseModified, flushAutosave, emit }) {
 	const renameOpen = ref(false);
@@ -91,16 +98,33 @@ export function useDocuRename({ dtName, appliedName, baseModified, flushAutosave
 		timer = setTimeout(runPreview, PREVIEW_DELAY);
 	});
 
+	// The rename runs as a background job; ask for its state until it is done or has failed.
+	async function waitForRename(name, started) {
+		const deadline = Date.now() + POLL_LIMIT;
+		while (Date.now() < deadline) {
+			await sleep(POLL_DELAY);
+			const res = await frappeRequest({
+				url: STATUS_URL,
+				params: { old: oldName.value, new: name, since: started },
+			});
+			if (res.status === "done") return res;
+			if (res.status === "failed") throw new Error(res.message);
+		}
+		throw new Error("The rename is still running. Check the form again in a few minutes.");
+	}
+
 	async function confirmRename() {
 		if (!canConfirm.value) return;
 		renameBusy.value = true;
 		renameError.value = "";
+		const name = newName.value.trim();
 		try {
-			const res = await frappeRequest({
+			const queued = await frappeRequest({
 				url: RENAME_URL,
 				method: "POST",
-				params: { old: oldName.value, new: newName.value.trim(), confirm: 1 },
+				params: { old: oldName.value, new: name, confirm: 1 },
 			});
+			const res = await waitForRename(name, queued.started);
 			try {
 				localStorage.removeItem(`docu-unsaved:${oldName.value}`);
 			} catch {
