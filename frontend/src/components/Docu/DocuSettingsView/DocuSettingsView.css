@@ -11,6 +11,8 @@
 	max-width: 880px;
 }
 .dc-settings-card .dc-props-head {
+	margin-bottom: 4px;
+}
 .dc-cols {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
