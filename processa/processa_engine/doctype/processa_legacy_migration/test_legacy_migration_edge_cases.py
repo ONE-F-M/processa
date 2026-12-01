@@ -4,6 +4,7 @@ and runs with no old map, which start records that no instance runs or that anot
 process still runs."""
 
 import json
+import time
 from unittest.mock import patch
 
 import frappe
@@ -797,3 +798,95 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 		self.assertEqual(legacy_migration_move._migration_of('{"migration": "PLM-0001"}'), "PLM-0001")
 		self.assertEqual(legacy_migration_move._migration_of('["migrated"]'), "")
 		self.assertEqual(legacy_migration_move._migration_of("not json"), "")
+
+	def _failing_insert(self, should_fail, error=frappe.QueryDeadlockError):
+		"""A stand-in for _insert_new_instance that raises error for the old instances should_fail accepts.
+
+		A deadlock makes MariaDB roll the whole transaction back, which drops savepoint plm_record, so the
+		stand-in drops it too. Call it before frappe.db.rollback is patched."""
+		real_insert = legacy_migration_move._insert_new_instance
+		real_rollback = frappe.db.rollback
+
+		def insert(ctx, old, result):
+			if not should_fail(old):
+				return real_insert(ctx, old, result)
+			if issubclass(error, frappe.QueryDeadlockError):
+				real_rollback(save_point="plm_record")
+				frappe.db.sql("RELEASE SAVEPOINT plm_record")
+			raise error("Deadlock found when trying to get lock; try restarting transaction")
+
+		return patch.object(legacy_migration_move, "_insert_new_instance", side_effect=insert)
+
+	def _migrate_failing(self, should_fail, error=frappe.QueryDeadlockError):
+		"""migrate_record of waiting_review while _insert_new_instance fails as _failing_insert says.
+
+		Commit and a full rollback move a test savepoint, so a full rollback keeps the PLM the test made.
+		Returns moved, the PLM name, the insert mock and the sleep mock."""
+		name = migration(self.old_map, self.new_map, MAPPING, status="Running")
+		ctx = build_context(frappe.get_doc("Processa Legacy Migration", name))
+		old = frappe.get_doc("BPMN Process Instance", self.waiting_review)
+		frappe.db.savepoint("plm_deadlock_test")
+		real_rollback = frappe.db.rollback
+		failing = self._failing_insert(should_fail, error)
+		with (
+			failing as insert,
+			patch.object(time, "sleep") as sleep,
+			patch.object(frappe.db, "commit", side_effect=lambda: frappe.db.savepoint("plm_deadlock_test")),
+			patch.object(
+				frappe.db,
+				"rollback",
+				side_effect=lambda save_point=None, **kw: real_rollback(
+					save_point=save_point or "plm_deadlock_test"
+				),
+			),
+		):
+			moved = migrate_record(ctx, old, 1)
+		return moved, name, insert, sleep
+
+	def _new_instance_of(self, old):
+		return frappe.db.get_value("BPMN Process Instance", {"migrated_from": old}, "name")
+
+	def test_a_record_that_deadlocks_once_is_retried_and_moves(self):
+		calls = []
+		moved, plm, insert, sleep = self._migrate_failing(lambda old: not calls.append(1) and len(calls) == 1)
+		self.assertTrue(moved)
+		self.assertEqual(self._plm(plm).error_logs, [])
+		self.assertEqual(insert.call_count, 2)
+		sleep.assert_called_once_with(0.5)
+		self.assertIsNotNone(self._new_instance_of(self.waiting_review))
+
+	def test_a_record_that_deadlocks_every_attempt_gets_one_error_row_with_the_deadlock(self):
+		moved, plm, insert, sleep = self._migrate_failing(lambda old: True)
+		self.assertFalse(moved)
+		rows = self._plm(plm).error_logs
+		self.assertEqual([(r.reason, r.old_instance) for r in rows], [("Error", self.waiting_review)])
+		self.assertIn("QueryDeadlockError", rows[0].error_message)
+		self.assertNotIn("SAVEPOINT", rows[0].error_message)
+		self.assertEqual(insert.call_count, 3)
+		self.assertEqual([c.args[0] for c in sleep.call_args_list], [0.5, 1.0])
+		self.assertIsNone(self._new_instance_of(self.waiting_review))
+
+	def test_a_deadlock_on_one_record_does_not_fail_the_rest_of_its_batch(self):
+		first, second, third = self.second_review, self.waiting_review, self.waiting_pr
+		name = migration(self.old_map, self.new_map, MAPPING, status="Running")
+		failing = self._failing_insert(lambda old: old.name == second)
+		with failing, patch.object(time, "sleep"):
+			errors = run_batch_jobs(
+				[(None, {"migration_name": name, "instance_names": [first, second, third], "first_idx": 1})]
+			)
+		plm = self._plm(name)
+		self.assertEqual(errors, [])
+		self.assertEqual((plm.migrated_count, plm.failed_count), (2, 1))
+		self.assertEqual([(r.reason, r.old_instance) for r in plm.error_logs], [("Error", second)])
+		self.assertIsNotNone(self._new_instance_of(first))
+		self.assertIsNone(self._new_instance_of(second))
+		self.assertIsNotNone(self._new_instance_of(third))
+
+	def test_an_error_that_is_not_a_deadlock_is_not_retried(self):
+		moved, plm, insert, sleep = self._migrate_failing(lambda old: True, RuntimeError)
+		self.assertFalse(moved)
+		rows = self._plm(plm).error_logs
+		self.assertEqual([r.reason for r in rows], ["Error"])
+		self.assertIn("RuntimeError", rows[0].error_message)
+		self.assertEqual(insert.call_count, 1)
+		sleep.assert_not_called()
