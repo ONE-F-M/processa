@@ -848,7 +848,12 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 
 	def test_a_record_that_deadlocks_once_is_retried_and_moves(self):
 		calls = []
-		moved, plm, insert, sleep = self._migrate_failing(lambda old: not calls.append(1) and len(calls) == 1)
+
+		def first_call_only(old):
+			calls.append(old.name)
+			return len(calls) == 1
+
+		moved, plm, insert, sleep = self._migrate_failing(first_call_only)
 		self.assertTrue(moved)
 		self.assertEqual(self._plm(plm).error_logs, [])
 		self.assertEqual(insert.call_count, 2)
