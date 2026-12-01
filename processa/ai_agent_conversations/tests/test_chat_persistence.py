@@ -106,11 +106,23 @@ class TestRepeatedReplies(FrappeTestCase):
                 self.assertEqual(again.text, "Shall I go ahead?")
                 self.assertEqual(json.loads(again.metadata), card)
 
-    def test_a_request_that_ends_in_again_keeps_its_own_reply(self):
+    def test_a_request_that_is_more_than_a_repeat_keeps_its_own_reply(self):
         self._turn("Draw my leave process", "I've drawn the process.")
-        second = self._turn("Draw the process again", "I've drawn it once more.")
+        for asked in ("Draw the process again", "Again", "Say it", "Tell me that"):
+            with self.subTest(asked=asked):
+                self.assertEqual(self._turn(asked, "A new answer.").text, "A new answer.")
 
-        self.assertEqual(second.text, "I've drawn it once more.")
+    def test_a_repeat_request_that_made_a_diagram_keeps_its_own_reply(self):
+        self._turn("Add a step", "I've updated the process.", {"agent_result": {"bpmn_xml": "<a/>"}})
+        second = self._turn("Repeat that", "I've added one more.", {"agent_result": {"bpmn_xml": "<b/>"}})
+
+        self.assertEqual(second.text, "I've added one more.")
+
+    def test_a_repeat_request_after_an_error_keeps_its_own_reply(self):
+        self._turn("Draw my leave process", "The agent hit an internal error.", {"intent": "ERROR"})
+        second = self._turn("Say that again", "I've drawn the process.")
+
+        self.assertEqual(second.text, "I've drawn the process.")
 
     def test_an_error_said_twice_stays_an_error(self):
         failed = {"intent": "ERROR", "agent_result": {"intent": "ERROR", "response": "The agent hit an internal error."}}

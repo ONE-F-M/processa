@@ -179,21 +179,22 @@ REPEAT_ASK = re.compile(
 	re.IGNORECASE,
 )
 REPEAT_ONLY = re.compile(
-	r"(?:(?:can|could|would) you\s+)?(?:please\s+)?"
-	r"(?:(?:say|repeat|tell me)\s+(?:that|it|this)(?:\s+(?:again|once more|one more time))?"
-	r"|repeat (?:yourself|your (?:last |previous )?(?:answer|reply|message))"
-	r"|come again|(?:say\s+)?again)"
+	r"(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
+	r"(?:(?:say|tell\s+me)\s+(?:that|it|this)\s+(?:again|once\s+more|one\s+more\s+time)"
+	r"|repeat\s+(?:that|it|this|yourself|your\s+(?:last\s+|previous\s+)?(?:answer|reply|message))"
+	r"(?:\s+(?:again|once\s+more|one\s+more\s+time))?"
+	r"|say\s+again|come\s+again)"
 	r"(?:\s+please)?\s*[?.!]*",
 	re.IGNORECASE,
 )
+REPLY_WORDS = ("intent", "response", "options", "action_intent")
 ASK_PREVIEW_CHARS = 120
 
 
 def guard_repeated_reply(doc, method=None):
 	"""before_insert on a Bot Chat Message: a reply the same as the last one says what is missing instead.
-
 	The run that produced it is tagged repeat_reply. A user who asked only for a repeat gets the last reply
-	again, and an error reply is left as it is."""
+	again, unless the new reply made something. An error reply is left as it is."""
 	if doc.message_type != "Bot" or not doc.conversation:
 		return
 	rows = frappe.get_all(
@@ -210,9 +211,12 @@ def guard_repeated_reply(doc, method=None):
 	if meta.get("intent") == "ERROR":
 		return
 	previous_meta = _parsed_metadata(previous.metadata)
-	if REPEAT_ONLY.fullmatch((asked.text or "").strip()):
+	result = meta["agent_result"] if isinstance(meta.get("agent_result"), dict) else {}
+	made = [key for key, value in result.items() if value and key not in REPLY_WORDS]
+	only_repeat = REPEAT_ONLY.fullmatch((asked.text or "").strip())
+	if only_repeat and not made and previous_meta.get("intent") != "ERROR":
 		doc.text = previous.text
-		doc.metadata = json.dumps({k: v for k, v in previous_meta.items() if k != REPEAT_TAG}, default=str)
+		doc.metadata = json.dumps(previous_meta, default=str) if previous_meta else None
 		return
 	if REPEAT_ASK.search((asked.text or "").strip()):
 		return
