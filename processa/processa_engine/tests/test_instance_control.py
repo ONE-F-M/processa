@@ -263,7 +263,9 @@ class TestPassCapContinuation(InstanceControlTestCase):
 		self.addCleanup(setattr, frappe.flags, "bpmn_engine_continuation", 0)
 		with patch.object(frappe, "enqueue") as enqueue, patch.object(frappe, "log_error") as log_error:
 			instance.start()
-		self.assertFalse([c for c in enqueue.call_args_list if c.args and str(c.args[0]).endswith("continue_run")])
+		self.assertFalse(
+			[c for c in enqueue.call_args_list if c.args and str(c.args[0]).endswith("continue_run")]
+		)
 		self.assertIn("pass cap reached", log_error.call_args.kwargs["title"])
 
 

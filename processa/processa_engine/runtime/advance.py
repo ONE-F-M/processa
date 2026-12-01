@@ -101,22 +101,8 @@ def retry_failed_step(instance):
 			instance.db_set("initiated_by", initiated_by, update_modified=False)
 		return
 
-	wf = restore_instance_workflow(instance, run_as=acting_user(instance))
-	prev_assigned = {
-		row.assigned_user for row in instance.active_tasks if row.status == "Waiting" and row.assigned_user
-	}
-
 	instance.status = "Active"
-	previous_flag = frappe.flags.bpmn_engine_action
-	frappe.flags.bpmn_engine_action = True
-	try:
-		run_engine(instance, wf)
-	except Exception:
-		fail_runtime(instance, phase="retry_failed_step")
-	finally:
-		frappe.flags.bpmn_engine_action = previous_flag
-
-	persist_workflow(instance, wf, prev_assigned)
+	_run_from_saved_state(instance, "retry_failed_step")
 
 
 def continue_run(instance_name: str, continuation: int) -> None:
@@ -125,6 +111,15 @@ def continue_run(instance_name: str, continuation: int) -> None:
 	if instance.status != "Active":
 		return
 
+	frappe.flags.bpmn_engine_continuation = continuation
+	try:
+		_run_from_saved_state(instance, "continue_run")
+	finally:
+		frappe.flags.bpmn_engine_continuation = 0
+
+
+def _run_from_saved_state(instance, phase: str) -> None:
+	"""Restore the instance's workflow as its acting user, run the engine on and save the result."""
 	wf = restore_instance_workflow(instance, run_as=acting_user(instance))
 	prev_assigned = {
 		row.assigned_user for row in instance.active_tasks if row.status == "Waiting" and row.assigned_user
@@ -132,13 +127,11 @@ def continue_run(instance_name: str, continuation: int) -> None:
 
 	previous_flag = frappe.flags.bpmn_engine_action
 	frappe.flags.bpmn_engine_action = True
-	frappe.flags.bpmn_engine_continuation = continuation
 	try:
 		run_engine(instance, wf)
 	except Exception:
-		fail_runtime(instance, phase="continue_run")
+		fail_runtime(instance, phase=phase)
 	finally:
 		frappe.flags.bpmn_engine_action = previous_flag
-		frappe.flags.bpmn_engine_continuation = 0
 
 	persist_workflow(instance, wf, prev_assigned)
