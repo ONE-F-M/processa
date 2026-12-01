@@ -1005,6 +1005,18 @@ def xml_to_ir(xml: str) -> dict | None:
 	body = scope(process)
 	if body is None:
 		return None
+	# A step the lanes do not list takes the lane of a step it joins, which is where the compiler draws it.
+	placed = {node["id"]: node["lane"] for node in body["nodes"] if node.get("lane")}
+	adopting = bool(lanes)
+	while adopting:
+		adopting = False
+		for node in body["nodes"]:
+			joined = [f["from"] for f in body["flows"] if f["to"] == node["id"]]
+			joined += [f["to"] for f in body["flows"] if f["from"] == node["id"]]
+			lane = next((placed[step] for step in joined if step in placed), None)
+			if lane and node["id"] not in placed:
+				node["lane"] = placed[node["id"]] = lane
+				adopting = True
 	kind = {} if process.get("isExecutable", "false").strip().lower() == "true" else {"executable": False}
 	pool = next((p for p in root.iter(bpmn + "participant") if p.get("processRef") == process.get("id")), None)
 	name = process.get("name") or (pool.get("name") if pool is not None else "") or ""
@@ -1913,7 +1925,8 @@ def keep_positions(old_xml: str, new_xml: str) -> str | None:
 	moved = {
 		node
 		for node in new["nodes"]
-		if node not in old["shapes"] or old["lane_of"].get(node) != new["lane_of"].get(node)
+		if node not in old["shapes"]
+		or old["lane_of"].get(node, new["lane_of"].get(node)) != new["lane_of"].get(node)
 	}
 	redrawn = {
 		flow

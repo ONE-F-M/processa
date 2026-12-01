@@ -450,9 +450,19 @@ def _kind_words():
 
 def _operation_lines(previous_xml: str, operations: list) -> list[str]:
 	"""One plain line per applied operation, naming steps, paths and lanes as the diagram shows them."""
+	import html
+	import re
+
 	ends, defaults, lane_of, lanes = _flow_facts(previous_xml)
 	known = {**element_names(previous_xml), **{lane: ("lane", name) for lane, name in lanes.items()}}
 	words = _kind_words()
+	conditions = {
+		flow: html.unescape(body).strip()
+		for flow, body in re.findall(
+			r'<bpmn:sequenceFlow\s[^>]*?\bid="([^"]+)"[^>]*>\s*<bpmn:conditionExpression[^>]*>([^<]*)<',
+			previous_xml or "",
+		)
+	}
 
 	def label(element_id):
 		kind, name = known.get(element_id, ("", element_id))
@@ -512,10 +522,19 @@ def _operation_lines(previous_xml: str, operations: list) -> list[str]:
 		elif op == "set_condition" and operation.get("default"):
 			lines.append(frappe._("Made {0} the default path.").format(path(target)))
 			defaults.add(target)
+		elif (
+			op == "set_condition" and conditions.get(target) == str(operation.get("condition") or "").strip()
+		):
+			lines.append(
+				frappe._("No change: {0} already had the condition {1}").format(
+					path(target), conditions[target]
+				)
+			)
 		elif op == "set_condition":
 			lines.append(
 				frappe._("Set the condition on {0} to: {1}").format(path(target), operation.get("condition"))
 			)
+			conditions[target] = str(operation.get("condition") or "").strip()
 	return lines
 
 
