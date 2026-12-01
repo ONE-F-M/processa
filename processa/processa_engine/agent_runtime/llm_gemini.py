@@ -114,7 +114,10 @@ class GeminiAdapter(BaseLLMAdapter):
 						types.Part(
 							function_call=types.FunctionCall(
 								name=c.get("name", ""), args=c.get("arguments") or {}
-							)
+							),
+							thought_signature=base64.b64decode(c["thought_signature"])
+							if c.get("thought_signature")
+							else None,
 						)
 					)
 				contents.append(types.Content(role="model", parts=parts))
@@ -163,6 +166,7 @@ class GeminiAdapter(BaseLLMAdapter):
 				id=f"{p.function_call.name}::{i}",
 				name=p.function_call.name,
 				arguments=dict(p.function_call.args) if p.function_call.args else {},
+				thought_signature=base64.b64encode(p.thought_signature).decode() if p.thought_signature else "",
 			)
 			for i, p in enumerate(fn_call_parts)
 		]
