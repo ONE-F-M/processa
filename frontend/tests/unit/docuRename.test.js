@@ -11,6 +11,7 @@ const { useDocuRename } = await import("../../src/composables/Docu/useDocuRename
 
 const PREVIEW = "/api/method/docu_preview_rename";
 const RENAME = "/api/method/docu_rename_doctype";
+const STATUS = "/api/method/docu_rename_status";
 const OK_PREVIEW = {
 	problems: [],
 	references: [
@@ -19,7 +20,9 @@ const OK_PREVIEW = {
 	],
 };
 
-function setup(exists = { exists: true, custom: 1 }) {
+// The job's state as the status script reports it, one reply per poll; the last one repeats.
+function setup(exists = { exists: true, custom: 1 }, replies = ["running", "done"]) {
+	let polls = 0;
 	const state = {
 		dtName: ref("Old Form"),
 		appliedName: ref("Old Form"),
@@ -33,7 +36,13 @@ function setup(exists = { exists: true, custom: 1 }) {
 			return params.new === "Taken"
 				? { problems: ["already exists"], references: [] }
 				: OK_PREVIEW;
-		if (url === RENAME) return { name: params.new, modified: "t1" };
+		if (url === RENAME) return { status: "queued", name: params.new, started: "T0" };
+		if (url === STATUS) {
+			const reply = replies[Math.min(polls++, replies.length - 1)];
+			if (reply === "done") return { status: "done", name: params.new, modified: "t1" };
+			if (reply === "failed") return { status: "failed", message: "Deadlock found" };
+			return { status: "running" };
+		}
 		throw new Error("unexpected " + url);
 	});
 	return { state, rename: useDocuRename(state) };
@@ -92,24 +101,34 @@ describe("DocuRename", () => {
 		expect(rename.canConfirm.value).toBe(false);
 	});
 
-	it("renames, then moves the canvas onto the new name and tells the process map", async () => {
+	it("queues the rename, waits for the job, then moves the canvas onto the new name", async () => {
 		const { state, rename } = setup();
 		await rename.openRename();
 		await typeName(rename, "New Form");
-		await rename.confirmRename();
+		const pending = rename.confirmRename();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rename.renameBusy.value).toBe(true);
+		expect(state.dtName.value).toBe("Old Form");
+		await vi.advanceTimersByTimeAsync(10000);
+		await pending;
 		expect(frappeRequest).toHaveBeenCalledWith({
 			url: RENAME,
 			method: "POST",
 			params: { old: "Old Form", new: "New Form", confirm: 1 },
+		});
+		expect(frappeRequest).toHaveBeenCalledWith({
+			url: STATUS,
+			params: { old: "Old Form", new: "New Form", since: "T0" },
 		});
 		expect(state.dtName.value).toBe("New Form");
 		expect(state.appliedName.value).toBe("New Form");
 		expect(state.baseModified.value).toBe("t1");
 		expect(state.emit).toHaveBeenCalledWith("applied", "New Form");
 		expect(rename.renameOpen.value).toBe(false);
+		expect(rename.renameBusy.value).toBe(false);
 	});
 
-	it("keeps the old name and shows the server's message when the rename fails", async () => {
+	it("keeps the old name and shows the server's message when queuing is refused", async () => {
 		const { state, rename } = setup();
 		await rename.openRename();
 		await typeName(rename, "New Form");
@@ -121,6 +140,32 @@ describe("DocuRename", () => {
 		expect(state.dtName.value).toBe("Old Form");
 		expect(state.emit).not.toHaveBeenCalled();
 		expect(rename.renameOpen.value).toBe(true);
+	});
+
+	it("keeps the old name and shows the failure when the job fails", async () => {
+		const { state, rename } = setup({ exists: true, custom: 1 }, ["running", "failed"]);
+		await rename.openRename();
+		await typeName(rename, "New Form");
+		const pending = rename.confirmRename();
+		await vi.advanceTimersByTimeAsync(10000);
+		await pending;
+		expect(rename.renameError.value).toBe("Deadlock found");
+		expect(state.dtName.value).toBe("Old Form");
+		expect(state.emit).not.toHaveBeenCalled();
+		expect(rename.renameOpen.value).toBe(true);
+		expect(rename.renameBusy.value).toBe(false);
+	});
+
+	it("stops waiting for a job that never finishes", async () => {
+		const { state, rename } = setup({ exists: true, custom: 1 }, ["running"]);
+		await rename.openRename();
+		await typeName(rename, "New Form");
+		const pending = rename.confirmRename();
+		await vi.advanceTimersByTimeAsync(21 * 60 * 1000);
+		await pending;
+		expect(rename.renameError.value).toMatch(/still running/);
+		expect(state.dtName.value).toBe("Old Form");
+		expect(rename.renameBusy.value).toBe(false);
 	});
 
 	it("lifts frappe-ui dialogs above the canvas overlay while the canvas is open", async () => {
