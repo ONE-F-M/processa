@@ -8,46 +8,46 @@
 				:collapsible="sec.collapsible"
 				:start-collapsed="sec.collapsible"
 			>
+				<div v-if="sec.key === 'general'" class="dc-cols dc-identity">
+					<div class="dc-col">
+						<div class="dc-prop">
+							<label>DocType name</label>
+							<input
+								v-model="dtName"
+								class="dc-prop-input"
+								placeholder="e.g. Vehicle Inspection"
+							/>
+						</div>
+						<div class="dc-prop">
+							<label>App</label>
+							<select
+								:value="dtApp"
+								class="dc-prop-input"
+								@change="pickApp($event.target.value)"
+							>
+								<option value="" disabled>Pick an app</option>
+								<option v-for="a in apps" :key="a" :value="a">{{ a }}</option>
+							</select>
+						</div>
+					</div>
+					<div class="dc-col">
+						<div class="dc-prop">
+							<label>Module</label>
+							<select v-model="dtModule" class="dc-prop-input" :disabled="!dtApp">
+								<option value="" disabled>Pick a module</option>
+								<option v-for="m in moduleOptions" :key="m" :value="m">
+									{{ m }}
+								</option>
+							</select>
+						</div>
+						<label class="fb-prop-check">
+							<input v-model="isChild" type="checkbox" />
+							<span>Is Child Table (lives inside another DocType)</span>
+						</label>
+					</div>
+				</div>
 				<div class="dc-cols">
 					<div v-for="(fields, ci) in sec.columns" :key="ci" class="dc-col">
-						<template v-if="ci === 0 && sec.key === 'general'">
-							<div class="dc-prop">
-								<label>DocType name</label>
-								<input
-									v-model="dtName"
-									class="dc-prop-input"
-									placeholder="e.g. Vehicle Inspection"
-								/>
-							</div>
-							<div class="dc-prop">
-								<label>App</label>
-								<select
-									:value="dtApp"
-									class="dc-prop-input"
-									@change="pickApp($event.target.value)"
-								>
-									<option value="" disabled>Pick an app</option>
-									<option v-for="a in apps" :key="a" :value="a">{{ a }}</option>
-								</select>
-							</div>
-							<div class="dc-prop">
-								<label>Module</label>
-								<select
-									v-model="dtModule"
-									class="dc-prop-input"
-									:disabled="!dtApp"
-								>
-									<option value="" disabled>Pick a module</option>
-									<option v-for="m in moduleOptions" :key="m" :value="m">
-										{{ m }}
-									</option>
-								</select>
-							</div>
-							<label class="fb-prop-check">
-								<input v-model="isChild" type="checkbox" />
-								<span>Is Child Table (lives inside another DocType)</span>
-							</label>
-						</template>
 						<template v-if="ci === 0 && sec.key === 'naming'">
 							<div class="dc-prop">
 								<label>Auto Name</label>

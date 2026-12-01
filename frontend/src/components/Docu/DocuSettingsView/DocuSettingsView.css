@@ -30,6 +30,9 @@
 	grid-template-columns: 1fr 1fr;
 	gap: 0 32px;
 }
+.dc-identity {
+	margin-bottom: 16px;
+}
 .dc-col {
 	display: flex;
 	flex-direction: column;
