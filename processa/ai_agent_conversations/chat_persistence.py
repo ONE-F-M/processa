@@ -178,13 +178,22 @@ REPEAT_ASK = re.compile(
 	r"|\bcome again\b",
 	re.IGNORECASE,
 )
+REPEAT_ONLY = re.compile(
+	r"(?:(?:can|could|would) you\s+)?(?:please\s+)?"
+	r"(?:(?:say|repeat|tell me)\s+(?:that|it|this)(?:\s+(?:again|once more|one more time))?"
+	r"|repeat (?:yourself|your (?:last |previous )?(?:answer|reply|message))"
+	r"|come again|(?:say\s+)?again)"
+	r"(?:\s+please)?\s*[?.!]*",
+	re.IGNORECASE,
+)
 ASK_PREVIEW_CHARS = 120
 
 
 def guard_repeated_reply(doc, method=None):
 	"""before_insert on a Bot Chat Message: a reply the same as the last one says what is missing instead.
 
-	The run that produced it is tagged repeat_reply. A user who asked for a repeat gets the repeat."""
+	The run that produced it is tagged repeat_reply. A user who asked only for a repeat gets the last reply
+	again, and an error reply is left as it is."""
 	if doc.message_type != "Bot" or not doc.conversation:
 		return
 	rows = frappe.get_all(
@@ -197,10 +206,16 @@ def guard_repeated_reply(doc, method=None):
 	if len(rows) < 2 or rows[0].message_type != "User" or rows[1].message_type != "Bot":
 		return
 	asked, previous = rows
+	meta = dict(_parsed_metadata(doc.metadata))
+	if meta.get("intent") == "ERROR":
+		return
+	previous_meta = _parsed_metadata(previous.metadata)
+	if REPEAT_ONLY.fullmatch((asked.text or "").strip()):
+		doc.text = previous.text
+		doc.metadata = json.dumps({k: v for k, v in previous_meta.items() if k != REPEAT_TAG}, default=str)
+		return
 	if REPEAT_ASK.search((asked.text or "").strip()):
 		return
-	meta = dict(_parsed_metadata(doc.metadata))
-	previous_meta = _parsed_metadata(previous.metadata)
 	repeated = previous_meta.get(REPEAT_TAG) or {}
 	if _reply_key(doc.text, meta) != _reply_key(repeated.get("text") or previous.text, previous_meta):
 		return
