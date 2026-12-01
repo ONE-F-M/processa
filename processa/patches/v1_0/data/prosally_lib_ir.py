@@ -145,7 +145,9 @@ def _history_turns():
 
 
 def apply_operations(ir: dict, operations: list) -> tuple[dict | None, str]:
-	"""(ir with every operation applied, "") or (None, which operation failed and why); ir itself never changes."""
+	"""(ir with every operation applied, "") or (None, which operation failed and why); ir itself never changes.
+
+	A lane an operation gives by name is replaced by its id in that operation."""
 	import copy
 
 	edited = copy.deepcopy(ir)
@@ -200,12 +202,13 @@ def _add(ir: dict, operation: dict) -> str:
 			return frappe._("the diagram has no lanes, so a lane cannot be added to it")
 		ir["lanes"].append({"id": new_id, "name": operation.get("name") or new_id})
 	elif kind in _ir_node_types():
-		lane = _lane_problem(ir, operation.get("lane"))
+		lane_id = _lane_id(ir, operation.get("lane"))
+		lane = _lane_problem(ir, lane_id)
 		if lane:
 			return lane
 		node = {"id": new_id, "name": operation.get("name") or "", "type": kind}
-		if operation.get("lane"):
-			node["lane"] = operation["lane"]
+		if lane_id:
+			node["lane"] = operation["lane"] = lane_id
 		ir["nodes"].append(node)
 	else:
 		return frappe._("{0} is not a kind of element the diagram can hold").format(kind)
@@ -287,11 +290,12 @@ def _move(ir: dict, operation: dict) -> str:
 		return frappe._("there is no step with the id {0}").format(operation.get("id"))
 	if not ir["lanes"]:
 		return frappe._("the diagram has no lanes, so the step cannot move to one")
-	if not _by_id(ir["lanes"], operation.get("lane")):
+	lane_id = _lane_id(ir, operation.get("lane"))
+	if not _by_id(ir["lanes"], lane_id):
 		return frappe._("{0} is not one of the diagram's lanes: {1}").format(
-			operation.get("lane"), ", ".join(lane["id"] for lane in ir["lanes"])
+			operation.get("lane"), ", ".join(lane["name"] for lane in ir["lanes"])
 		)
-	node["lane"] = operation["lane"]
+	node["lane"] = operation["lane"] = lane_id
 	return ""
 
 
@@ -321,10 +325,18 @@ def _ends_problem(ir: dict, source: str | None, target: str | None) -> str:
 	return ""
 
 
+def _lane_id(ir: dict, lane: str | None) -> str | None:
+	"""The id of the lane given by its id or by the name the diagram shows, or what was given when neither matches."""
+	if _by_id(ir["lanes"], lane):
+		return lane
+	wanted = str(lane or "").strip().lower()
+	return next((row["id"] for row in ir["lanes"] if row["name"].strip().lower() == wanted), lane)
+
+
 def _lane_problem(ir: dict, lane: str | None) -> str:
 	if ir["lanes"] and not _by_id(ir["lanes"], lane):
 		return frappe._("a new step needs one of the diagram's lanes: {0}").format(
-			", ".join(lane["id"] for lane in ir["lanes"])
+			", ".join(lane["name"] for lane in ir["lanes"])
 		)
 	if lane and not ir["lanes"]:
 		return frappe._("the diagram has no lanes, so the step cannot go in one")

@@ -80,6 +80,41 @@ def expense_claim_map() -> dict:
 	return {"name": "Expense Claim Test", "executable": False, "lanes": lanes, "nodes": nodes, "flows": flows}
 
 
+def leave_loop_map() -> dict:
+	"""Submit, review and decide; Rejected goes back to review, so the compiler adds a gateway that joins the two paths."""
+	lanes = [{"id": "employee", "name": "Employee"}, {"id": "approver", "name": "Leave Approver"}]
+	nodes = [
+		{"id": "start", "name": "Leave Asked", "type": "startEvent", "lane": "employee"},
+		{"id": "submit", "name": "Submit Request", "type": "userTask", "lane": "employee"},
+		{"id": "review", "name": "Review Request", "type": "userTask", "lane": "approver"},
+		{"id": "gw", "name": "Approved?", "type": "exclusiveGateway", "lane": "approver"},
+		{"id": "revise", "name": "Revise Request", "type": "userTask", "lane": "employee"},
+		{"id": "done", "name": "Leave Approved", "type": "endEvent", "lane": "approver"},
+	]
+	flows = [
+		{"id": "f1", "from": "start", "to": "submit"},
+		{"id": "f2", "from": "submit", "to": "review"},
+		{"id": "f3", "from": "review", "to": "gw"},
+		{"id": "f4", "from": "gw", "to": "done", "name": "Approved", "condition": "action == 'Approve'"},
+		{"id": "f5", "from": "gw", "to": "revise", "name": "Rejected", "default": True},
+		{"id": "f6", "from": "revise", "to": "review"},
+	]
+	return {"name": "Leave Loop Test", "lanes": lanes, "nodes": nodes, "flows": flows}
+
+
+def listed_in_a_lane(xml: str) -> set:
+	"""The ids the lanes of xml list."""
+	return set(re.findall(r"<bpmn:flowNodeRef>([^<]+)</bpmn:flowNodeRef>", xml))
+
+
+def with_the_join_unlisted(xml: str) -> tuple[str, str]:
+	"""xml as older diagrams were saved, with the added gateway in no lane, and that gateway's id."""
+	join = next(
+		iter(set(map_xml._drawing(xml)["nodes"]) - {node["id"] for node in leave_loop_map()["nodes"]})
+	)
+	return xml.replace(f"<bpmn:flowNodeRef>{join}</bpmn:flowNodeRef>", "", 1), join
+
+
 def drawing_clashes(xml: str) -> list:
 	"""Every line that runs through a step it does not join, and every pair of lines that cross."""
 	drawing = map_xml._drawing(xml)
@@ -236,6 +271,17 @@ class TestTheDiagramIsReadAsItIs(FrappeTestCase):
 		self.assertTrue(flows["f_g_t5"].get("default"))
 		self.assertNotIn("default", flows["f_g_t4"])
 
+	def test_a_gateway_the_compiler_added_is_listed_in_a_lane(self):
+		xml = compiled(leave_loop_map())
+		self.assertEqual(set(map_xml._drawing(xml)["nodes"]) - listed_in_a_lane(xml), set())
+
+	def test_a_step_listed_in_no_lane_is_read_into_the_lane_of_a_step_it_joins(self):
+		xml, join = with_the_join_unlisted(compiled(leave_loop_map()))
+		self.assertNotIn(join, listed_in_a_lane(xml))
+		ir = map_xml.xml_to_ir(xml)
+		self.assertEqual({n["id"]: n.get("lane") for n in ir["nodes"]}[join], "employee")
+		self.assertTrue(compile_ir(ir)["ok"])
+
 	def test_a_name_held_only_by_the_pool_survives_an_edit(self):
 		xml = re.sub(r'(<bpmn:process\b[^>]*?) name="[^"]*"', r"\1", compiled(expense_claim_map()))
 		edited, _problem = apply_operations(
@@ -263,6 +309,15 @@ class TestRetypeMoveAndCondition(FrappeTestCase):
 		)
 		untouched = [n for n in ir["nodes"] if n["id"] not in ("t6", "t7")]
 		self.assertEqual([n for n in edited["nodes"] if n["id"] not in ("t6", "t7")], untouched)
+
+	def test_a_lane_is_taken_by_the_name_the_diagram_shows(self):
+		operation = {"op": "move", "id": "t2", "lane": "hr officer"}
+		edited, problem = apply_operations(nine_task_map(), [operation])
+		self.assertEqual(problem, "")
+		self.assertEqual({n["id"]: n["lane"] for n in edited["nodes"]}["t2"], "hr")
+		self.assertEqual(operation["lane"], "hr")
+		_edited, problem = apply_operations(nine_task_map(), [{"op": "move", "id": "t2", "lane": "Finance"}])
+		self.assertIn("Finance is not one of the diagram's lanes: Staff, HR Officer", problem)
 
 	def test_a_default_path_replaces_the_one_the_gateway_had(self):
 		edited, _problem = apply_operations(
@@ -323,6 +378,16 @@ class TestUntouchedShapesKeepTheirPlace(FrappeTestCase):
 		self.assertEqual(before["bodies"]["f_s_t1"], after["bodies"]["f_s_t1"])
 		self.assertNotEqual(before["bodies"]["f_t9_e"], after["bodies"]["f_t9_e"])
 		self.assertEqual(set(drawing_clashes(xml)) - set(drawing_clashes(compiled(nine_task_map()))), set())
+
+	def test_a_join_listed_in_no_lane_stays_where_it_was(self):
+		before, join = with_the_join_unlisted(compiled(leave_loop_map()))
+		edited, problem = apply_operations(
+			map_xml.xml_to_ir(before), [{"op": "rename", "id": "revise", "name": "Correct Request"}]
+		)
+		self.assertEqual(problem, "")
+		after, _removed = transfer_properties(before, compiled(edited), positions=True)
+		self.assertEqual(map_xml._drawing(after)["shapes"], map_xml._drawing(before)["shapes"])
+		self.assertIn(join, listed_in_a_lane(after))
 
 	def test_a_step_moved_to_another_lane_is_the_only_shape_that_moves(self):
 		before, after, _xml = self._edit(nine_task_map(), [{"op": "move", "id": "t2", "lane": "hr"}])
@@ -403,3 +468,21 @@ class TestTheReplyListsTheOperations(FrappeTestCase):
 		):
 			self.assertIn(line, text)
 		self.assertNotIn("Made", text)
+
+	def test_a_condition_already_on_the_path_is_not_claimed(self):
+		xml = compiled(nine_task_map())
+		text = describe_changes(
+			xml,
+			xml,
+			[
+				{"op": "set_condition", "id": "f_g_t4", "condition": "approved == True"},
+				{"op": "set_condition", "id": "f_g_t4", "condition": "action == 'Approve'"},
+			],
+		)
+		self.assertIn(
+			'- No change: the path from "Approved?" to "Step 4" already had the condition approved == True',
+			text,
+		)
+		self.assertIn(
+			'- Set the condition on the path from "Approved?" to "Step 4" to: action == \'Approve\'', text
+		)

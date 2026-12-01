@@ -1,8 +1,7 @@
 # Copyright (c) 2026, one-fm and contributors
-"""ProsAlly's Lib IR, Lib Map XML, Lib Layout and Lib Replies take the retype, move and condition edits.
+"""ProsAlly's Lib IR, Lib Map XML, Lib Layout and Lib Replies are copied from their data files.
 
-An edit keeps every shape it does not name where it was, and the reply lists the edits that were made. A site
-without a library is left alone, and a second run changes nothing.
+A site without a library is left alone, and a run on a site that already has the text changes nothing.
 """
 
 import frappe

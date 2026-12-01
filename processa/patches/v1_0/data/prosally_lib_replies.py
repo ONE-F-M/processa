@@ -453,6 +453,7 @@ def _operation_lines(previous_xml: str, operations: list) -> list[str]:
 	ends, defaults, lane_of, lanes = _flow_facts(previous_xml)
 	known = {**element_names(previous_xml), **{lane: ("lane", name) for lane, name in lanes.items()}}
 	words = _kind_words()
+	conditions = _flow_conditions(previous_xml)
 
 	def label(element_id):
 		kind, name = known.get(element_id, ("", element_id))
@@ -512,11 +513,34 @@ def _operation_lines(previous_xml: str, operations: list) -> list[str]:
 		elif op == "set_condition" and operation.get("default"):
 			lines.append(frappe._("Made {0} the default path.").format(path(target)))
 			defaults.add(target)
+		elif (
+			op == "set_condition" and conditions.get(target) == str(operation.get("condition") or "").strip()
+		):
+			lines.append(
+				frappe._("No change: {0} already had the condition {1}").format(
+					path(target), conditions[target]
+				)
+			)
 		elif op == "set_condition":
 			lines.append(
 				frappe._("Set the condition on {0} to: {1}").format(path(target), operation.get("condition"))
 			)
+			conditions[target] = str(operation.get("condition") or "").strip()
 	return lines
+
+
+def _flow_conditions(xml: str) -> dict:
+	"""The condition on each path of xml that has one."""
+	import html
+	import re
+
+	return {
+		flow: html.unescape(body).strip()
+		for flow, body in re.findall(
+			r'<bpmn:sequenceFlow\s[^>]*?\bid="([^"]+)"[^>]*>\s*<bpmn:conditionExpression[^>]*>([^<]*)<',
+			xml or "",
+		)
+	}
 
 
 def _flow_facts(xml: str) -> tuple[dict, set, dict, dict]:
