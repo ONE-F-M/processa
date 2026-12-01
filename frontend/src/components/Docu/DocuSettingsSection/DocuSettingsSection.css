@@ -1,6 +1,6 @@
 .dc-section {
 	padding: 16px 0;
-	border-top: 1px solid var(--md-outline-variant);
+	border-top: 1px solid var(--fb-border, var(--md-outline-variant));
 }
 .dc-section:first-child {
 	padding-top: 0;
@@ -16,7 +16,7 @@
 	font: inherit;
 	font-size: 14px;
 	font-weight: 600;
-	color: var(--md-on-surface);
+	color: var(--fb-heading, var(--md-on-surface));
 	background: none;
 	border: none;
 	text-align: left;
