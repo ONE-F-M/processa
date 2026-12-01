@@ -1144,11 +1144,14 @@ def record_selector_turns(
 		# A tool that failed, was refused, or was never known is a failure of
 		# this step (WI-002190): the fields existed, nothing wrote them.
 		error_code, error_message = _tool_failure(tool_calls)
+		content = turn.get("content") or ""
+		if not content and tool_calls:
+			content = "[agent turn: chose " + ", ".join(c["name"] for c in tool_calls) + "]"
 		step = record_ai_step(
 			run,
 			next_index,
 			turn.get("role") or ("tool" if tool_calls else "assistant"),
-			turn.get("content") or "",
+			content,
 			prompt_tokens=turn.get("prompt_tokens", 0),
 			completion_tokens=turn.get("completion_tokens", 0),
 			cache_read_tokens=turn.get("cache_read_tokens", 0),

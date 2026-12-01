@@ -133,6 +133,8 @@ class TestSelectorObservability(FrappeTestCase):
 			order_by="step_index asc",
 		)
 		self.assertEqual([s.role for s in steps], ["tool", "assistant"])
+		self.assertEqual(steps[0].content, "[agent turn: chose task_b, lookup_tool]")
+		self.assertEqual(steps[1].content, "I selected task_b and looked up x.")
 		self.assertEqual(steps[0].prompt_tokens, 100)
 		self.assertEqual(steps[1].completion_tokens, 30)
 

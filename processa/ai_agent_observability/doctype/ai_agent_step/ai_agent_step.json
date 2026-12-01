@@ -75,6 +75,7 @@
   },
   {
    "description": "The effort level sent to the model on this call; blank when none was sent.",
+   "description": "The effort of this step's own model call. On a tool turn that is the agent's call that chose the tools; each tool's model call is its own sub-call step.",
    "fieldname": "effort",
    "fieldtype": "Data",
    "label": "Effort",
