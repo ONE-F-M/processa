@@ -8,7 +8,8 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.tests.utils import FrappeTestCase
 
-from processa.api.docu import _unapplied_changes, apply_doctype
+from processa.api.docu import apply_doctype
+from processa.api.docu_verify import unapplied_changes, verify_doctype
 
 DOCTYPE = "ToDo"
 FIELDNAME = "docu_confirm_choice"
@@ -23,10 +24,10 @@ def _saved(*fields) -> dict:
 
 
 class TestUnappliedChanges(FrappeTestCase):
-	def _check(self, saved: dict, requested_fields: list, skipped: list | None = None) -> list[str]:
+	def _check(self, saved: dict, requested_fields: list) -> list[str]:
 		requested = {"doctype_name": DOCTYPE, "fields": requested_fields}
-		with patch("processa.api.docu._read_doctype_ir", return_value=saved):
-			return _unapplied_changes(DOCTYPE, requested, skipped or [])
+		with patch("processa.api.docu_verify._read_doctype_ir", return_value=saved):
+			return unapplied_changes(DOCTYPE, requested)
 
 	def test_a_field_missing_from_the_saved_doctype_is_reported(self):
 		unapplied = self._check(_saved(), [_field()])
@@ -43,9 +44,9 @@ class TestUnappliedChanges(FrappeTestCase):
 		self.assertEqual(self._check(_saved(_field()), [_field()]), [])
 
 	def test_a_field_skipped_as_a_duplicate_label_is_not_reported(self):
-		skipped = [{"label": "Docu Confirm Choice", "existing": "other_field"}]
+		other = {**_field(), "fieldname": "other_field"}
 
-		self.assertEqual(self._check(_saved(), [_field()], skipped), [])
+		self.assertEqual(self._check(_saved(other), [_field()]), [])
 
 	def test_a_table_field_pointing_at_its_new_child_is_not_reported(self):
 		table = {"fieldname": "rows", "label": "Rows", "fieldtype": "Table", "options": ""}
@@ -72,7 +73,9 @@ class TestApplyDoctypeVerifies(FrappeTestCase):
 		frappe.clear_cache(doctype=DOCTYPE)
 
 	def test_an_applied_change_is_verified(self):
-		result = apply_doctype(frappe.as_json({"doctype_name": DOCTYPE, "fields": [_field()]}), confirm=1)
+		ir = frappe.as_json({"doctype_name": DOCTYPE, "fields": [_field()]})
+		apply_doctype(ir, confirm=1)
+		result = verify_doctype(ir)
 
 		self.assertTrue(result["verified"])
 		self.assertEqual(result["unapplied"], [])
@@ -81,9 +84,16 @@ class TestApplyDoctypeVerifies(FrappeTestCase):
 		create_custom_fields({DOCTYPE: [{**_field("Red"), "insert_after": "description"}]})
 		frappe.clear_cache(doctype=DOCTYPE)
 		with patch("processa.api.docu._customize_standard_doctype", return_value="updated"):
-			result = apply_doctype(
-				frappe.as_json({"doctype_name": DOCTYPE, "fields": [_field("Red\nBlue")]}), confirm=1
-			)
+			ir = frappe.as_json({"doctype_name": DOCTYPE, "fields": [_field("Red\nBlue")]})
+			apply_doctype(ir, confirm=1)
+		result = verify_doctype(ir)
 
 		self.assertFalse(result["verified"])
 		self.assertIn("options", result["unapplied"][0])
+
+	def test_a_user_who_may_not_change_forms_cannot_run_the_check(self):
+		frappe.set_user("Guest")
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		with self.assertRaises(frappe.PermissionError):
+			verify_doctype(frappe.as_json({"doctype_name": DOCTYPE, "fields": []}))

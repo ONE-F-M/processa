@@ -553,20 +553,16 @@ async function onLogixCardAction({ name, action, value, payload, confirm, fail }
 	}
 	if (name !== "onefm.script_diff" || action !== "apply-script") return;
 	const code = value.modified_script || "";
-	if (!code) {
-		fail("The proposed script is empty, so nothing was applied.");
-		return;
-	}
+	if (!code) return fail("The proposed script is empty, so nothing was applied.");
 	// Set the canvas, mark dirty, and save through the one path that owns
 	// naming, linking and version history.
 	if (value.mode === "CREATE" && value.suggested_name && !canvasScriptName.value) {
 		canvasScriptName.value = value.suggested_name;
 	}
 	canvasCode.value = code;
-	isDirty.value = true;
-	isSaved.value = false;
-	if (await saveScript()) confirm();
-	else fail(saveError.value || "The script was not saved, so nothing was applied. Name the script and try again.");
+	isDirty.value = true; isSaved.value = false;
+	await saveScript();
+	isSaved.value ? confirm() : fail(saveError.value || "The script was not saved, so nothing was applied.");
 }
 
 // The TestCaseCard renders and requests; the host owns the linked-script name, so it starts the run.
@@ -773,9 +769,9 @@ async function ensureUniqueName() {
 
 // ── Save script ───────────────────────────────────────────────────────
 async function saveScript() {
-	if (props.readonly) return false; // view-only: never persist edits
+	if (props.readonly) return; // view-only: never persist edits
 	const name = canvasScriptName.value.trim();
-	if (!name) return false; // wait until the user names the script
+	if (!name) return; // silently wait — user hasn't named the script yet
 
 	isSaving.value = true;
 	try {
@@ -827,11 +823,9 @@ async function saveScript() {
 
 		emit("script-saved", scriptName);
 		await fetchVersionHistory();
-		return true;
 	} catch (err) {
 		console.error("Auto-save failed:", err);
 		saveError.value = err?.messages?.[0] || err?.message || "Auto-save failed";
-		return false;
 	} finally {
 		isSaving.value = false;
 	}

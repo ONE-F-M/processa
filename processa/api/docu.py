@@ -427,12 +427,9 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 		frappe.log_error(title=f"Docu apply_doctype failed ({name})", message=frappe.get_traceback())
 		frappe.throw(_("Could not apply the form: {0}").format(frappe.get_traceback().splitlines()[-1]))
 
-	unapplied = _unapplied_changes(name, ir_dict, skipped)
 	return {
 		"name": name,
 		"action": action,
-		"verified": not unapplied,
-		"unapplied": unapplied,
 		"is_child_table": bool(is_child),
 		"child_tables": child_tables,
 		"url": f"/app/{frappe.scrub(name).replace('_', '-')}",
@@ -444,32 +441,6 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 			for d in skipped
 		],
 	}
-
-
-def _unapplied_changes(name: str, requested: dict, skipped: list[dict]) -> list[str]:
-	"""Requested fields, types, options and required flags that are missing when the saved DocType is read back."""
-	frappe.clear_cache(doctype=name)
-	skipped_labels = {str(s.get("label") or "").strip().lower() for s in skipped}
-	diff = diff_ir(_read_doctype_ir(name) or {}, requested)
-	unapplied = [
-		_("Field {0} was not added.").format(f.get("label") or f.get("fieldname"))
-		for f in diff["added"]
-		if f.get("fieldtype") not in _LAYOUT_FIELDTYPES
-		and str(f.get("label") or "").strip().lower() not in skipped_labels
-	]
-	requested_types = {f.get("fieldname"): f.get("fieldtype") for f in requested.get("fields") or []}
-	for change in diff["changed"]:
-		for attr, values in change["changes"].items():
-			if attr not in ("fieldtype", "options", "reqd"):
-				continue
-			if attr == "options" and requested_types.get(change["fieldname"]) in _TABLE_FIELDTYPES:
-				continue
-			unapplied.append(
-				_("Field {0} still has {1} {2}, not {3}.").format(
-					change["fieldname"], attr, values["from"] or _("empty"), values["to"] or _("empty")
-				)
-			)
-	return unapplied
 
 
 def _refused_type_changes(doctype: str, fields: list) -> list:

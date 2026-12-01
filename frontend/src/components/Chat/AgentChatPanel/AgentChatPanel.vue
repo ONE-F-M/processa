@@ -858,8 +858,7 @@ async function retrySend(item) {
 	await send(item.text, item.retryContext || null, item.clientMessageId || null);
 }
 
-const CONFIRMED_ACTIONS = new Set(["apply-script", "apply-diagram", "apply-schema"]);
-
+const APPLY_ACTIONS = ["apply-script", "apply-diagram", "apply-schema"];
 function onCardAction(item, action, payload) {
 	// "quick-send" is the card asking to say something on the user's behalf —
 	// LuCrusher's Select / Approve / next-step buttons are all shorthand for a
@@ -870,27 +869,21 @@ function onCardAction(item, action, payload) {
 		send((payload && payload.message) || "");
 		return;
 	}
-	// A decision made retires the card's buttons: the host applies exactly
-	// once, and a stale card cannot re-fire. An apply action stays pending
-	// until the host calls confirm(); any other action is done at once. A host
-	// that did nothing or failed calls fail(message), which restores the
-	// buttons and tells the user why.
+	// A decision made retires the card's buttons: the host applies exactly once. An apply action
+	// stays pending until the host calls confirm(); a host that did nothing calls fail(message),
+	// which restores the buttons and tells the user why.
 	// A `partial` payload (the tray's per-field Apply) is NOT terminal —
 	// the tray stays open so the remaining fields keep their buttons.
-	if (CONFIRMED_ACTIONS.has(action)) item.pendingAction = action;
+	if (APPLY_ACTIONS.includes(action)) item.pendingAction = action;
 	else if (!(payload && payload.partial)) item.doneAction = action;
 	emit("card-action", {
 		name: item.name,
 		action,
 		value: item.value,
 		payload,
-		confirm: () => {
-			item.pendingAction = "";
-			item.doneAction = action;
-		},
+		confirm: () => Object.assign(item, { pendingAction: "", doneAction: action }),
 		fail: (message) => {
-			item.pendingAction = "";
-			item.doneAction = "";
+			item.pendingAction = item.doneAction = "";
 			if (message) {
 				items.value.push({ kind: "agent", text: message, ts: stampNow() });
 				scrollDown();
