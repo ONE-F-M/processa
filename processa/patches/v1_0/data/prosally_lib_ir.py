@@ -145,7 +145,9 @@ def _history_turns():
 
 
 def apply_operations(ir: dict, operations: list) -> tuple[dict | None, str]:
-	"""(ir with every operation applied, "") or (None, which operation failed and why); ir itself never changes."""
+	"""(ir with every operation applied, "") or (None, which operation failed and why); ir itself never changes.
+
+	A lane an operation gives by name is replaced by its id in that operation."""
 	import copy
 
 	edited = copy.deepcopy(ir)

@@ -1005,22 +1005,27 @@ def xml_to_ir(xml: str) -> dict | None:
 	body = scope(process)
 	if body is None:
 		return None
-	# A step the lanes do not list takes the lane of a step it joins, which is where the compiler draws it.
-	placed = {node["id"]: node["lane"] for node in body["nodes"] if node.get("lane")}
-	adopting = bool(lanes)
-	while adopting:
-		adopting = False
-		for node in body["nodes"]:
-			joined = [f["from"] for f in body["flows"] if f["to"] == node["id"]]
-			joined += [f["to"] for f in body["flows"] if f["from"] == node["id"]]
-			lane = next((placed[step] for step in joined if step in placed), None)
-			if lane and node["id"] not in placed:
-				node["lane"] = placed[node["id"]] = lane
-				adopting = True
+	if lanes:
+		_adopt_lanes(body["nodes"], body["flows"])
 	kind = {} if process.get("isExecutable", "false").strip().lower() == "true" else {"executable": False}
 	pool = next((p for p in root.iter(bpmn + "participant") if p.get("processRef") == process.get("id")), None)
 	name = process.get("name") or (pool.get("name") if pool is not None else "") or ""
 	return {"name": name, "lanes": lanes, **kind, **body}
+
+
+def _adopt_lanes(nodes: list, flows: list) -> None:
+	"""Give a step no lane lists the lane of a step it joins, which is where the compiler draws it."""
+	placed = {node["id"]: node["lane"] for node in nodes if node.get("lane")}
+	adopting = True
+	while adopting:
+		adopting = False
+		for node in nodes:
+			joined = [f["from"] for f in flows if f["to"] == node["id"]]
+			joined += [f["to"] for f in flows if f["from"] == node["id"]]
+			lane = next((placed[step] for step in joined if step in placed), None)
+			if lane and node["id"] not in placed:
+				node["lane"] = placed[node["id"]] = lane
+				adopting = True
 
 
 def spec_items(text: str) -> list[str]:

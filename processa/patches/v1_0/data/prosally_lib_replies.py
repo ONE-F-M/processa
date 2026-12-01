@@ -450,19 +450,10 @@ def _kind_words():
 
 def _operation_lines(previous_xml: str, operations: list) -> list[str]:
 	"""One plain line per applied operation, naming steps, paths and lanes as the diagram shows them."""
-	import html
-	import re
-
 	ends, defaults, lane_of, lanes = _flow_facts(previous_xml)
 	known = {**element_names(previous_xml), **{lane: ("lane", name) for lane, name in lanes.items()}}
 	words = _kind_words()
-	conditions = {
-		flow: html.unescape(body).strip()
-		for flow, body in re.findall(
-			r'<bpmn:sequenceFlow\s[^>]*?\bid="([^"]+)"[^>]*>\s*<bpmn:conditionExpression[^>]*>([^<]*)<',
-			previous_xml or "",
-		)
-	}
+	conditions = _flow_conditions(previous_xml)
 
 	def label(element_id):
 		kind, name = known.get(element_id, ("", element_id))
@@ -536,6 +527,20 @@ def _operation_lines(previous_xml: str, operations: list) -> list[str]:
 			)
 			conditions[target] = str(operation.get("condition") or "").strip()
 	return lines
+
+
+def _flow_conditions(xml: str) -> dict:
+	"""The condition on each path of xml that has one."""
+	import html
+	import re
+
+	return {
+		flow: html.unescape(body).strip()
+		for flow, body in re.findall(
+			r'<bpmn:sequenceFlow\s[^>]*?\bid="([^"]+)"[^>]*>\s*<bpmn:conditionExpression[^>]*>([^<]*)<',
+			xml or "",
+		)
+	}
 
 
 def _flow_facts(xml: str) -> tuple[dict, set, dict, dict]:
