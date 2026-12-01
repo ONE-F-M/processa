@@ -73,6 +73,12 @@ _AUTH_MESSAGE = re.compile(
 	re.IGNORECASE,
 )
 
+# The provider says the account has no credit left.
+_BILLING_MESSAGE = re.compile(
+	r"credit balance is too low|insufficient[_ ]quota|exceeded your current quota|billing[_ ]hard[_ ]limit",
+	re.IGNORECASE,
+)
+
 # The kinds of problem a person can be told about. One alert per kind per
 # model: a run and a probe describe the same missing key in different words,
 # and that must not read as two incidents.
@@ -80,6 +86,7 @@ _KIND_NO_KEY = "NO_KEY"
 _KIND_INVALID_KEY = "INVALID_KEY"
 _KIND_NOT_CONFIGURED = "NOT_CONFIGURED"
 _KIND_DISABLED = "DISABLED"
+_KIND_NO_CREDIT = "NO_CREDIT"
 
 
 class ModelUnavailable(AgentRefusal):
@@ -102,8 +109,13 @@ def is_credential_failure(error_code: str | None, error_message: str | None) -> 
 	if code in CREDENTIAL_ERROR_CODES:
 		return True
 	if code in ("FAILED_MODEL_CALL", "UNEXPECTED_ERROR"):
-		return bool(_AUTH_MESSAGE.search(error_message or ""))
+		return is_billing_failure(error_message) or bool(_AUTH_MESSAGE.search(error_message or ""))
 	return False
+
+
+def is_billing_failure(error_message: str | None) -> bool:
+	"""Did the provider refuse the call because the account has no credit left?"""
+	return bool(_BILLING_MESSAGE.search(error_message or ""))
 
 
 def failure_kind(code: str | None, message: str | None) -> str:
@@ -116,6 +128,8 @@ def failure_kind(code: str | None, message: str | None) -> str:
 		return _KIND_NOT_CONFIGURED
 	if code == "PROVIDER_DISABLED" and "is disabled" in text:
 		return _KIND_DISABLED
+	if is_billing_failure(text):
+		return _KIND_NO_CREDIT
 	return _KIND_INVALID_KEY
 
 
@@ -367,7 +381,8 @@ def note_run_outcome(model: str | None, error_code: str | None, error_message: s
 		if (error_code or "") == "SUCCESS":
 			record_success(model, source="Run")
 		elif is_credential_failure(error_code, error_message):
-			record_failure(model, error_code or "", error_message, source="Run")
+			detail = _("the AI account has run out of credit") if is_billing_failure(error_message) else error_message
+			record_failure(model, error_code or "", detail, source="Run")
 	except Exception:
 		frappe.log_error(
 			title="AI Model Health: could not record run outcome", message=frappe.get_traceback()
@@ -399,6 +414,11 @@ def blocked_reason(model: str | None) -> str | None:
 		).format(model)
 	if row.health_status != "Unhealthy":
 		return None
+	if row.health_problem == _KIND_NO_CREDIT:
+		return _(
+			"The AI account behind '{0}' is out of credit, so this request was not run. "
+			"Ask an administrator to top it up, then send it again."
+		).format(model)
 	if row.health_alerted_at:
 		told = _("An administrator was alerted at {0}.").format(
 			frappe.utils.format_datetime(row.health_alerted_at)
