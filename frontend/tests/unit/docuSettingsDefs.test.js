@@ -35,6 +35,16 @@ describe("buildSettingsSections", () => {
 		expect(collapsible).toEqual(["form", "view"]);
 	});
 
+	it("pairs a checkbox with a checkbox and an input with an input in Form and View Settings", () => {
+		const sections = buildSettingsSections(false);
+		for (const key of ["form", "view"]) {
+			const [left, right] = byKey(sections, key).columns;
+			left.forEach((f, i) => {
+				if (right[i]) expect(f.type === "check", `${key} row ${i}`).toBe(right[i].type === "check");
+			});
+		}
+	});
+
 	it("keeps only Editable Grid, Naming and Description for a child table", () => {
 		const sections = buildSettingsSections(true);
 		expect(sections.map((s) => s.key)).toEqual(["general", "naming"]);

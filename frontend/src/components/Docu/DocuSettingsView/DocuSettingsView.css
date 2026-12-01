@@ -33,6 +33,12 @@
 .dc-identity {
 	margin-bottom: 16px;
 }
+.dc-row {
+	margin-bottom: 12px;
+}
+.dc-row:last-child {
+	margin-bottom: 0;
+}
 .dc-col {
 	display: flex;
 	flex-direction: column;
@@ -45,8 +51,8 @@
 }
 .dc-settings-card .dc-prop label {
 	font-size: 12px;
-	font-weight: 400;
-	color: var(--fb-muted);
+	font-weight: 500;
+	color: var(--fb-text);
 }
 .dc-settings-card .dc-prop-input {
 	border: 1px solid transparent;

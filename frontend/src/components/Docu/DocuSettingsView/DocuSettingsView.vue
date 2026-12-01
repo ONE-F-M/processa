@@ -46,10 +46,10 @@
 						</label>
 					</div>
 				</div>
-				<div class="dc-cols">
-					<div v-for="(fields, ci) in sec.columns" :key="ci" class="dc-col">
-						<template v-if="ci === 0 && sec.key === 'naming'">
-							<div class="dc-prop">
+				<div v-for="(row, ri) in rowsOf(sec)" :key="ri" class="dc-cols dc-row">
+					<div v-for="(f, ci) in row" :key="ci" class="dc-col">
+						<template v-if="f">
+							<div v-if="f.type === 'autoname'" class="dc-prop">
 								<label>Auto Name</label>
 								<input
 									v-model="dtAutoname"
@@ -57,9 +57,7 @@
 									placeholder="e.g. field:vehicle_no or format:VI-.#####"
 								/>
 							</div>
-						</template>
-						<template v-for="f in fields" :key="f.key">
-							<label v-if="f.type === 'check'" class="fb-prop-check">
+							<label v-else-if="f.type === 'check'" class="fb-prop-check">
 								<input v-model="dtSettings[f.key]" type="checkbox" />
 								<span>{{ f.label }}</span>
 							</label>
@@ -132,6 +130,15 @@ const {
 	moduleOptions,
 	settingsSections,
 } = useDocu();
+
+const AUTONAME_FIELD = { key: "autoname", type: "autoname" };
+
+// Pairs the two columns row by row so a row's cells share one height.
+function rowsOf(section) {
+	const left = section.key === "naming" ? [AUTONAME_FIELD, ...section.columns[0]] : section.columns[0];
+	const right = section.columns[1];
+	return Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [left[i], right[i]]);
+}
 </script>
 
 <style scoped src="./DocuSettingsView.css"></style>
