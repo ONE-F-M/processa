@@ -803,16 +803,14 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 		"""A stand-in for _insert_new_instance that raises error for the old instances should_fail accepts.
 
 		A deadlock makes MariaDB roll the whole transaction back, which drops savepoint plm_record, so the
-		stand-in drops it too. Call it before frappe.db.rollback is patched."""
+		stand-in does a full rollback too; the test harness turns it into a rollback to its own savepoint."""
 		real_insert = legacy_migration_move._insert_new_instance
-		real_rollback = frappe.db.rollback
 
 		def insert(ctx, old, result):
 			if not should_fail(old):
 				return real_insert(ctx, old, result)
 			if issubclass(error, frappe.QueryDeadlockError):
-				real_rollback(save_point="plm_record")
-				frappe.db.sql("RELEASE SAVEPOINT plm_record")
+				frappe.db.rollback()
 			raise error("Deadlock found when trying to get lock; try restarting transaction")
 
 		return patch.object(legacy_migration_move, "_insert_new_instance", side_effect=insert)

@@ -4,6 +4,7 @@ Also gives the waiting steps of migrated records the assignee and ToDo their map
 
 import json
 import re
+import time
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -49,11 +50,14 @@ ROTATING_MODES = ("Round Robin", "Load Balancing")
 
 REPAIR_JOB_ID = "processa-legacy-migration-assignment-repair"
 
+# Tries per record before a database deadlock is logged as an error.
+DEADLOCK_ATTEMPTS = 3
 
-def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int) -> bool:
+
+def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int, attempt: int = 1) -> bool:
 	"""Move one record, given its old instance or unstarted_record, fully or not at all; True when it moved.
-	One that cannot move gets Error Log row idx. Commits nothing: the batch job commits after each record,
-	so a refused record's row is kept with it."""
+	One that cannot move gets Error Log row idx; a deadlock is retried up to DEADLOCK_ATTEMPTS times first.
+	Commits nothing: the batch job commits after each record, so a refused record's row is kept with it."""
 	frappe.db.savepoint("plm_record")
 	try:
 		if old.name:
@@ -90,6 +94,14 @@ def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int) -> b
 	except JobTimeoutException:
 		# run_batch logs the timed-out record together with the ones its batch did not reach.
 		raise
+	except frappe.QueryDeadlockError:
+		# MariaDB has rolled back the whole transaction, savepoint plm_record with it.
+		frappe.db.rollback()
+		if attempt < DEADLOCK_ATTEMPTS:
+			time.sleep(0.5 * attempt)
+			return migrate_record(ctx, old, idx, attempt + 1)
+		log_error_row(ctx.plm.name, old, "Error", frappe.get_traceback(with_context=False), idx)
+		return False
 	except Exception:
 		frappe.db.rollback(save_point="plm_record")
 		log_error_row(ctx.plm.name, old, "Error", frappe.get_traceback(with_context=False), idx)
