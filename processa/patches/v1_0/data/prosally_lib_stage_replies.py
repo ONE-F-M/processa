@@ -675,8 +675,6 @@ def diagnose_output(xml: str, texts: list, lint_issues: list) -> dict:
 			+ "\n\n"
 			+ frappe._("Open the script in Logix to make this change."),
 		}
-	if diagnosis["origin"] == "unknown":
-		return {"intent": "CLARIFY", "response": body + "\n\n" + diagnose_fallback_reply()}
 	rules = {str(finding.get("rule") or "").rsplit("/", 1)[-1] for finding in inputs["lint_findings"]}
 	unfixable = next(
 		(rule for rule in sorted(_lint_not_fixable()) if rule in rules or rule in error_text), None
@@ -686,6 +684,8 @@ def diagnose_output(xml: str, texts: list, lint_issues: list) -> dict:
 		if unfixable in ("no-crossing-edges", "no-overlapping-elements"):
 			response += " " + layout_is_automatic()
 		return {"intent": "CLARIFY", "response": response}
+	if diagnosis["origin"] == "unknown":
+		return {"intent": "CLARIFY", "response": body + "\n\n" + diagnose_fallback_reply()}
 	return {
 		"intent": "CONFIRM",
 		"action_intent": "MODIFY_EXISTING",

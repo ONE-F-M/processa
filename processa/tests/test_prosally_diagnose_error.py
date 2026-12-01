@@ -80,7 +80,7 @@ class TestProsAllyDiagnoseError(FrappeTestCase):
 		self.assertEqual(out["action_intent"], "MODIFY_EXISTING")
 		self.assertIn("Set it", out["response"])
 
-	def _lint_output(self, rule):
+	def _lint_output(self, rule, origin="map"):
 		message = (
 			f'Diagnose this lint finding on flow_a and suggest a remedy: Line crosses "Resubmit". ({rule})'
 		)
@@ -89,7 +89,7 @@ class TestProsAllyDiagnoseError(FrappeTestCase):
 			mock_patch.object(
 				library("prosally_lib_stage_replies.py"),
 				"complete_sub_prompt",
-				return_value=_diagnosis("map"),
+				return_value=_diagnosis(origin),
 			),
 			mock_patch.object(library("prosally_lib_stage_replies.py"), "prosally_config", return_value={}),
 		):
@@ -103,6 +103,12 @@ class TestProsAllyDiagnoseError(FrappeTestCase):
 		self.assertNotIn(APPLY_OFFER, out["response"])
 		self.assertIn("The condition uses an unset value.", out["response"])
 		self.assertIn(library("prosally_lib_stage_replies.py").layout_is_automatic(), out["response"])
+
+	def test_a_crossing_lines_finding_of_unknown_cause_still_says_to_use_the_editor(self):
+		self.assertEqual(
+			self._lint_output("custom/no-crossing-edges", "unknown"),
+			self._lint_output("custom/no-crossing-edges"),
+		)
 
 	def test_an_overlapping_elements_finding_is_treated_like_crossing_lines(self):
 		self.assertEqual(

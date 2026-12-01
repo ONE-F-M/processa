@@ -466,3 +466,4 @@ processa.patches.v1_0.logix_clarifier_uses_what_is_already_known #30-11-2026 Log
 processa.patches.v1_0.add_logix_known_facts_eval_case #30-11-2026 Logix baseline gains a case that the clarifier does not ask what an earlier turn answered
 processa.patches.v1_0.docu_rename_runs_in_background #01-12-2026 Docu renames a DocType as a background job, with a status script the canvas polls
 processa.patches.v1_0.index_doctype_link_fields #01-12-2026 Docu DocType rename does not scan the large Link-to-DocType columns
+processa.patches.v1_0.prosally_refuses_relayout_before_offer #01-12-2026 ProsAlly refuses a layout request before offering it when the diagram holds a note or another element the layout cannot place, and names a not-fixable lint finding even when the cause is unknown

@@ -947,6 +947,11 @@ def relayout(xml: str) -> tuple[str | None, str]:
 	return put_back_libraries(moved, libraries), ""
 
 
+def can_relayout(xml: str) -> bool:
+	"""False when the diagram holds an element the layout cannot place, so a layout request is refused before it is offered."""
+	return not xml.strip() or xml_to_ir(take_out_libraries(xml)[0]) is not None
+
+
 def move_drawing(xml: str, compiled: dict) -> str | None:
 	"""xml with each shape and line placed where the compiled drawing has it and every other byte kept, or None."""
 	import re

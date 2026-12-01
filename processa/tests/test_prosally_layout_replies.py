@@ -7,6 +7,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from processa.patches.v1_0 import prosally_refuses_relayout_before_offer as refuse
 from processa.patches.v1_0 import seed_prosally_layout_regression_cases as seed
 
 NODES = [{"id": "g1", "name": "Recruiter Action?"}, {"id": "g2", "name": "Requester Action?"}]
@@ -123,6 +124,27 @@ class TestRelayoutReply(FrappeTestCase):
 
 		self.assertEqual(note, " Crossing lines: 2 before, 0 now.")
 		self.assertEqual(library("prosally_lib_layout.py").layout_note("<old />", "<new />", "add a step"), "")
+
+
+DIAGRAM = (
+	'<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+	'<bpmn:process id="p1"><bpmn:startEvent id="s"/><bpmn:userTask id="t" name="Review"/>'
+	'<bpmn:sequenceFlow id="f" sourceRef="s" targetRef="t"/>{}</bpmn:process></bpmn:definitions>'
+)
+NOTE = '<bpmn:textAnnotation id="n"><bpmn:text>note</bpmn:text></bpmn:textAnnotation>'
+
+
+class TestRelayoutRefusedBeforeOffer(FrappeTestCase):
+	def test_a_diagram_with_a_note_cannot_be_laid_out(self):
+		self.assertTrue(library("prosally_lib_layout.py").can_relayout(DIAGRAM.format("")))
+		self.assertFalse(library("prosally_lib_layout.py").can_relayout(DIAGRAM.format(NOTE)))
+		self.assertTrue(library("prosally_lib_layout.py").can_relayout(""))
+
+	def test_classify_intent_refuses_before_the_confirmation(self):
+		script = "x\n" + refuse.ANCHOR + " rest\n"
+		edited = refuse.with_edits(script, ((refuse.ANCHOR, refuse.REFUSAL + refuse.ANCHOR),))
+		self.assertLess(edited.index(refuse.MARKER), edited.index(refuse.ANCHOR))
+		self.assertIn("relayout_output(current_xml, message)", edited)
 
 
 class TestConvergingLines(FrappeTestCase):
