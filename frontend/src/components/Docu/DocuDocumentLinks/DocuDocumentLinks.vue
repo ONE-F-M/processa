@@ -1,6 +1,5 @@
 <template>
-	<div class="dc-settings-section">
-		<div class="dc-settings-title">Connections</div>
+	<DocuSettingsSection title="Connections">
 		<div class="dc-conn-scroll">
 			<table class="dc-conn-table">
 				<thead>
@@ -44,10 +43,11 @@
 			Parent DocType and Table Field are only for a link that goes through a child table.
 		</p>
 		<button class="dc-conn-add" @click="addLink()">Add Row</button>
-	</div>
+	</DocuSettingsSection>
 </template>
 
 <script setup>
+import DocuSettingsSection from "@/components/Docu/DocuSettingsSection/DocuSettingsSection.vue";
 import { useDocu } from "@/composables/Docu/useDocu";
 
 const COLUMNS = [

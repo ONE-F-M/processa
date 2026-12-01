@@ -1,6 +1,5 @@
 <template>
-	<div class="dc-settings-section">
-		<div class="dc-settings-title">Seed Records</div>
+	<DocuSettingsSection title="Seed Records">
 		<div class="dc-seed-scroll">
 			<table class="dc-seed-table">
 				<thead>
@@ -86,10 +85,11 @@
 		>
 			Add Row
 		</button>
-	</div>
+	</DocuSettingsSection>
 </template>
 
 <script setup>
+import DocuSettingsSection from "@/components/Docu/DocuSettingsSection/DocuSettingsSection.vue";
 import { computed } from "vue";
 import { STRUCTURAL } from "@/utils/docuFieldDefs";
 import { useDocu } from "@/composables/Docu/useDocu";

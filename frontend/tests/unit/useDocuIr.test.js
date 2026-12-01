@@ -249,11 +249,7 @@ describe("settings", () => {
 	it("shows the child-table settings only for a child table", () => {
 		const { settings } = make();
 		const keys = () =>
-			settings.settingsSections.value.flatMap((s) =>
-				(s.show === false ? [] : s.fields)
-					.filter((f) => f.show !== false)
-					.map((f) => f.key),
-			);
+			settings.settingsSections.value.flatMap((s) => s.columns.flat().map((f) => f.key));
 		expect(keys()).toContain("is_submittable");
 		expect(keys()).not.toContain("editable_grid");
 		settings.isChild.value = true;

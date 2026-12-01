@@ -8,54 +8,62 @@
 }
 .dc-settings-card {
 	width: 100%;
-	max-width: 720px;
+	max-width: 880px;
 }
 .dc-settings-card .dc-props-head {
-	margin-bottom: 4px;
-}
-.dc-settings-section {
-	padding: 8px 0 18px;
-	border-bottom: 1px solid var(--md-outline-variant);
-	margin-bottom: 18px;
-}
-.dc-settings-section:last-of-type {
-	border-bottom: none;
-}
-.dc-settings-title {
-	font-size: 15px;
-	font-weight: 600;
-	color: var(--md-on-surface);
-	margin-bottom: 14px;
-}
-.dc-settings-grid {
+.dc-cols {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
-	gap: 12px 28px;
-	align-items: start;
+	gap: 0 32px;
 }
-.dc-settings-grid .dc-prop {
+.dc-col {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+.dc-settings-card .dc-prop {
+	gap: 4px;
 	margin-bottom: 0;
-	gap: 6px;
 }
-.dc-settings-grid .dc-prop label {
+.dc-settings-card .dc-prop label {
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--md-on-surface-variant);
+}
+.dc-settings-card .dc-prop-input {
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: var(--md-surface-container-high);
+	padding: 6px 10px;
 	font-size: 13px;
-	font-weight: 600;
-	color: #525252;
 }
-.dc-settings-grid .dc-prop-input {
-	border: 1px solid var(--md-outline);
-	border-radius: 8px;
-	background: var(--md-surface-container-lowest);
-	padding: 9px 12px;
-	font-size: 14px;
+.dc-settings-card .dc-prop-input:hover {
+	border-color: transparent;
+	background: color-mix(in srgb, var(--md-on-surface) 3%, var(--md-surface-container-high));
 }
-.dc-settings-grid .dc-prop-input:focus {
+.dc-settings-card .dc-prop-input:focus {
 	outline: none;
 	border-color: var(--md-primary);
+	background: var(--md-surface-container-lowest);
 	box-shadow: inset 0 0 0 1px var(--md-primary);
 }
-.dc-settings-grid .fb-prop-check {
-	align-self: center;
+.dc-settings-card textarea.dc-prop-input {
+	resize: vertical;
+	min-height: 40px;
+}
+.dc-settings-card .fb-prop-check {
+	padding: 2px 0;
+	font-size: 13px;
+	font-weight: 400;
+	color: var(--md-on-surface);
+}
+.dc-settings-card .fb-prop-check:hover {
+	background: none;
+}
+.dc-settings-card .fb-prop-check input[type="checkbox"] {
+	width: 14px;
+	height: 14px;
 }
 .dc-perm-table .dc-prop-input {
 	width: 100%;
@@ -160,7 +168,7 @@
 	.dc-settings-page {
 		padding: 16px;
 	}
-	.dc-settings-grid {
+	.dc-cols {
 		grid-template-columns: 1fr;
 		gap: 10px;
 	}
