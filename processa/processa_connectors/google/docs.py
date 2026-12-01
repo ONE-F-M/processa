@@ -502,6 +502,8 @@ def _fill_screenshot_rows(document_id, items, report):
 			try:
 				batch_update(document_id, [*clear, image])
 				placed += 1
+				if item.get("screenshot_error"):
+					report["unmatched"].append(f"screenshot:{offset + 1}:{item['screenshot_error']}")
 				continue
 			except HttpError as exc:
 				error = f"Google Docs could not place the image: {exc.reason}"

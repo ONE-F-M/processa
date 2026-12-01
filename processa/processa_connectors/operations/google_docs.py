@@ -127,3 +127,5 @@ def _capture_step_screenshots(document_id, content, settings, ctx, hosted):
 		image = gdrive.upload_public_image(folder, f"step-{number}.jpg", base64.b64decode(shot))
 		hosted.append(image["id"])
 		item["screenshot"] = image["url"]
+		if response.get("element_missing"):
+			item["screenshot_error"] = f"{response['element_missing']}; the page is shown without a box"
