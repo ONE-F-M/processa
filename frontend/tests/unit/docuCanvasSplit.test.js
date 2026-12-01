@@ -39,13 +39,14 @@ describe("DocuCanvas split", () => {
 			"DocuLinkFilters",
 			"DocuDeleteDialog",
 			"DocuSeedRecords",
-				"DocuDocumentLinks",
+			"DocuDocumentLinks",
+			"DocuSettingsSection",
 		]) {
 			expect(PART_DIRS, part).toContain(part);
 			const files = readdirSync(new URL(`${DOCU_DIR}${part}/`, src)).sort();
 			expect(files, part).toEqual([`${part}.css`, `${part}.vue`]);
 		}
-		expect(PART_DIRS).toHaveLength(13);
+		expect(PART_DIRS).toHaveLength(14);
 	});
 
 	it("keeps every file under 500 lines and the shell under 300", () => {
@@ -69,6 +70,9 @@ describe("DocuCanvas split", () => {
 		}
 		expect(read(partFile("DocuFormCanvas"))).toMatch(/<DocuFieldCard/);
 		expect(read(partFile("DocuSettingsView"))).toMatch(/<DocuPermissionRules/);
+		for (const part of ["DocuSettingsView", "DocuPermissionRules", "DocuDocumentLinks", "DocuSeedRecords"]) {
+			expect(read(partFile(part)), part).toMatch(/<DocuSettingsSection/);
+		}
 	});
 
 	it("loads the stylesheet that sits next to each part", () => {

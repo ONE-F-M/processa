@@ -80,20 +80,44 @@ export function normalizePermission(p) {
 export function buildSettingsSections(child) {
 	const sections = [
 		{
-			title: "General",
+			key: "general",
+			title: "",
 			fields: [
 				{ key: "is_submittable", label: "Is Submittable", type: "check", show: !child },
 				{ key: "issingle", label: "Is Single", type: "check", show: !child },
+				{ key: "is_tree", label: "Is Tree", type: "check", show: !child },
 				{ key: "editable_grid", label: "Editable Grid", type: "check", show: child },
 				{ key: "quick_entry", label: "Quick Entry", type: "check", show: !child },
-				{ key: "track_changes", label: "Track Changes", type: "check", show: !child },
-				{ key: "track_seen", label: "Track Seen", type: "check", show: !child },
-				{ key: "track_views", label: "Track Views", type: "check", show: !child },
-				{ key: "beta", label: "Beta", type: "check", show: !child },
+				{
+					key: "track_changes",
+					label: "Track Changes",
+					type: "check",
+					column: 2,
+					show: !child,
+				},
+				{ key: "track_seen", label: "Track Seen", type: "check", column: 2, show: !child },
+				{
+					key: "track_views",
+					label: "Track Views",
+					type: "check",
+					column: 2,
+					show: !child,
+				},
+				{ key: "beta", label: "Beta", type: "check", column: 2, show: !child },
 			],
 		},
 		{
+			key: "naming",
+			title: "Naming",
+			fields: [
+				{ key: "allow_rename", label: "Allow Rename", type: "check", show: !child },
+				{ key: "description", label: "Description", type: "text", column: 2 },
+			],
+		},
+		{
+			key: "form",
 			title: "Form Settings",
+			collapsible: true,
 			show: !child,
 			fields: [
 				{
@@ -102,10 +126,13 @@ export function buildSettingsSections(child) {
 					type: "data",
 					placeholder: "an Attach Image fieldname",
 				},
-				{ key: "max_attachments", label: "Max Attachments", type: "int" },
-				{ key: "hide_toolbar", label: "Hide Sidebar, Menu, and Comments", type: "check" },
-				{ key: "allow_copy", label: "Hide Copy", type: "check" },
-				{ key: "allow_rename", label: "Allow Rename", type: "check" },
+				{ key: "max_attachments", label: "Max Attachments", type: "int", column: 2 },
+				{
+					key: "hide_toolbar",
+					label: "Hide Sidebar, Menu, and Comments",
+					type: "check",
+				},
+				{ key: "allow_copy", label: "Hide Copy", type: "check", column: 2 },
 				{
 					key: "allow_import",
 					label: "Allow Import (via Data Import Tool)",
@@ -115,12 +142,21 @@ export function buildSettingsSections(child) {
 					key: "allow_events_in_timeline",
 					label: "Allow events in timeline",
 					type: "check",
+					column: 2,
 				},
 				{ key: "allow_auto_repeat", label: "Allow Auto Repeat", type: "check" },
+				{
+					key: "make_attachments_public",
+					label: "Make Attachments Public by Default",
+					type: "check",
+					column: 2,
+				},
 			],
 		},
 		{
+			key: "view",
 			title: "View Settings",
+			collapsible: true,
 			show: !child,
 			fields: [
 				{
@@ -130,22 +166,16 @@ export function buildSettingsSections(child) {
 					placeholder: "a fieldname",
 				},
 				{
+					key: "show_title_field_in_link",
+					label: "Show Title in Link Fields",
+					type: "check",
+				},
+				{ key: "translated_doctype", label: "Translate Link Fields", type: "check" },
+				{
 					key: "search_fields",
 					label: "Search Fields",
 					type: "data",
 					placeholder: "comma-separated fieldnames",
-				},
-				{
-					key: "sort_field",
-					label: "Default Sort Field",
-					type: "data",
-					placeholder: "e.g. modified",
-				},
-				{
-					key: "sort_order",
-					label: "Default Sort Order",
-					type: "select",
-					options: ["ASC", "DESC"],
 				},
 				{ key: "default_print_format", label: "Default Print Format", type: "data" },
 				{
@@ -153,33 +183,42 @@ export function buildSettingsSections(child) {
 					label: "Show in Module Section",
 					type: "select",
 					options: ["", "Document", "Setup", "System", "Other"],
+					column: 2,
 				},
-				{ key: "show_preview_popup", label: "Show Preview Popup", type: "check" },
+				{ key: "show_preview_popup", label: "Show Preview Popup", type: "check", column: 2 },
 				{
 					key: "show_name_in_global_search",
 					label: 'Make "name" searchable in Global Search',
 					type: "check",
+					column: 2,
 				},
 				{
-					key: "show_title_field_in_link",
-					label: "Show Title in Link Fields",
-					type: "check",
+					key: "sort_field",
+					label: "Default Sort Field",
+					type: "data",
+					placeholder: "e.g. modified",
+					column: 2,
 				},
-				{ key: "translated_doctype", label: "Translate Link Fields", type: "check" },
 				{
-					key: "make_attachments_public",
-					label: "Make Attachments Public by Default",
-					type: "check",
+					key: "sort_order",
+					label: "Default Sort Order",
+					type: "select",
+					options: ["ASC", "DESC"],
+					column: 2,
 				},
 			],
-		},
-		{
-			title: "Advanced",
-			fields: [{ key: "is_tree", label: "Is Tree", type: "check", show: !child }],
 		},
 	];
 	return sections
 		.filter((s) => s.show !== false)
-		.map((s) => ({ ...s, fields: s.fields.filter((f) => f.show !== false) }))
-		.filter((s) => s.fields.length);
+		.map((s) => {
+			const visible = s.fields.filter((f) => f.show !== false);
+			return {
+				key: s.key,
+				title: s.title,
+				collapsible: !!s.collapsible,
+				columns: [1, 2].map((c) => visible.filter((f) => (f.column || 1) === c)),
+			};
+		})
+		.filter((s) => s.columns.some((col) => col.length));
 }
