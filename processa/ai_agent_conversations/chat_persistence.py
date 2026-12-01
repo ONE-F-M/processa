@@ -3,7 +3,7 @@ Chat persistence helpers for agent chats.
 
 Stores conversation history in processa's Chat Conversation / Chat Message DocTypes.
 Each conversation stores the ``agent_mode`` string it was created with.
-Ephemeral session state (not conversation history) stays in Redis.
+A conversation's structured state lives in Chat Session State (see session_state.py).
 """
 
 import json
@@ -333,36 +333,3 @@ def _parsed_metadata(raw) -> dict:
 	except Exception:
 		return {}
 	return parsed if isinstance(parsed, dict) else {}
-
-
-# ── Conversation state (stays in Redis — ephemeral per-session) ────────────────
-
-def get_or_create_state(conversation_name: str, initial_data: dict | None = None) -> dict:
-	"""Return the state_data dict cached in Redis under ``chat_state:<conversation_name>``.
-	Stores a new entry seeded with *initial_data* when the key is missing."""
-	state_dict = frappe.cache.get_value(f"chat_state:{conversation_name}")
-	if state_dict:
-		return state_dict.get("state_data") or {}
-
-	data = initial_data or {}
-	new_state = {
-		"conversation": conversation_name,
-		"state_data": data,
-		"iteration": 0,
-		"last_checkpoint": frappe.utils.now_datetime().isoformat(),
-	}
-	frappe.cache.set_value(f"chat_state:{conversation_name}", new_state)
-	return data
-
-
-def update_state(conversation_name: str, data: dict) -> None:
-	"""Overwrite the state_data cached in Redis under ``chat_state:<conversation_name>``."""
-	state_dict = frappe.cache.get_value(f"chat_state:{conversation_name}")
-	if not state_dict:
-		state_dict = {
-			"conversation": conversation_name,
-			"iteration": 0,
-		}
-	state_dict["state_data"] = data
-	state_dict["last_checkpoint"] = frappe.utils.now_datetime().isoformat()
-	frappe.cache.set_value(f"chat_state:{conversation_name}", state_dict)

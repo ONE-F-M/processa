@@ -461,3 +461,6 @@ processa.patches.v1_0.prosally_finalize_runs_the_routed_tool #30-11-2026 ProsAll
 processa.patches.v1_0.docu_link_filters_scripts #30-11-2026 Docu keeps link_filters on a Link field through an API script and the schema library
 processa.patches.v1_0.logix_library_review_skips_dry_run_refresh #30-11-2026 Logix's Review Script skips the dry run for a library where it checks the Python block first
 processa.patches.v1_0.docu_document_links_scripts #30-11-2026 Docu keeps Document Links on a DocType through an API script
+processa.patches.v1_0.add_applied_claim_eval_cases #30-11-2026 Logix and Docu baseline suites gain a case that a reply never says a change is applied before it is
+processa.patches.v1_0.logix_clarifier_uses_what_is_already_known #30-11-2026 Logix's clarify step sees the process facts and earlier turns and is told not to ask what they already answer
+processa.patches.v1_0.add_logix_known_facts_eval_case #30-11-2026 Logix baseline gains a case that the clarifier does not ask what an earlier turn answered
