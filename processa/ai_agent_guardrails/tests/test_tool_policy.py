@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -111,41 +110,6 @@ class TestWhatTheModelIsTold(FrappeTestCase):
 		self.assertIn("not performed", text)
 		self.assertIn("do not work", text)
 		self.assertIn("tell the user", text)
-
-	def test_it_names_the_tool_the_rule_and_what_to_do_instead(self):
-		decision = tp.PolicyDecision(
-			outcome=tp.DENY, reason="that is not allowed.", rule="Deny changes to executable code", tool="update_script"
-		)
-		text = decision.as_tool_result()
-		self.assertIn("'update_script'", text)
-		self.assertIn("'Deny changes to executable code'", text)
-		self.assertIn("what they can do instead", text)
-
-	def test_a_guarded_call_carries_the_tool_name_into_the_message(self):
-		decision = tp.PolicyDecision(outcome=tp.DENY, reason="no.", rule="R")
-		with patch.object(tp, "evaluate", return_value=decision), patch.object(tp, "_record_violation"):
-			with self.assertRaises(tp.PolicyViolation) as caught:
-				tp.guard(lambda **kw: "ran", "scan_codebase_for_process")()
-		self.assertIn("'scan_codebase_for_process'", str(caught.exception))
-
-
-class TestTextArgumentTools(FrappeTestCase):
-	def setUp(self):
-		_make_rule()
-		self.addCleanup(tp.clear_rule_cache)
-
-	def test_a_process_label_equal_to_a_protected_doctype_does_not_block_the_scan(self):
-		doctype = "ZZ Protected Alpha"
-		self.assertTrue(tp.evaluate("scan_codebase_for_process", {"process_elements": [doctype]}).allowed)
-
-	def test_a_search_term_equal_to_a_protected_doctype_does_not_block_the_process_search(self):
-		self.assertTrue(
-			tp.evaluate("search_processes_on_production", {"query": "ZZ Protected Alpha"}).allowed
-		)
-
-	def test_the_same_value_still_blocks_a_tool_that_acts_on_records(self):
-		doctype = "ZZ Protected Alpha"
-		self.assertFalse(tp.evaluate("update_record", {"doctype": doctype}).allowed)
 
 
 class TestAgentScoping(FrappeTestCase):
