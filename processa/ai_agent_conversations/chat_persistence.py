@@ -178,13 +178,23 @@ REPEAT_ASK = re.compile(
 	r"|\bcome again\b",
 	re.IGNORECASE,
 )
+REPEAT_ONLY = re.compile(
+	r"(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
+	r"(?:(?:say|tell\s+me)\s+(?:that|it|this)\s+(?:again|once\s+more|one\s+more\s+time)"
+	r"|repeat\s+(?:that|it|this|yourself|your\s+(?:last\s+|previous\s+)?(?:answer|reply|message))"
+	r"(?:\s+(?:again|once\s+more|one\s+more\s+time))?"
+	r"|say\s+again|come\s+again)"
+	r"(?:\s+please)?\s*[?.!]*",
+	re.IGNORECASE,
+)
+REPLY_WORDS = ("intent", "response", "options", "action_intent")
 ASK_PREVIEW_CHARS = 120
 
 
 def guard_repeated_reply(doc, method=None):
 	"""before_insert on a Bot Chat Message: a reply the same as the last one says what is missing instead.
-
-	The run that produced it is tagged repeat_reply. A user who asked for a repeat gets the repeat."""
+	The run that produced it is tagged repeat_reply. A user who asked only for a repeat gets the last reply
+	again, unless the new reply made something. An error reply is left as it is."""
 	if doc.message_type != "Bot" or not doc.conversation:
 		return
 	rows = frappe.get_all(
@@ -197,10 +207,19 @@ def guard_repeated_reply(doc, method=None):
 	if len(rows) < 2 or rows[0].message_type != "User" or rows[1].message_type != "Bot":
 		return
 	asked, previous = rows
+	meta = dict(_parsed_metadata(doc.metadata))
+	if meta.get("intent") == "ERROR":
+		return
+	previous_meta = _parsed_metadata(previous.metadata)
+	result = meta["agent_result"] if isinstance(meta.get("agent_result"), dict) else {}
+	made = [key for key, value in result.items() if value and key not in REPLY_WORDS]
+	only_repeat = REPEAT_ONLY.fullmatch((asked.text or "").strip())
+	if only_repeat and not made and previous_meta.get("intent") != "ERROR":
+		doc.text = previous.text
+		doc.metadata = json.dumps(previous_meta, default=str) if previous_meta else None
+		return
 	if REPEAT_ASK.search((asked.text or "").strip()):
 		return
-	meta = dict(_parsed_metadata(doc.metadata))
-	previous_meta = _parsed_metadata(previous.metadata)
 	repeated = previous_meta.get(REPEAT_TAG) or {}
 	if _reply_key(doc.text, meta) != _reply_key(repeated.get("text") or previous.text, previous_meta):
 		return

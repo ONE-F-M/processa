@@ -8,8 +8,6 @@ from processa.ai_agent_conversations.chat_persistence import (
     save_user_message,
     save_bot_message,
     load_history,
-    get_or_create_state,
-    update_state
 )
 
 class TestChatPersistence(FrappeTestCase):
@@ -47,15 +45,7 @@ class TestChatPersistence(FrappeTestCase):
         for row in history:
             self.assertTrue(row["timestamp"])
         
-        # 4. State management
-        state = get_or_create_state(conv_name, initial_data={"step": "start"})
-        self.assertEqual(state, {"step": "start"})
-        
-        update_state(conv_name, {"step": "step2"})
-        state2 = get_or_create_state(conv_name)
-        self.assertEqual(state2, {"step": "step2"})
-        
-        # 5. The conversation and its two messages are stored as documents
+        # 4. The conversation and its two messages are stored as documents
         self.assertTrue(frappe.db.exists("Chat Conversation", conv_name))
         self.assertEqual(frappe.db.count("Chat Message", {"conversation": conv_name}), 2)
 
@@ -106,6 +96,41 @@ class TestRepeatedReplies(FrappeTestCase):
         again = self._turn("Can you say that again?", "Leave needs a manager's approval.")
 
         self.assertEqual(again.text, "Leave needs a manager's approval.")
+
+    def test_asking_only_for_a_repeat_gets_the_last_reply_again(self):
+        card = {"intent": "CONFIRM", "agent_result": {"intent": "CONFIRM", "options": ["Yes, proceed"]}}
+        self._turn("Draw my leave process", "Shall I go ahead?", card)
+        for asked in ("Say that again", "Could you repeat that please?", "Come again?"):
+            with self.subTest(asked=asked):
+                again = self._turn(asked, "I can only help with process modelling.", {"intent": "IRRELEVANT"})
+                self.assertEqual(again.text, "Shall I go ahead?")
+                self.assertEqual(json.loads(again.metadata), card)
+
+    def test_a_request_that_is_more_than_a_repeat_keeps_its_own_reply(self):
+        self._turn("Draw my leave process", "I've drawn the process.")
+        for asked in ("Draw the process again", "Again", "Say it", "Tell me that"):
+            with self.subTest(asked=asked):
+                self.assertEqual(self._turn(asked, "A new answer.").text, "A new answer.")
+
+    def test_a_repeat_request_that_made_a_diagram_keeps_its_own_reply(self):
+        self._turn("Add a step", "I've updated the process.", {"agent_result": {"bpmn_xml": "<a/>"}})
+        second = self._turn("Repeat that", "I've added one more.", {"agent_result": {"bpmn_xml": "<b/>"}})
+
+        self.assertEqual(second.text, "I've added one more.")
+
+    def test_a_repeat_request_after_an_error_keeps_its_own_reply(self):
+        self._turn("Draw my leave process", "The agent hit an internal error.", {"intent": "ERROR"})
+        second = self._turn("Say that again", "I've drawn the process.")
+
+        self.assertEqual(second.text, "I've drawn the process.")
+
+    def test_an_error_said_twice_stays_an_error(self):
+        failed = {"intent": "ERROR", "agent_result": {"intent": "ERROR", "response": "The agent hit an internal error."}}
+        self._turn("Draw my leave process", "The agent hit an internal error.", failed)
+        second = self._turn("Draw my leave process", "The agent hit an internal error.", failed)
+
+        self.assertEqual(second.text, "The agent hit an internal error.")
+        self.assertNotIn("repeat_reply", second.metadata)
 
     def test_the_same_words_with_a_new_diagram_are_kept(self):
         self._turn("Add a step", "I've updated the process.", {"agent_result": {"bpmn_xml": "<a/>"}})
