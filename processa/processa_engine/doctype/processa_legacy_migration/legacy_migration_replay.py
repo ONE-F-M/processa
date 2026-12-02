@@ -1,13 +1,15 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Replay an old instance's history on a new process map without side effects. Writes nothing."""
+"""Replay an old instance's history, or fast-forward a record with none, on a new process map. Writes nothing."""
 
 import datetime
 import json
+from collections import Counter
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 import frappe
 from frappe import _
+from frappe.utils import CallbackManager, cstr, strip_html
 
 from processa.processa_engine import engine as bpmn_engine
 from processa.processa_engine.engine import (
@@ -55,17 +57,34 @@ class ReplayScriptEngine(FrappeScriptEngine):
 		"""Script tasks do not run during a replay; gateway conditions still evaluate."""
 
 
+class FastForwardScriptEngine(FrappeScriptEngine):
+	def execute(self, task, script, **kwargs):
+		"""Run the script for the values it sets for gateways, then undo its database writes and drop
+		the jobs it queued for after the commit."""
+		queued = frappe.db.before_commit, frappe.db.after_commit
+		frappe.db.before_commit, frappe.db.after_commit = CallbackManager(), CallbackManager()
+		frappe.db.savepoint("plm_fast_forward_script")
+		try:
+			super().execute(task, script, **kwargs)
+		finally:
+			frappe.db.rollback(save_point="plm_fast_forward_script")
+			frappe.db.before_commit, frappe.db.after_commit = queued
+
+
 def build_context(plm: "ProcessaLegacyMigration") -> frappe._dict:
 	"""What every replay of one Processa Legacy Migration needs, loaded once."""
 	to_spec = json.loads(frappe.db.get_value("BPMN Process Model", plm.to_model, "serialized_spec"))
-	from_spec = json.loads(frappe.db.get_value("BPMN Process Model", plm.from_model, "serialized_spec"))
+	from_ids = set()
+	if plm.from_model:
+		from_spec = json.loads(frappe.db.get_value("BPMN Process Model", plm.from_model, "serialized_spec"))
+		from_ids = _element_ids(_spec_workflow(from_spec))
 	to_wf = _spec_workflow(to_spec)
 	return frappe._dict(
 		plm=plm,
 		to_spec=to_spec,
 		to_wf=to_wf,
 		to_ids=_element_ids(to_wf),
-		from_ids=_element_ids(_spec_workflow(from_spec)),
+		from_ids=from_ids,
 		state_map={d.old_state: d.new_state for d in plm.state_map},
 		state_field=state_field(plm.target_doctype),
 		set_states={
@@ -91,7 +110,7 @@ def replay(ctx: frappe._dict, old: "BPMNProcessInstance") -> frappe._dict:
 	wf.task_tree.data.update(_old_variables(old_wf))
 	wf.task_tree.data.update(context_doctype=old.context_doctype, context_docname=old.context_docname)
 
-	progress = {"last_state": None, "runs": 0}
+	progress = {"last_state": None, "seen": set(), "runs": 0}
 	try:
 		_advance(ctx, wf, progress)
 		for step in steps:
@@ -125,6 +144,93 @@ def replay(ctx: frappe._dict, old: "BPMNProcessInstance") -> frappe._dict:
 	return frappe._dict(wf=wf, old_wf=old_wf, new_state=new_state, last_state=progress["last_state"])
 
 
+def fast_forward(ctx: frappe._dict, record: frappe._dict) -> frappe._dict:
+	"""Run a record that has no instance forward on the new map, each user task taking its first action once and
+	each script's writes undone, until a step sets the record's mapped state; a task it comes back to places the
+	record with place_at_state. Writes nothing. Returns wf, new_state, last_state and steps, the tasks it completed."""
+	new_state = _mapped_state(ctx, record)
+	wf = _spec_workflow(ctx.to_spec)
+	wf.script_engine = FastForwardScriptEngine(
+		TaskDataEnvironment({"frappe": frappe, "datetime": datetime}),
+		script_task_extensions=ctx.to_spec.get("script_task_extensions", {}),
+		context_doctype=record.context_doctype,
+		context_docname=record.context_docname,
+		initiated_by=frappe.session.user,
+		instance=frappe._dict(process_model=ctx.plm.to_model),
+	)
+	wf.task_tree.data.update(_record_values(record))
+	wf.task_tree.data.update(context_doctype=record.context_doctype, context_docname=record.context_docname)
+
+	progress = {"last_state": None, "seen": set(), "runs": 0}
+	steps = []
+	# bpmn id of each user task completed -> the action taken and the messages its checks showed.
+	completed = {}
+	try:
+		_advance(ctx, wf, progress)
+		while new_state not in progress["seen"]:
+			task = next(iter(bpmn_engine.get_ready_user_tasks(wf)), None)
+			if task is None:
+				raise MigrationSkip(
+					"State not reached",
+					_("The new map stops without setting {0}; it last set {1}.").format(
+						new_state, progress["last_state"]
+					),
+				)
+			name = bpmn_engine.get_task_display_name(task)
+			if task_bpmn_id(task) in completed:
+				action, messages = completed[task_bpmn_id(task)]
+				try:
+					wf = place_at_state(ctx, wf, new_state)
+				except MigrationSkip as skip:
+					raise _came_back(skip, name, action, messages) from skip
+				return frappe._dict(wf=wf, new_state=new_state, last_state=new_state, steps=steps)
+			action = _first_action(ctx, task)
+			task.data["action"] = action
+			steps.append(frappe._dict(task_id=str(task.id), name=name, data={"action": action}))
+			logged = len(frappe.local.message_log)
+			task.run()
+			_advance(ctx, wf, progress)
+			messages = [_message_text(m) for m in frappe.local.message_log[logged:]]
+			completed[task_bpmn_id(task)] = (action, [m for m in messages if m])
+	except WorkflowException as e:
+		raise MigrationSkip("Replay stuck", str(e)) from e
+	return frappe._dict(wf=wf, new_state=new_state, last_state=progress["last_state"], steps=steps)
+
+
+def _message_text(entry) -> str:
+	"""The plain text of one message_log entry."""
+	return strip_html(cstr(entry.get("message"))).strip()
+
+
+def _came_back(skip: MigrationSkip, name: str, action: str, messages: list[str]) -> MigrationSkip:
+	"""The skip with the step that came back, the action taken on it and its last message added."""
+	detail = _("{0} The walk through the new map came back to {1} after taking the action {2} on it.").format(
+		skip.detail, name, action or _("(none)")
+	)
+	if messages:
+		detail += " " + _("The last message its checks showed: {0}").format(messages[-1])
+	return MigrationSkip(skip.reason, detail)
+
+
+def _record_values(record: frappe._dict) -> dict:
+	"""The record's plain field values, which gateway conditions read."""
+	doc = frappe.get_doc(record.context_doctype, record.context_docname)
+	values = {
+		df.fieldname: doc.get(df.fieldname)
+		for df in doc.meta.fields
+		if isinstance(doc.get(df.fieldname), str | int | float | bool | None)
+	}
+	values["docstatus"] = doc.docstatus
+	return values
+
+
+def _first_action(ctx: frappe._dict, task) -> str:
+	"""The first action a user task offers; empty when it offers none."""
+	raw = ctx.to_spec.get("user_task_extensions", {}).get(task_bpmn_id(task), {}).get("taskActions", "")
+	actions = [a.get("action", "") for a in parse_task_actions_json(raw) if isinstance(a, dict)]
+	return next((a for a in actions if a), "")
+
+
 def _placed(ctx, wf, old_wf, new_state, skip) -> frappe._dict:
 	"""The replay result with wf placed at new_state; the history's own refusal when no placement works."""
 	try:
@@ -155,8 +261,13 @@ def _back_to_state(ctx: frappe._dict, wf: BpmnWorkflow, state: str) -> BpmnWorkf
 	if not done:
 		return None
 	trial = _copy(wf)
-	progress = {"last_state": None, "runs": 0}
-	if not _ran(ctx, trial, progress, lambda: trial.reset_from_task_id(max(done, key=lambda t: t.last_state_change).id)):
+	progress = {"last_state": None, "seen": set(), "runs": 0}
+	if not _ran(
+		ctx,
+		trial,
+		progress,
+		lambda: trial.reset_from_task_id(max(done, key=lambda t: t.last_state_change).id),
+	):
 		return None
 	return trial if progress["last_state"] == state else None
 
@@ -164,7 +275,9 @@ def _back_to_state(ctx: frappe._dict, wf: BpmnWorkflow, state: str) -> BpmnWorkf
 def _forward_to_state(ctx: frappe._dict, wf: BpmnWorkflow, state: str) -> BpmnWorkflow | None:
 	"""A copy of wf moved on through its waiting user tasks, one action at a time, until a step sets state."""
 	actions = {
-		bpmn_id: [a.get("action") for a in parse_task_actions_json(cfg.get("taskActions", "")) if a.get("action")]
+		bpmn_id: [
+			a.get("action") for a in parse_task_actions_json(cfg.get("taskActions", "")) if a.get("action")
+		]
 		for bpmn_id, cfg in ctx.to_spec.get("user_task_extensions", {}).items()
 	}
 	frontier, tries = [(wf, 0)], 0
@@ -179,7 +292,7 @@ def _forward_to_state(ctx: frappe._dict, wf: BpmnWorkflow, state: str) -> BpmnWo
 				step = trial.get_task_from_id(task.id)
 				if action:
 					step.data["action"] = action
-				progress = {"last_state": None, "runs": 0}
+				progress = {"last_state": None, "seen": set(), "runs": 0}
 				if not _ran(ctx, trial, progress, step.run):
 					continue
 				if progress["last_state"] == state:
@@ -205,7 +318,7 @@ def _start_at_state(ctx: frappe._dict, wf: BpmnWorkflow, state: str) -> BpmnWork
 	# Added as a future task and predicted, so the steps after it exist when it completes.
 	start = parent._add_child(trial.spec.task_specs[setters[0]], TaskState.FUTURE)
 	start.data = data
-	progress = {"last_state": None, "runs": 0}
+	progress = {"last_state": None, "seen": set(), "runs": 0}
 
 	def ready():
 		start.task_spec._predict(start, mask=TaskState.PREDICTED_MASK | TaskState.FUTURE)
@@ -255,13 +368,17 @@ def check_instance(ctx: frappe._dict, old: "BPMNProcessInstance") -> tuple[BpmnW
 			"Waiting at removed step",
 			_("The new map has no {0}.").format(", ".join(sorted(removed))),
 		)
+	return old_wf, old_waits, _mapped_state(ctx, old)
 
+
+def _mapped_state(ctx: frappe._dict, record) -> str:
+	"""Refuse a record already on the new map or in an unmapped state; returns its mapped new state."""
 	if frappe.db.exists(
 		"BPMN Process Instance",
 		{
 			"process_model": ctx.plm.to_model,
-			"context_doctype": old.context_doctype,
-			"context_docname": old.context_docname,
+			"context_doctype": record.context_doctype,
+			"context_docname": record.context_docname,
 			"status": "Active",
 		},
 	):
@@ -269,10 +386,10 @@ def check_instance(ctx: frappe._dict, old: "BPMNProcessInstance") -> tuple[BpmnW
 			"Already on new map", _("The record has an Active instance on {0}.").format(ctx.plm.to_model)
 		)
 
-	state = frappe.db.get_value(old.context_doctype, old.context_docname, ctx.state_field)
+	state = frappe.db.get_value(record.context_doctype, record.context_docname, ctx.state_field)
 	if state not in ctx.state_map:
 		raise MigrationSkip("No state mapping", _("No State Mapping row for {0}.").format(state))
-	return old_wf, old_waits, ctx.state_map[state]
+	return ctx.state_map[state]
 
 
 def _history(ctx: frappe._dict, old: "BPMNProcessInstance", old_wf: BpmnWorkflow) -> list[frappe._dict]:
@@ -299,6 +416,9 @@ def _history(ctx: frappe._dict, old: "BPMNProcessInstance", old_wf: BpmnWorkflow
 			name = row.task_name.removeprefix("Message: ")
 			if bpmn_engine.declares_message(ctx.to_wf, name):
 				steps.append(frappe._dict(kind="message", name=name, data=data))
+			continue
+		# A fast-forwarded instance has its "Migrated" row but no instance it came from.
+		if row.action == "Migrated":
 			continue
 
 		try:
@@ -333,12 +453,14 @@ def _advance(ctx, wf, progress) -> None:
 	"""Run engine steps until only waits remain.
 
 	Scripts do nothing; service tasks and call activities complete without running."""
-	while _complete_started(ctx, wf, progress) or _run_next(wf):
+	while _complete_started(ctx, wf, progress) or _run_next(wf, progress):
 		progress["runs"] += 1
 		if progress["runs"] > TASK_RUN_LIMIT:
-			raise MigrationSkip(
-				"Replay stuck", _("The new map ran {0} steps without reaching a wait.").format(TASK_RUN_LIMIT)
-			)
+			detail = _("The new map ran {0} steps without reaching a wait.").format(TASK_RUN_LIMIT)
+			repeated = [name for name, count in progress.get("ran", Counter()).most_common(5) if count > 1]
+			if repeated:
+				detail += " " + _("It kept repeating: {0}.").format(", ".join(repeated))
+			raise MigrationSkip("Replay stuck", detail)
 
 
 def _complete_started(ctx, wf, progress) -> bool:
@@ -352,13 +474,14 @@ def _complete_started(ctx, wf, progress) -> bool:
 			continue
 		if task_bpmn_id(task) in ctx.set_states:
 			progress["last_state"] = ctx.set_states[task_bpmn_id(task)]
+			progress["seen"].add(progress["last_state"])
 		task.complete()
 		completed = True
 	return completed
 
 
-def _run_next(wf) -> bool:
-	"""Run the next ready engine task; True if one ran."""
+def _run_next(wf, progress) -> bool:
+	"""Run the next ready engine task, counting it by display name in progress; True if one ran."""
 	task = wf.get_next_task(state=TaskState.READY, manual=False)
 	if task is None:
 		wf.refresh_waiting_tasks()
@@ -366,6 +489,8 @@ def _run_next(wf) -> bool:
 	if task is None:
 		return False
 	task.run()
+	if task.task_spec.bpmn_id:
+		progress.setdefault("ran", Counter())[bpmn_engine.get_task_display_name(task)] += 1
 	return True
 
 

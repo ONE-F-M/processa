@@ -31,7 +31,7 @@ const showShortcutsModal = ref(false);
 </script>
 
 <template>
-	<!-- Toolbar (moved into ProcessToolbar.vue's #bpmn-editor-toolbar on ready) -->
+	<!-- Toolbar (moved natively to parent Editor.vue's header) -->
 	<div
 		v-show="isMounted"
 		ref="toolbarEl"

@@ -40,6 +40,8 @@ from processa.ai_agent_observability.observability import record_ai_step
 from processa.processa_engine.agent_runtime.job_limits import AI_AGENT_JOB_TIMEOUT
 from processa.agents_sandbox.doctype.agent_sandbox_run.agent_sandbox_run import bounded_error
 
+CALLER_FIELDS = ("caller_instance", "caller_wf_task_id", "caller_agent_run", "resume_enqueued")
+
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def report_result() -> dict:
@@ -113,7 +115,11 @@ def _settle(run, payload: dict) -> dict:
 	if agent_run_name:
 		run.db_set("ai_agent_run", agent_run_name, update_modified=False)
 
-	# pr_url and files can arrive on either status; both are recorded here regardless of what follows.
+	# The sandbox now opens a PR whenever there are changed files, whether or
+	# not tests passed (dev_agent_server.py's _open_pr marks a failing one
+	# clearly rather than discarding a possibly-good change over a failure
+	# that may be unrelated to it) — so pr_url/files can arrive on either
+	# status, and both are recorded here regardless of what follows.
 	files = payload.get("files") or {}
 	pr_url = payload.get("pr_url") or ""
 	if files:
@@ -140,8 +146,16 @@ def _settle(run, payload: dict) -> dict:
 		if ops.retry_eligible(run) and ops.retry_dispatch(run, delay=step["delay"]):
 			return {"accepted": True}
 
+	_lock_caller(run)
 	enqueue_resume(run)
 	return {"accepted": True}
+
+
+def _lock_caller(run) -> None:
+	"""Re-read who waits on this run under a row lock, so a binding committed after loading is seen."""
+	run.update(
+		frappe.db.get_value("Agent Sandbox Run", run.name, CALLER_FIELDS, as_dict=True, for_update=True)
+	)
 
 
 def _run_action(run) -> str:
@@ -171,8 +185,8 @@ TEST_SITE_SUCCESS = {"prepare_site": "prepared", "checkout_pr_head": "ready", "r
 
 
 def _settled_fields(action: str, status: str, pr_url: str, payload: dict) -> dict:
-	"""The state a finished run settles to. TEST_SITE_SUCCESS actions complete on their success status and
-	run_tests on tests_passed, with no PR; every other action needs a pr_url."""
+	"""The state a finished run settles to. run_tests never opens a PR, so for
+	it tests_passed is completion; every other shape still needs a pr_url."""
 	if action in TEST_SITE_SUCCESS:
 		if status == TEST_SITE_SUCCESS[action]:
 			return {"state": "completed"}
@@ -358,8 +372,41 @@ def _record_sandbox_trace(agent_run, trace: list) -> None:
 		)
 
 
+def resume_if_settled(run_name: str) -> None:
+	"""Resume the waiting agent when its run, or the latest retry of it, settled before the binding."""
+	run = settled_attempt(run_name, for_update=True)
+	if run and not run.resume_enqueued:
+		enqueue_resume(run)
+
+
+def settled_attempt(run_name: str, for_update: bool = False):
+	"""The latest attempt of a run once settled; None while it runs or a delayed retry is scheduled."""
+	run = frappe.get_doc("Agent Sandbox Run", attempt_chain(run_name)[-1], for_update=for_update)
+	if run.state not in ("completed", "failed"):
+		return None
+	if run.state == "failed" and _retry_scheduled(run):
+		return None
+	return run
+
+
+def attempt_chain(run_name: str) -> list[str]:
+	"""The run and every retry the supervisor sent after it, oldest first."""
+	chain = [run_name]
+	while retry := frappe.db.get_value("Agent Sandbox Run", {"retry_of": chain[-1]}, "name"):
+		chain.append(retry)
+	return chain
+
+
+def _retry_scheduled(run) -> bool:
+	"""Whether the supervisor scheduled a delayed retry of this failed run that has no row yet."""
+	from processa.agents_sandbox.sandbox import ops
+
+	return ops.retry_eligible(run) and ops.supervisor.next_step(run)["delay"] > 0
+
+
 def enqueue_resume(run) -> None:
-	"""Two shapes of caller, one entry point, as in a2a/poller.py's _wake_a2a_caller:
+	"""Two shapes of caller, one entry point — mirrors tasks.py's
+	_wake_a2a_caller exactly, for the same reason:
 
 	- a plain, top-level parked Service Task on a diagram (the standalone
 	  Dev Agent map's own dispatch_to_sandbox step) → resume that step
@@ -385,7 +432,7 @@ def enqueue_resume(run) -> None:
 def _resume_waiting_agent(run) -> None:
 	"""Give the sandbox's outcome to the agent suspended waiting for it.
 
-	Mirrors a2a/poller.py's _resume_waiting_agent (the A2A case): store the
+	Mirrors tasks.py._resume_waiting_agent (the A2A case) exactly: store the
 	result on the checkpoint, then resume in the AI worker via
 	kind="human_resume" — to the agent this is the same event as a human
 	answering the tool call it paused on.
@@ -416,6 +463,7 @@ def _resume_waiting_agent(run) -> None:
 		task_id=payload.get("wf_task_id") or run.caller_wf_task_id or "",
 		run_as_user="Administrator",
 	)
+	run.db_set("resume_enqueued", 1, update_modified=False)
 
 
 def _sandbox_run_answer(run) -> str:
@@ -440,7 +488,7 @@ def _sandbox_run_answer(run) -> str:
 
 
 def _test_site_answer(run) -> str:
-	"""What the agent is told a TEST_SITE_SUCCESS action returned: the sandbox's own result, without timings.
+	"""What the agent is told prepare_site or checkout_pr_head returned: the sandbox's own result, without timings.
 	A failure names the step and carries the tail of the output so the agent can tell what broke."""
 	action = _run_action(run)
 	result = {k: v for k, v in (frappe.parse_json(run.result or "{}") or {}).items() if k != "timings_ms"}
@@ -484,8 +532,11 @@ def _specs_answer(action: str, result: dict) -> str:
 
 
 def _retry_prefix(run) -> str:
-	"""Tells the agent which attempt it is looking at, once retry_of (set on the automatic re-dispatch the
-	supervisor orders for an infrastructure, model-API or environment failure) marks a retry."""
+	"""Tells the agent which attempt it's looking at, once retry_of (set
+	only on the automatic re-dispatch after a real test failure) makes this
+	something other than the very first try — the WI's own acceptance
+	criterion is that the caller is told which attempt succeeded, not left
+	to guess from a result that looks identical to a first-try success."""
 	if not run.retry_of:
 		return ""
 	if run.state == "completed":

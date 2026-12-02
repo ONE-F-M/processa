@@ -191,8 +191,9 @@
 // The triage queue for response feedback.
 //
 // One job: decide which complaints are real regressions, and turn those into
-// tests. The question shows above the reply, Dismiss sits beside Mark reviewed,
-// and no satisfaction score is shown.
+// tests. Everything on the page serves that decision — which is why the question
+// is shown above the reply, why Dismiss sits beside Mark reviewed rather than
+// hidden behind a menu, and why the counts never become a percentage.
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Button, Dialog, FormControl, frappeRequest } from "frappe-ui";
