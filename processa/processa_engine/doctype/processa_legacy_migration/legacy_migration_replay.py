@@ -156,6 +156,7 @@ def fast_forward(ctx: frappe._dict, record: frappe._dict) -> frappe._dict:
 		context_doctype=record.context_doctype,
 		context_docname=record.context_docname,
 		initiated_by=frappe.session.user,
+		instance=frappe._dict(process_model=ctx.plm.to_model),
 	)
 	wf.task_tree.data.update(_record_values(record))
 	wf.task_tree.data.update(context_doctype=record.context_doctype, context_docname=record.context_docname)

@@ -17,30 +17,24 @@ AGENT_RECORD_SETS = (
 	("agent_configurations", "AI Agent Configuration"),
 )
 AGENT_DOCTYPES = {doctype for _key, doctype in AGENT_RECORD_SETS}
+# Roles that may carry a script approval across sites in a config import.
+IMPORT_APPROVAL_ROLES = ("System Manager", "Business Analyst")
 
 
 # ============================================
 # Configuration Export / Import API
 #
-# Exports and imports Server Scripts, Workflow States, and Workflow Action
-# Masters referenced by a BPMN process model.  Used to synchronise these
-# configuration records between environments (e.g. BA site → Production).
+# Exports and imports the Server Scripts, Workflow States, Workflow Action Masters,
+# agent users, AI Agent Configurations, AI Skills, AI Agent Tools and Approved Script
+# Approval Requests a BPMN process model references, to copy them between environments
+# (e.g. BA site to Production).
 # ============================================
 
 
 @frappe.whitelist()
-def export_bpmn_config(xml_content: str) -> dict:
-	"""
-	Given BPMN XML, extract all referenced Server Scripts, Workflow States,
-	and Workflow Action Masters, and return their full data for download.
-
-	Args:
-		xml_content: Raw BPMN XML text
-
-	Returns:
-		dict with export_metadata, server_scripts, workflow_states,
-		workflow_action_masters, and counts for each category
-	"""
+def export_bpmn_config(xml_content: str, model_name: str | None = None) -> dict:
+	"""Return the Server Scripts, Workflow States, Workflow Action Masters and agent records the BPMN XML
+	references, and with model_name the Approved Script Approval Requests of its script tasks, for download."""
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Authentication required"))
 
@@ -102,6 +96,8 @@ def export_bpmn_config(xml_content: str) -> dict:
 			"workflow_action_name": existing.workflow_action_name,
 		})
 
+	script_approval_requests = _script_approval_requests(xml_content, model_name)
+
 	return {
 		"export_metadata": {
 			"source_site": frappe.local.site,
@@ -113,13 +109,60 @@ def export_bpmn_config(xml_content: str) -> dict:
 		"workflow_states": workflow_states,
 		"workflow_action_masters": workflow_action_masters,
 		**agent_records,
+		"script_approval_requests": script_approval_requests,
 		"counts": {
 			"server_scripts": len(server_scripts),
 			"workflow_states": len(workflow_states),
 			"workflow_action_masters": len(workflow_action_masters),
 			**{key: len(records) for key, records in agent_records.items()},
+			"script_approval_requests": len(script_approval_requests),
 		},
 	}
+
+
+def _script_approval_requests(xml_content: str, model_name: str | None) -> list:
+	"""The Approved requests for the script tasks on this map, with the items each one approves."""
+	if not model_name:
+		return []
+	frappe.has_permission("BPMN Process Model", "read", model_name, throw=True)
+	process = frappe.db.get_value("BPMN Process Model", model_name, "process_name")
+	if not process:
+		return []
+	from processa.ai_agent_security.code_checks.script_gate import script_task_sources
+
+	tasks = {
+		(bpmn_id, script)
+		for _label, _code, _allowed, bpmn_id, script in script_task_sources(xml_content)
+		if script
+	}
+	requests = []
+	for doc in frappe.get_list(
+		"Script Approval Request",
+		filters={"process_name": process, "status": "Approved"},
+		fields=[
+			"name",
+			"script_task",
+			"script_task_label",
+			"server_script",
+			"reason",
+			"approved_by",
+			"approved_on",
+		],
+		order_by="name asc",
+	):
+		if (doc.script_task, doc.server_script) not in tasks:
+			continue
+		items = frappe.get_list(
+			"Script Approval Request Item",
+			parent_doctype="Script Approval Request",
+			filters={"parent": doc.name},
+			fields=["category", "item_name", "library", "lines"],
+			order_by="idx asc",
+		)
+		requests.append(
+			json.loads(frappe.as_json({**doc, "process_name": process, "requested_items": items}))
+		)
+	return requests
 
 
 def _agent_records(agent_names: set) -> dict:
@@ -172,7 +215,7 @@ def _record_payload(doc) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def import_bpmn_config(config_json: str) -> dict:
+def import_bpmn_config(config_json: str, model_name: str | None = None) -> dict:
 	"""
 	Import configuration records from a JSON payload.
 
@@ -290,6 +333,23 @@ def import_bpmn_config(config_json: str) -> dict:
 		for data in config.get(key, []):
 			_import_agent_record(doctype, data, created, skipped, needs_confirmation, failed)
 
+	# Approvals last: each one names a Server Script imported above, and belongs to the map being imported into.
+	source_site = (config.get("export_metadata") or {}).get("source_site") or ""
+	target_process = None
+	if model_name:
+		frappe.has_permission("BPMN Process Model", "read", model_name, throw=True)
+		target_process = frappe.db.get_value("BPMN Process Model", model_name, "process_name")
+	held_back = {row["name"] for row in needs_confirmation if row["type"] == "Server Script"}
+	for data in config.get("script_approval_requests", []):
+		_import_script_approval(
+			{**data, "process_name": target_process or data.get("process_name")},
+			source_site,
+			held_back,
+			created,
+			skipped,
+			failed,
+		)
+
 	frappe.db.commit()
 
 	return {
@@ -298,6 +358,79 @@ def import_bpmn_config(config_json: str) -> dict:
 		"needs_confirmation": needs_confirmation,
 		"failed": failed,
 	}
+
+
+def _import_script_approval(
+	data: dict, source_site: str, held_back: set, created: list, skipped: list, failed: list
+):
+	"""Recreate an Approved request from another site; only a System Manager or Business Analyst may."""
+	from processa.ai_agent_security.code_checks.script_gate import approved_request_names
+
+	label = f"{data.get('server_script')} ({data.get('script_task')})"
+	entry = {"name": label, "type": "Script Approval Request"}
+	if not set(IMPORT_APPROVAL_ROLES) & set(frappe.get_roles()):
+		failed.append(
+			{**entry, "reason": _("Only a System Manager or Business Analyst can import script approvals.")}
+		)
+		return
+	missing = [
+		doctype
+		for doctype, name in (
+			("Process", data.get("process_name")),
+			("Server Script", data.get("server_script")),
+		)
+		if not name or not frappe.db.exists(doctype, name)
+	]
+	if missing:
+		failed.append({**entry, "reason": _("{0} not found on this site.").format(", ".join(missing))})
+		return
+	if data["server_script"] in held_back:
+		failed.append(
+			{
+				**entry,
+				"reason": _(
+					"Its Server Script differs on this site; confirm the overwrite, then import again."
+				),
+			}
+		)
+		return
+	items = data.get("requested_items") or []
+	wanted = {row.get("item_name") for row in items}
+	if wanted <= approved_request_names(data["process_name"], data["script_task"], data["server_script"]):
+		skipped.append(entry)
+		return
+	doc = frappe.get_doc(
+		{
+			"doctype": "Script Approval Request",
+			"process_name": data["process_name"],
+			"script_task": data["script_task"],
+			"script_task_label": data.get("script_task_label") or "",
+			"server_script": data["server_script"],
+			"reason": data.get("reason") or "",
+			"requested_items": [
+				{key: row.get(key) for key in ("category", "item_name", "library", "lines")} for row in items
+			],
+			"status": "Approved",
+			"source": "Imported",
+			"requested_by": frappe.session.user,
+			"approved_by": frappe.session.user,
+			"approved_on": now(),
+			"decision_note": _("Approved on {0} by {1} on {2} as {3}.").format(
+				source_site or _("another site"),
+				data.get("approved_by"),
+				data.get("approved_on"),
+				data.get("name"),
+			),
+		}
+	)
+	# Written without hooks: a new request starts the Script Security Approval review and would reopen it.
+	doc.set_new_name()
+	doc.set_parent_in_children()
+	doc.set_user_and_timestamp()
+	doc.db_insert()
+	for row in doc.requested_items:
+		row.db_insert()
+	created.append({"name": doc.name, "type": "Script Approval Request"})
 
 
 def _import_agent_user(data: dict, created: list, skipped: list, failed: list):

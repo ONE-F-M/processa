@@ -10,6 +10,7 @@ const CONFIG_RECORD_KEYS = [
 	"agent_configurations",
 	"ai_skills",
 	"agent_tools",
+	"script_approval_requests",
 ];
 
 export function useProcessConfig(pc) {
@@ -53,7 +54,7 @@ export function useProcessConfig(pc) {
 			try {
 				const resp = await frappeRequest({
 					url: "/api/method/processa.api.config_export_import.export_bpmn_config",
-					params: { xml_content: xml },
+					params: { xml_content: xml, model_name: activeDiagramName.value },
 				});
 				const data = resp.message || resp;
 				const counts = data.counts || {};
@@ -102,7 +103,7 @@ export function useProcessConfig(pc) {
 		try {
 			const resp = await frappeRequest({
 				url: "/api/method/processa.api.config_export_import.export_bpmn_config",
-				params: { xml_content: pc.pendingExportXml },
+				params: { xml_content: pc.pendingExportXml, model_name: activeDiagramName.value },
 			});
 			const data = resp.message || resp;
 
@@ -181,7 +182,7 @@ export function useProcessConfig(pc) {
 			const resp = await frappeRequest({
 				url: "/api/method/processa.api.config_export_import.import_bpmn_config",
 				method: "POST",
-				params: { config_json: jsonText },
+				params: { config_json: jsonText, model_name: activeDiagramName.value },
 			});
 
 			configImportResults.value = resp.message || resp;
