@@ -37,7 +37,7 @@ class ScriptApprovalRequest(Document):
 		script_task: DF.Data
 		script_task_label: DF.Data | None
 		server_script: DF.Link
-		source: DF.Literal["Requested", "Shipped by patch"]
+		source: DF.Literal["Requested", "Shipped by patch", "Imported"]
 		status: DF.Literal["Pending Review", "Pending Approval", "Approved", "Rejected"]
 	# end: auto-generated types
 	def before_insert(self):
