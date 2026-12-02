@@ -43,12 +43,7 @@ OPERATIONS = [
 		},
 		"fields": [
 			*_SHARED_FIELDS,
-			_RUN_FIELDS[0],
-			{
-				**_RUN_FIELDS[1],
-				"required": False,
-				"help": "The pull request this run tests. Leave blank for a run that only looks at pages on the base branch.",
-			},
+			*_RUN_FIELDS,
 			{
 				"name": "base_branch",
 				"label": "Base branch",
@@ -62,21 +57,6 @@ OPERATIONS = [
 				"type": "Text",
 				"required": True,
 				"help": "The roles to test, one per line or separated by commas. Each gets its own test user.",
-			},
-			{
-				"name": "serve",
-				"label": "Start the site",
-				"type": "Boolean",
-				"required": False,
-				"default": "false",
-				"help": "Start the site on the base branch once it is prepared. For a run with no pull request to check out.",
-			},
-			{
-				"name": "session",
-				"label": "Session",
-				"type": "String",
-				"required": False,
-				"help": "Leave blank to use the Work Item's sandbox session. A process with no Work Item names its own, such as its document's name.",
 			},
 		],
 	},

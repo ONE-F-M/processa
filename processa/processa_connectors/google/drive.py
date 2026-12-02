@@ -66,42 +66,6 @@ def update_file_content(file_id: str, content: str, source_mime_type: str = "tex
 	)
 
 
-def parent_folder(file_id: str) -> str:
-	"""The folder a file sits in."""
-	found = _get_service().files().get(fileId=file_id, fields="parents", supportsAllDrives=True).execute()
-	return found["parents"][0]
-
-
-def upload_public_image(folder_id: str, filename: str, data: bytes, mime_type: str = "image/jpeg") -> dict:
-	"""Upload an image anyone holding its link can read, which is what lets Google Docs fetch it. Returns its id and url.
-
-	The caller discards the file once the image is in the document.
-	"""
-	from googleapiclient.http import MediaInMemoryUpload
-
-	service = _get_service()
-	created = (
-		service.files()
-		.create(
-			body={"name": filename, "parents": [folder_id]},
-			media_body=MediaInMemoryUpload(data, mimetype=mime_type, resumable=False),
-			fields="id",
-			supportsAllDrives=True,
-		)
-		.execute()
-	)
-	set_permissions(created["id"], [{"type": "anyone", "role": "reader"}], service)
-	return {"id": created["id"], "url": f"https://drive.google.com/uc?export=view&id={created['id']}"}
-
-
-def discard_public_image(file_id: str) -> None:
-	"""Close an uploaded image's public link and move it to the bin."""
-	# Binned, not deleted: deleting from a shared drive needs the Manager role, which the service account may not hold.
-	service = _get_service()
-	service.permissions().delete(fileId=file_id, permissionId="anyoneWithLink", supportsAllDrives=True).execute()
-	service.files().update(fileId=file_id, body={"trashed": True}, supportsAllDrives=True).execute()
-
-
 def set_permissions(file_id: str, grants: list, service=None) -> list:
 	"""Apply Drive Permissions resources to a file.
 

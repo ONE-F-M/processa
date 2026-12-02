@@ -138,12 +138,6 @@ class TestRegistering(SessionCase):
 		self.assertEqual((session.state, session.register_token_hash), ("registered", ""))
 		self.assertIsNone(sessions.register(session.name, token))
 
-	def test_a_work_item_session_gets_a_branch_and_a_pages_only_session_does_not(self):
-		session, token = self._started()
-		self.assertTrue(sessions.register(session.name, token)["needs_branch"])
-		pages, pages_token = self._started(work_item="DOC-REQ-PAGES-1", needs_branch=False)
-		self.assertFalse(sessions.register(pages.name, pages_token)["needs_branch"])
-
 	def test_the_apps_the_sandbox_reports_are_kept_and_an_unusable_report_changes_nothing(self):
 		from processa.agents_sandbox.sandbox import apps
 

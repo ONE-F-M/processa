@@ -683,7 +683,7 @@ def record_plan(target_app: str, git_branch: str, work_item_description: str, pl
 
 def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_description: str,
                       args: dict, a2a_task: str | None = None, *,
-                      bpmn_id: str | None = None, instance=None, session_key: str | None = None) -> dict:
+                      bpmn_id: str | None = None, instance=None) -> dict:
 	"""The bare primitive the Sandbox Tool Server Scripts (Sandbox Tool:
 	Read File / Write File / Edit File / List Files) call - one fast,
 	synchronous HTTP round trip to the sandbox's own /tool_call endpoint,
@@ -731,8 +731,7 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 		return {"ok": False, "error": discipline}
 
 	run = None
-	# session_key: a caller with no Work Item, such as a document process, always goes through its own Job session.
-	work_item_id = session_key or work_item_id_for(a2a_task)
+	work_item_id = work_item_id_for(a2a_task)
 	try:
 		run = frappe.get_doc({
 			"doctype": "Agent Sandbox Run",
@@ -783,8 +782,8 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 	if run:
 		run.db_set("request_payload", frappe.as_json(payload), update_modified=False)
 
-	if work_item_id and (session_key or sessions.uses_job(payload["agent_name"])):
-		return _tool_call_in_session(run, payload, needs_branch=not session_key)
+	if work_item_id and sessions.uses_job(payload["agent_name"]):
+		return _tool_call_in_session(run, payload)
 
 	if action in SPEC_TOOL_ACTIONS:
 		error = f"{action} is only available in a sandbox Job session: turn on the agent's sandbox Job setting and run it for a Work Item."
@@ -836,21 +835,17 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 		return {"ok": False, "error": error}
 
 
-def _tool_call_in_session(run, payload: dict, needs_branch: bool = True) -> dict:
+def _tool_call_in_session(run, payload: dict) -> dict:
 	"""The same call as the HTTP path, carried out by the Work Item's Job session."""
 	began = time.monotonic()
 	try:
 		session = sessions.ensure_session(
 			work_item=payload["work_item_id"], target_app=payload["target_app"], git_branch=payload["git_branch"],
 			agent_name=payload["agent_name"], caller_instance=getattr(run, "caller_instance", None),
-			needs_branch=needs_branch,
 		)
-		timeout = SPEC_WAIT_SECONDS.get(payload["action"])
-		if timeout and session.state != "active":
-			# The container has not polled yet, so its start is waited for on top of the action's own time.
-			timeout += sessions.START_WAIT_SECONDS
 		answer = sessions.wait_for(
-			sessions.enqueue(session, "tool", payload["action"], {"args": payload["args"]}), timeout=timeout
+			sessions.enqueue(session, "tool", payload["action"], {"args": payload["args"]}),
+			timeout=SPEC_WAIT_SECONDS.get(payload["action"]),
 		)
 		error = "The sandbox session gave no answer in time." if answer is None else None
 	except Exception as exc:
@@ -911,11 +906,11 @@ SPEC_TOOL_ACTIONS = frozenset({"write_spec", "browser_snapshot", "trigger_job", 
 SPEC_WAIT_SECONDS = {"browser_snapshot": 90}
 
 
-def _slow_action_in_session(run, action: str, payload: dict, args: dict, needs_branch: bool = True) -> None:
+def _slow_action_in_session(run, action: str, payload: dict, args: dict) -> None:
 	"""Queue a slow action for the Work Item's Job session. The result settles the run like a callback."""
 	session = sessions.ensure_session(
 		work_item=payload["work_item_id"], target_app=payload["target_app"], git_branch=payload["git_branch"],
-		agent_name=payload["agent_name"], caller_instance=run.caller_instance, needs_branch=needs_branch,
+		agent_name=payload["agent_name"], caller_instance=run.caller_instance,
 	)
 	# Only the pull request is a finalize command: the sandbox runs its PR step for that kind and no other.
 	kind = "finalize" if action == "open_pull_request" else action
@@ -986,9 +981,7 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 	tools sandbox_dispatch serves."""
 	instance = ctx.get("instance")
 	task = ctx.get("task")
-	# A process with no Work Item, such as a document request, names its own Job session.
-	session_key = (params.get("session") or "").strip()
-	work_item_id = session_key or work_item_id_for(a2a_task_of(instance))
+	work_item_id = work_item_id_for(a2a_task_of(instance))
 
 	target_app = (params.get("target_app") or "").strip()
 	git_branch = (params.get("git_branch") or "").strip()
@@ -1061,7 +1054,7 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 		params = {**params, "password": test_password_for(run_id)}  # a password a caller passed is replaced, never forwarded
 	if upload_token:
 		params = {**params, "token": upload_token}  # likewise: the connector's token replaces anything a caller passed
-	args = {k: v for k, v in params.items() if k not in ("target_app", "git_branch", "work_item_description", "session")}
+	args = {k: v for k, v in params.items() if k not in ("target_app", "git_branch", "work_item_description")}
 	payload = {
 		"correlation_id": run.name,
 		"action": action,
@@ -1077,9 +1070,9 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 	audit_payload = {**payload, "github_token": "REDACTED", "args": {k: ("REDACTED" if k in SECRET_ARGS else v) for k, v in args.items()}}
 	run.db_set("request_payload", frappe.as_json(audit_payload), update_modified=False)
 
-	if work_item_id and (session_key or sessions.uses_job(payload["agent_name"])):
+	if work_item_id and sessions.uses_job(payload["agent_name"]):
 		try:
-			_slow_action_in_session(run, action, payload, args, needs_branch=not session_key)
+			_slow_action_in_session(run, action, payload, args)
 		except Exception as exc:
 			frappe.log_error(title=f"Dev Agent Sandbox: {action} session dispatch failed ({run.name})", message=frappe.get_traceback())
 			run.db_set(finished({"state": "failed", "failure_class": "infra", "error_message": bounded_error(str(exc))}), update_modified=False)
