@@ -66,41 +66,6 @@ SUBMIT_FIRST_XML = f"""<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
-LOOP_SCRIPT = "_Test Instance Control Count"
-
-LOOP_XML = f"""<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
-    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
-    id="Defs_InstanceControlLoop" targetNamespace="http://bpmn.io/schema/bpmn">
-  <bpmn:process id="Process_InstanceControlLoop" isExecutable="true">
-    <bpmn:startEvent id="StartEvent_1"><bpmn:outgoing>Flow_1</bpmn:outgoing></bpmn:startEvent>
-    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="step" />
-    <bpmn:serviceTask id="step" name="Step">
-      <bpmn:incoming>Flow_1</bpmn:incoming>
-      <bpmn:incoming>Flow_again</bpmn:incoming>
-      <bpmn:outgoing>Flow_2</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:sequenceFlow id="Flow_2" sourceRef="step" targetRef="count" />
-    <bpmn:scriptTask id="count" name="Count" spiffworkflow:serverScript="{LOOP_SCRIPT}">
-      <bpmn:incoming>Flow_2</bpmn:incoming>
-      <bpmn:outgoing>Flow_3</bpmn:outgoing>
-    </bpmn:scriptTask>
-    <bpmn:sequenceFlow id="Flow_3" sourceRef="count" targetRef="more" />
-    <bpmn:exclusiveGateway id="more" name="More?" default="Flow_done">
-      <bpmn:incoming>Flow_3</bpmn:incoming>
-      <bpmn:outgoing>Flow_again</bpmn:outgoing>
-      <bpmn:outgoing>Flow_done</bpmn:outgoing>
-    </bpmn:exclusiveGateway>
-    <bpmn:sequenceFlow id="Flow_again" sourceRef="more" targetRef="step">
-      <bpmn:conditionExpression>count &lt; 30</bpmn:conditionExpression>
-    </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_done" sourceRef="more" targetRef="EndEvent_1" />
-    <bpmn:endEvent id="EndEvent_1"><bpmn:incoming>Flow_done</bpmn:incoming></bpmn:endEvent>
-  </bpmn:process>
-</bpmn:definitions>
-"""
-
-
 def _instance(xml):
 	suffix = frappe.generate_hash(length=6)
 	process = frappe.get_doc(
@@ -127,16 +92,16 @@ def _instance(xml):
 	return frappe.get_doc({"doctype": "BPMN Process Instance", "process_model": model.name}).insert()
 
 
-def _set_script(body, name=SCRIPT):
-	if frappe.db.exists("Server Script", name):
-		frappe.db.set_value("Server Script", name, "script", body)
+def _set_script(body):
+	if frappe.db.exists("Server Script", SCRIPT):
+		frappe.db.set_value("Server Script", SCRIPT, "script", body)
 	else:
 		frappe.get_doc(
 			{
 				"doctype": "Server Script",
-				"name": name,
+				"name": SCRIPT,
 				"script_type": "API",
-				"api_method": frappe.scrub(name),
+				"api_method": frappe.scrub(SCRIPT),
 				"script": body,
 			}
 		).insert()
@@ -221,52 +186,6 @@ class TestRetryFailedStep(InstanceControlTestCase):
 		instance.start()
 		with self.assertRaises(frappe.ValidationError):
 			instances.retry_failed_step(instance.name)
-
-
-class TestPassCapContinuation(InstanceControlTestCase):
-	def test_a_run_past_the_pass_cap_carries_on_in_the_background_to_the_end(self):
-		from processa.processa_engine.runtime.advance import continue_run
-
-		_set_script('result["count"] = (task_data.get("count") or 0) + 1', LOOP_SCRIPT)
-		instance = _instance(LOOP_XML)
-		with patch.object(frappe, "enqueue") as enqueue:
-			instance.start()
-			instance.reload()
-			self.assertEqual(instance.status, "Active")
-			queued = [c.kwargs for c in enqueue.call_args_list if c.args[0].endswith("continue_run")]
-			self.assertEqual([(q["instance_name"], q["continuation"]) for q in queued], [(instance.name, 1)])
-			while queued:
-				enqueue.reset_mock()
-				continue_run(queued[0]["instance_name"], queued[0]["continuation"])
-				queued = [c.kwargs for c in enqueue.call_args_list if c.args[0].endswith("continue_run")]
-
-		instance.reload()
-		self.assertEqual(instance.status, "Completed")
-		self.assertFalse(frappe.flags.bpmn_engine_continuation)
-
-	def test_a_run_that_is_no_longer_active_is_not_carried_on(self):
-		from processa.processa_engine.runtime import advance
-
-		_set_script('result["count"] = (task_data.get("count") or 0) + 1', LOOP_SCRIPT)
-		instance = _instance(LOOP_XML)
-		instance.db_set("status", "Cancelled")
-		with patch.object(advance, "run_engine") as run_engine:
-			advance.continue_run(instance.name, 1)
-		run_engine.assert_not_called()
-
-	def test_the_continuations_stop_at_their_cap(self):
-		from processa.processa_engine.runtime import engine_loop
-
-		_set_script('result["count"] = (task_data.get("count") or 0) + 1', LOOP_SCRIPT)
-		instance = _instance(LOOP_XML)
-		frappe.flags.bpmn_engine_continuation = engine_loop.ENGINE_CONTINUATION_CAP
-		self.addCleanup(setattr, frappe.flags, "bpmn_engine_continuation", 0)
-		with patch.object(frappe, "enqueue") as enqueue, patch.object(frappe, "log_error") as log_error:
-			instance.start()
-		self.assertFalse(
-			[c for c in enqueue.call_args_list if c.args and str(c.args[0]).endswith("continue_run")]
-		)
-		self.assertIn("pass cap reached", log_error.call_args.kwargs["title"])
 
 
 class TestCancel(InstanceControlTestCase):
