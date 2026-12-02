@@ -20,6 +20,24 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+describe("seed records", () => {
+	it("sends only rows with a value, and leaves the key out when there are none", () => {
+		const { ir, settings } = make("Vehicle Type");
+		expect(ir.currentIr()).not.toHaveProperty("seed_records");
+		settings.seedRecords.value = [{ vehicle_type: "Sedan", wheels: "" }, {}];
+		expect(ir.currentIr().seed_records).toEqual([{ vehicle_type: "Sedan" }]);
+	});
+
+	it("keeps the records on screen through an agent turn that does not mention them", () => {
+		const { ir, settings } = make("Vehicle Type");
+		settings.seedRecords.value = [{ vehicle_type: "Sedan" }];
+		ir.loadIr({ doctype_name: "Vehicle Type", fields: [] });
+		expect(settings.seedRecords.value).toEqual([{ vehicle_type: "Sedan" }]);
+		ir.loadIr({ doctype_name: "Vehicle Type", fields: [], seed_records: [{ vehicle_type: "SUV" }] });
+		expect(settings.seedRecords.value).toEqual([{ vehicle_type: "SUV" }]);
+	});
+});
+
 describe("currentIr", () => {
 	it("sends no app or module until the user picks them, and writes settings as 0/1 and numbers", () => {
 		const { ir } = make("  Vehicle ");
@@ -231,11 +249,7 @@ describe("settings", () => {
 	it("shows the child-table settings only for a child table", () => {
 		const { settings } = make();
 		const keys = () =>
-			settings.settingsSections.value.flatMap((s) =>
-				(s.show === false ? [] : s.fields)
-					.filter((f) => f.show !== false)
-					.map((f) => f.key),
-			);
+			settings.settingsSections.value.flatMap((s) => s.columns.flat().map((f) => f.key));
 		expect(keys()).toContain("is_submittable");
 		expect(keys()).not.toContain("editable_grid");
 		settings.isChild.value = true;

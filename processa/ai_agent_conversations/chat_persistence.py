@@ -1,17 +1,16 @@
 """
 Chat persistence helpers for Logix and ProsAlly.
 
-Stores conversation history in the shared Chat Conversation / Chat Message
-DocTypes (owned by onefm_mcp).  Each conversation is tagged with an
-``agent_mode`` ("Logix" or "ProsAlly") so that queries by one agent never
-surface chats from the other — or from Lumina.
-
-Ephemeral session state (not conversation history) stays in Redis for speed.
+Stores conversation history in processa's Chat Conversation / Chat Message DocTypes.
+Each conversation stores the ``agent_mode`` string it was created with.
+A conversation's structured state lives in Chat Session State (see session_state.py).
 """
 
 import json
+import re
 
 import frappe
+from frappe.desk.doctype.tag.tag import DocTags
 
 
 # ── Conversation management ────────────────────────────────────────────────────
@@ -172,6 +171,112 @@ def _save_message(
 	return msg_doc.name
 
 
+# Repeated replies
+
+REPEAT_TAG = "repeat_reply"
+REPEAT_ASK = re.compile(
+	r"\b(?:say|tell me|repeat|show me)\s+(?:that|it|this)\b"
+	r"|\brepeat (?:yourself|your (?:last |previous )?(?:answer|reply|message))\b"
+	r"|\b(?:again|once more|one more time)\s*[?.!]*$"
+	r"|\bcome again\b",
+	re.IGNORECASE,
+)
+REPEAT_ONLY = re.compile(
+	r"(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
+	r"(?:(?:say|tell\s+me)\s+(?:that|it|this)\s+(?:again|once\s+more|one\s+more\s+time)"
+	r"|repeat\s+(?:that|it|this|yourself|your\s+(?:last\s+|previous\s+)?(?:answer|reply|message))"
+	r"(?:\s+(?:again|once\s+more|one\s+more\s+time))?"
+	r"|say\s+again|come\s+again)"
+	r"(?:\s+please)?\s*[?.!]*",
+	re.IGNORECASE,
+)
+REPLY_WORDS = ("intent", "response", "options", "action_intent")
+ASK_PREVIEW_CHARS = 120
+
+
+def guard_repeated_reply(doc, method=None):
+	"""before_insert on a Bot Chat Message: a reply the same as the last one says what is missing instead.
+	The run that produced it is tagged repeat_reply. A user who asked only for a repeat gets the last reply
+	again, unless the new reply made something. An error reply is left as it is."""
+	if doc.message_type != "Bot" or not doc.conversation:
+		return
+	rows = frappe.get_all(
+		"Chat Message",
+		filters={"conversation": doc.conversation, "message_type": ["in", ["User", "Bot"]]},
+		fields=["message_type", "text", "metadata", "creation"],
+		order_by="creation desc",
+		limit_page_length=2,
+	)
+	if len(rows) < 2 or rows[0].message_type != "User" or rows[1].message_type != "Bot":
+		return
+	asked, previous = rows
+	meta = dict(_parsed_metadata(doc.metadata))
+	if meta.get("intent") == "ERROR":
+		return
+	previous_meta = _parsed_metadata(previous.metadata)
+	result = meta["agent_result"] if isinstance(meta.get("agent_result"), dict) else {}
+	made = [key for key, value in result.items() if value and key not in REPLY_WORDS]
+	only_repeat = REPEAT_ONLY.fullmatch((asked.text or "").strip())
+	if only_repeat and not made and previous_meta.get("intent") != "ERROR":
+		doc.text = previous.text
+		doc.metadata = json.dumps(previous_meta, default=str) if previous_meta else None
+		return
+	if REPEAT_ASK.search((asked.text or "").strip()):
+		return
+	repeated = previous_meta.get(REPEAT_TAG) or {}
+	if _reply_key(doc.text, meta) != _reply_key(repeated.get("text") or previous.text, previous_meta):
+		return
+	_replace_repeat(doc, meta, asked.text, again=bool(repeated))
+	_tag_turn_run(doc.conversation, asked.creation)
+
+
+def _replace_repeat(doc, meta: dict, asked_text: str, again: bool) -> None:
+	"""Swap the reply text for what is missing, keeping the original text in the metadata."""
+	ask = " ".join((asked_text or "").split())
+	ask = ask if len(ask) <= ASK_PREVIEW_CHARS else ask[:ASK_PREVIEW_CHARS].rsplit(" ", 1)[0] + "..."
+	if again:
+		text = frappe._(
+			'I still cannot do "{0}" with what I have. Give me the detail I am missing, for example the '
+			"step, field or record it is about, or ask for something different."
+		).format(ask)
+	else:
+		text = frappe._(
+			'I cannot do "{0}" with what I have, so my answer would be the same as my last one. Tell me '
+			"what is missing, for example the step, field or record it is about, or ask for something different."
+		).format(ask)
+	meta[REPEAT_TAG] = {"text": doc.text}
+	if isinstance(meta.get("agent_result"), dict) and "response" in meta["agent_result"]:
+		meta["agent_result"]["response"] = text
+	doc.text = text
+	doc.metadata = json.dumps(meta, default=str)
+
+
+def _reply_key(text: str, meta: dict) -> tuple:
+	"""What makes two replies the same: their words, and everything they carry besides the words."""
+	payload = dict(meta["agent_result"]) if isinstance(meta.get("agent_result"), dict) else {}
+	payload.pop("response", None)
+	return " ".join((text or "").split()).lower(), json.dumps(payload, sort_keys=True, default=str)
+
+
+def _tag_turn_run(conversation: str, turn_started) -> None:
+	"""Tag repeat_reply on the run of the conversation's live instance that answered this turn."""
+	instance = frappe.db.get_value(
+		"BPMN Process Instance",
+		{"context_doctype": "Chat Conversation", "context_docname": conversation, "status": "Active"},
+		"name",
+	)
+	if not instance:
+		return
+	run = frappe.db.get_value(
+		"AI Agent Run",
+		{"instance": instance, "creation": [">=", turn_started]},
+		"name",
+		order_by="creation desc",
+	)
+	if run:
+		DocTags("AI Agent Run").add(run, REPEAT_TAG)
+
+
 # ── History loading ────────────────────────────────────────────────────────────
 
 def load_history(conversation_name: str, limit: int = 30, before: str = None) -> list[dict]:
@@ -250,41 +355,3 @@ def _parsed_metadata(raw) -> dict:
 	except Exception:
 		return {}
 	return parsed if isinstance(parsed, dict) else {}
-
-
-# ── Conversation state (stays in Redis — ephemeral per-session) ────────────────
-
-def get_or_create_state(conversation_name: str, initial_data: dict | None = None) -> dict:
-	"""
-	Return the Chat Conversation State for *conversation_name*, creating one if
-	it doesn't exist yet.  Returns the parsed state_data as a dict.
-
-	NOTE: State is ephemeral per-session data (e.g. the current step in a
-	multi-step agent flow).  It is intentionally kept in Redis for speed.
-	"""
-	state_dict = frappe.cache.get_value(f"chat_state:{conversation_name}")
-	if state_dict:
-		return state_dict.get("state_data") or {}
-
-	data = initial_data or {}
-	new_state = {
-		"conversation": conversation_name,
-		"state_data": data,
-		"iteration": 0,
-		"last_checkpoint": frappe.utils.now_datetime().isoformat(),
-	}
-	frappe.cache.set_value(f"chat_state:{conversation_name}", new_state)
-	return data
-
-
-def update_state(conversation_name: str, data: dict) -> None:
-	"""Overwrite the state_data for a conversation's Chat Conversation State."""
-	state_dict = frappe.cache.get_value(f"chat_state:{conversation_name}")
-	if not state_dict:
-		state_dict = {
-			"conversation": conversation_name,
-			"iteration": 0,
-		}
-	state_dict["state_data"] = data
-	state_dict["last_checkpoint"] = frappe.utils.now_datetime().isoformat()
-	frappe.cache.set_value(f"chat_state:{conversation_name}", state_dict)

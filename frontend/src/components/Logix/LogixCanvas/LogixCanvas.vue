@@ -546,24 +546,23 @@ const logixTurnContext = computed(() => ({
 	process_context: props.processContext || null,
 }));
 
-async function onLogixCardAction({ name, action, value, payload }) {
+async function onLogixCardAction({ name, action, value, payload, confirm, fail }) {
 	if (name === "onefm.test_cases" && action === "run-test") {
 		await runTestCase(payload);
 		return;
 	}
 	if (name !== "onefm.script_diff" || action !== "apply-script") return;
 	const code = value.modified_script || "";
-	if (!code) return;
-	// Same editor handoff as the legacy approve_modify / approve_create
-	// handlers: set the canvas, mark dirty, save through the one path that
-	// owns naming, linking and version history.
+	if (!code) return fail("The proposed script is empty, so nothing was applied.");
+	// Set the canvas, mark dirty, and save through the one path that owns
+	// naming, linking and version history.
 	if (value.mode === "CREATE" && value.suggested_name && !canvasScriptName.value) {
 		canvasScriptName.value = value.suggested_name;
 	}
 	canvasCode.value = code;
-	isDirty.value = true;
-	isSaved.value = false;
+	isDirty.value = true; isSaved.value = false;
 	await saveScript();
+	isSaved.value ? confirm() : fail(saveError.value || "The script was not saved, so nothing was applied.");
 }
 
 // The TestCaseCard renders and requests; the host owns the linked-script name, so it starts the run.

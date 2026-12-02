@@ -1,8 +1,9 @@
 <script setup>
-import { inject, toRef } from "vue";
+import { inject, ref, toRef } from "vue";
 import { Icon } from "@iconify/vue";
 import FormattingToolbar from "@/components/Editor/FormattingToolbar/FormattingToolbar.vue";
 import CommentToolButton from "@/components/Editor/CommentToolButton/CommentToolButton.vue";
+import KeyboardShortcutsModal from "@/components/Editor/KeyboardShortcutsModal/KeyboardShortcutsModal.vue";
 import { EDITOR_KEY } from "@/composables/Editor/useEditorState";
 
 const ed = inject(EDITOR_KEY);
@@ -26,6 +27,7 @@ const {
 	toolbarEl,
 	undo,
 } = ed;
+const showShortcutsModal = ref(false);
 </script>
 
 <template>
@@ -143,6 +145,16 @@ const {
 				{{ saveStatusText }}
 			</div>
 
+			<!-- Keyboard shortcuts reference, available in read-only mode too -->
+			<button
+				title="Keyboard Shortcuts"
+				aria-label="Keyboard Shortcuts"
+				class="p-1.5 flex items-center justify-center rounded hover:bg-gray-100 text-gray-700 transition-colors shrink-0"
+				@click="showShortcutsModal = true"
+			>
+				<Icon icon="lucide:keyboard" class="w-4 h-4" />
+			</button>
+
 			<!-- ProsAlly Toggle Button - hidden while read-only, since any
 		     diagram it generates would be discarded by the change guard. -->
 			<button
@@ -160,6 +172,8 @@ const {
 				<span class="bpmn-toolbar-label hidden sm:inline">ProsAlly</span>
 			</button>
 		</div>
+
+		<KeyboardShortcutsModal v-model="showShortcutsModal" />
 	</div>
 </template>
 

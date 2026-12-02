@@ -7,7 +7,7 @@ const { frappeRequest } = await import("frappe-ui");
 const { useDocuAutosave } = await import("../../src/composables/Docu/useDocuAutosave.js");
 
 const API = "/api/method/processa.api.docu.";
-const IR = { doctype_name: "Vehicle", fields: [] };
+const IR = { doctype_name: "Vehicle", fields: [], links: [] };
 let store;
 
 function make(overrides = {}) {

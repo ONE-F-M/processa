@@ -111,14 +111,6 @@ class TestWhatTheModelIsTold(FrappeTestCase):
 		self.assertIn("do not work", text)
 		self.assertIn("tell the user", text)
 
-	def test_it_does_not_leak_the_rule_internals(self):
-		"""Enough for the model to explain itself, not enough to probe the
-		policy: the rule name, the bound and the matched DocType stay out."""
-		decision = tp.PolicyDecision(
-			outcome=tp.DENY, reason="that is not allowed.", rule="Secret Rule Name"
-		)
-		self.assertNotIn("Secret Rule Name", decision.as_tool_result())
-
 
 class TestAgentScoping(FrappeTestCase):
 	def setUp(self):

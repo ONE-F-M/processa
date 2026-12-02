@@ -289,7 +289,6 @@ processa.patches.v1_0.bug_agents_report_not_reproducible_and_keep_discipline #11
 processa.patches.v1_0.orchestrator_brief_shows_the_branch_left_by_an_earlier_attempt #11-10-2026 the Orchestrator's brief lists the commits and files an earlier attempt left on the Work Item's branch, so a retry continues from them
 processa.patches.v1_0.add_agent_sandbox_run_tests_and_pull_request_operations #13-10-2026 the agent_sandbox connector gets the run_tests and open_pull_request operations the agent maps call, on sites that only had the old dispatch operation
 processa.patches.v1_0.prosally_generate_process_splits_cut_off_phases #14-10-2026 ProsAlly - Tool Generate Process splits a cut-off phase in two instead of failing a large process, skips the full attempt for requests over 25 elements and records cut-off calls as TRUNCATED steps
-processa.patches.v1_0.apply_reviewed_memory_cleanup #14-10-2026 the reviewed AI Memory clean-up (delete, retire, make personal, keep, and move the rules that belong in skills and prompts into them)
 processa.patches.v1_0.replace_dead_ai_models #14-10-2026 agents, nightly grading and compaction move off AI Models whose key is rejected, the stale needs-attention messages are cleared and the shape links use the configuration name exactly
 processa.patches.v1_0.lucrusher_retries_a_failed_fetch #14-10-2026 LuCrusher keeps a failed Lucidchart fetch as last_fetch_error instead of a fetched document, allows a retry, skips the topology skill and names the Lucid account to share with on a 403
 processa.patches.v1_0.prosally_scope_modify_to_subprocess #14-10-2026 ProsAlly changes the inside of the sub-process a request names or has open, compiles intermediate events and sub-process steps, and says plainly when a modify changed nothing
@@ -424,6 +423,46 @@ processa.patches.v1_0.logix_reads_step_functions #24-11-2026 Logix lists the fun
 processa.patches.v1_0.star_import_row_on_dynamic_code #24-11-2026 the Dynamic code and reflection category lists import_star, so star imports stay flagged once syntax checks follow the category rows
 processa.patches.v1_0.logix_review_keeps_kept_lines #24-11-2026 Logix's review step puts back lines the writer kept from the existing script, so the reply matches the diff
 processa.patches.v1_0.logix_library_functions_drop_the_underscore #24-11-2026 Logix drops a leading underscore when it moves a function into a library, so import_script can hand it over
+processa.patches.v1_0.ai_models_mark_effort_support #25-11-2026 Support Effort is ticked on the Claude AI Models that accept all five effort levels
+processa.patches.v1_0.lift_max_tokens_to_thinking_minimum #25-11-2026 Max Tokens is raised to Minimum Tokens When Thinking on agents whose AI Model thinks
+processa.patches.v1_0.set_stage_effort #25-11-2026 ProsAlly generate, modify and operation stages and the Logix writers, test writer and reviewer run at effort high, the classifiers at low, where no effort is set
+processa.patches.v1_0.seed_prosally_gateway_conditions_case #25-11-2026 ProsAlly Regressions gains the Overtime Request lifecycle, whose gateways must test actions and script results in Python
+processa.patches.v1_0.seed_prosally_update_field_values_case #25-11-2026 ProsAlly Regressions gains the Maintenance Work Order lifecycle, whose Update Field rows must hold only values the fields accept
+processa.patches.v1_0.logix_library_script_contract #26-11-2026 Logix writes and reviews a script in a Libraries box against a library contract and does not try it on a record
+processa.patches.v1_0.add_logix_library_script_eval_case #26-11-2026 Logix - Baseline gains a case that a library script defines functions only
+processa.patches.v1_0.prosally_keeps_the_libraries_box #26-11-2026 ProsAlly sets a map's Libraries box aside while it changes or regenerates the diagram and puts it back below the flow
+processa.patches.v1_0.add_prosally_library_question_case #26-11-2026 ProsAlly - Baseline gains a case where ProsAlly names the map's library scripts
+processa.patches.v1_0.logix_library_contract_def_only #26-11-2026 Logix's library contract and writer prompt say a library holds only def statements, as the deploy check enforces
+processa.patches.v1_0.logix_helpers_move_to_libraries #26-11-2026 the Logix map gets Lib Replies and Lib DocType Sources in a Libraries box and its scripts load the helpers from them
+processa.patches.v1_0.docu_helpers_move_to_library #26-11-2026 the Docu map gets Lib Schema in a Libraries box and its scripts load the schema helpers from it
+processa.patches.v1_0.docu_tools_move_to_library #26-11-2026 Docu DocType tools, read_doctype_definition, keep_unrequested_fields and timed load from Lib Schema
+processa.patches.v1_0.give_specialists_their_own_agent_user #25-11-2026 a coding agent that shared another agent's user gets its own
+processa.patches.v1_0.lucrusher_helpers_move_to_library #26-11-2026 the LuCrusher map gets Lib Codebase in a Libraries box and its codebase scripts load from it
+processa.patches.v1_0.docu_library_loads_before_first_use #26-11-2026 Docu scripts load Lib Schema above the first line that uses it
+processa.patches.v1_0.prosally_libraries_box_approval #26-11-2026 Generate Process and Modify Process get an Approved request for the Libraries box helpers
+processa.patches.v1_0.prosally_replies_move_to_library #26-11-2026 the ProsAlly map gets Lib Replies in a Libraries box and its scripts load the reply helpers from it
+processa.patches.v1_0.prosally_ir_move_to_library #26-11-2026 the ProsAlly Libraries box gets Lib IR and the scripts load the IR helpers from it
+processa.patches.v1_0.prosally_map_xml_move_to_library #26-11-2026 the ProsAlly Libraries box gets Lib Map XML, the scripts load the map XML helpers from it and their approvals are shipped
+processa.patches.v1_0.platform_helpers_move_to_libraries #26-11-2026 Logix debug stage helpers and LuCrusher document search move into libraries on their maps with their approvals shipped
+processa.patches.v1_0.prosally_stage_replies_move_to_library #26-11-2026 the ProsAlly Libraries box gets Lib Stage Replies, the scripts load the stage reply helpers from it and their approvals are shipped
+processa.patches.v1_0.prosally_context_move_to_library #26-11-2026 the ProsAlly Libraries box gets Lib Context, the scripts load the context helpers from it and their approvals are shipped
+processa.patches.v1_0.prosally_layout_move_to_library #26-11-2026 the ProsAlly Libraries box gets Lib Layout, the scripts load the layout helpers from it and their approvals, subprocess included, are shipped
+processa.patches.v1_0.prosally_stage_replies_library_refresh #26-11-2026 ProsAlly Lib Stage Replies takes the lint and model call code it was missing
+processa.patches.v1_0.libraries_chunk_word_count_refresh #27-11-2026 LuCrusher Lib DMS and ProsAlly Lib Context and Lib Stage Replies take the document chunk fix for search_dms_documents
+processa.patches.v1_0.prosally_operations_libraries_refresh #01-12-2026 ProsAlly Lib IR, Lib Map XML, Lib Layout and Lib Replies read a step listed in no lane into its neighbour's lane, take a lane by its name and say when a condition was already set
+processa.patches.v1_0.prosally_stage_replies_scoped_confirmation #28-11-2026 ProsAlly Lib Stage Replies answers a yes that has nothing to confirm and keeps the clarifier's options to the open map
+processa.patches.v1_0.docu_writes_seed_records #30-11-2026 Docu can design starting records for a master or Select-option DocType: the library checks them, the writer and classifier know the seed_records key
+processa.patches.v1_0.docu_delete_doctype_scripts #30-11-2026 Docu gets two API scripts that preview and perform the deletion of a custom DocType
+processa.patches.v1_0.docu_rename_doctype_scripts #30-11-2026 Docu gets two API scripts that preview and perform the rename of a custom DocType
+processa.patches.v1_0.prosally_finalize_runs_the_routed_tool #30-11-2026 ProsAlly Finalize runs the redirect or clarify tool that Classify Intent routed to when the model skipped it, and Redirect and Clarify call the same library helpers
+processa.patches.v1_0.docu_link_filters_scripts #30-11-2026 Docu keeps link_filters on a Link field through an API script and the schema library
+processa.patches.v1_0.logix_library_review_skips_dry_run_refresh #30-11-2026 Logix's Review Script skips the dry run for a library where it checks the Python block first
+processa.patches.v1_0.docu_document_links_scripts #30-11-2026 Docu keeps Document Links on a DocType through an API script
+processa.patches.v1_0.add_applied_claim_eval_cases #30-11-2026 Logix and Docu baseline suites gain a case that a reply never says a change is applied before it is
+processa.patches.v1_0.logix_clarifier_uses_what_is_already_known #30-11-2026 Logix's clarify step sees the process facts and earlier turns and is told not to ask what they already answer
+processa.patches.v1_0.add_logix_known_facts_eval_case #30-11-2026 Logix baseline gains a case that the clarifier does not ask what an earlier turn answered
+processa.patches.v1_0.docu_rename_runs_in_background #01-12-2026 Docu renames a DocType as a background job, with a status script the canvas polls
+processa.patches.v1_0.index_doctype_link_fields #01-12-2026 Docu DocType rename does not scan the large Link-to-DocType columns
 processa.patches.v1_0.frontend_agent_names_processa #24-11-2026 the Frontend Agent prompt names processa and processa/frontend/src instead of one_bpmn, so the deploy's one_bpmn check passes
 processa.patches.v1_0.frontend_agent_config_names_processa #24-11-2026 the Frontend Agent configuration prompt names processa, so after_migrate stops writing one_bpmn back onto its map
 processa.patches.v1_0.write_spec_records_assertion_lines #25-11-2026 Write Spec records the assertion lines of the spec it wrote, so Run Specs finds them and stops answering "No spec was written" on a site that took the older script
