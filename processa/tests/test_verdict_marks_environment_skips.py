@@ -4,7 +4,8 @@ import unittest
 from unittest.mock import patch
 
 from processa.patches.v1_0 import verdict_marks_environment_skips as p
-from processa.tests.test_verdict_carries_checked_failing_and_kind import CRITERIA, PATCHED as BEFORE, run
+from processa.tests.test_verdict_carries_checked_failing_and_kind import CRITERIA, run
+from processa.tests.test_verdict_carries_checked_failing_and_kind import PATCHED as BEFORE
 
 AFTER = p.patched(BEFORE)
 REASON = "environment: no Employee with a Leave Allocation"
