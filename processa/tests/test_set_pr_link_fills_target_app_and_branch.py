@@ -20,7 +20,7 @@ def run_script(pr_url, work_item, repos, task_data=None):
 	frappe.get_all.return_value = repos
 	frappe.get_meta.return_value.get_field.return_value = SimpleNamespace(options=OPTIONS)
 	script = ORIGINAL + p.FILL
-	exec(compile(script, "set_pr_link", "exec"), {"frappe": frappe, "pr_url": pr_url, "context_docname": "WI-1", "task_data": task_data or {}})
+	exec(compile(script, "set_pr_link", "exec"), {"frappe": frappe, "pr_url": pr_url, "context_docname": "WORKITEM-1", "task_data": task_data or {}})
 	return written
 
 
