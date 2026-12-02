@@ -17,9 +17,20 @@ API = "https://api.github.com"
 # A comment may only go on a pull request of these owners, so a model cannot aim the token at someone else's repository.
 ALLOWED_OWNERS = ("ONE-F-M",)
 MAX_BODY = 60000  # GitHub refuses a comment over 65,536 characters
-CELL_LIMIT = 300
+CELL_LIMIT = 300  # a one-line cell: the routing line and the summary
+CRITERION_LIMIT = 1000
+EVIDENCE_LIMIT = 1500  # what happened, for a Pass or a Fail
+REASON_LIMIT = 600  # what happened, for a Could not test
+CHECKED_LIMIT = 800
+FAILING_LIMIT = 1500
+MIN_EVIDENCE = 300  # a section is cut no shorter than this when the comment is too long
 _PR_URL = re.compile(r"\Ahttps://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/(\d+)/?\Z")
 _RESULTS = ("Pass", "Fail", "Could not test")
+_KIND_TEXT = {
+	"environment": "the test site was not ready, for example data it needs was missing",
+	"not_testable": "this cannot be tested in the sandbox",
+	"agent_failure": "the test run did not produce a check that proves it",
+}
 
 
 class GitHubCommentError(Exception):
@@ -36,32 +47,104 @@ def _criterion_id(criterion):
 	return re.sub(r"\s+", "", match.group(1)).upper() if match else _cell(criterion, 40)
 
 
+def _safe(text, limit):
+	"""Model-written text made safe for a comment: cut to limit, tags cannot close a block, an @name cannot notify anyone.
+	Line breaks are kept."""
+	text = re.sub(r"\n{3,}", "\n\n", str(text or "").replace("\r\n", "\n").replace("\r", "\n").strip())
+	if len(text) > limit:
+		text = text[: limit - 1].rstrip() + "…"
+	text = text.replace("<", "&lt;").replace(">", "&gt;")
+	return re.sub(r"(?<![\w`])@(?=[A-Za-z0-9])", "@​", text)
+
+
+def _fence(text):
+	"""text as a code block whose fence is longer than any run of backticks inside it."""
+	longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+	ticks = "`" * max(3, longest + 1)
+	return f"{ticks}\n{text}\n{ticks}"
+
+
+def _result(v):
+	return v.get("result") if v.get("result") in _RESULTS else "Could not test"
+
+
+def _limit_for(v):
+	return REASON_LIMIT if _result(v) == "Could not test" else EVIDENCE_LIMIT
+
+
+def _section(v, evidence_limit):
+	"""One criterion as an expandable block: the criterion, what was checked, what happened, the failing assertion, the video."""
+	result = _result(v)
+	criterion = str(v.get("criterion") or "")
+	title = re.sub(r"^\s*AC\s*\d+\s*[:.)\-|]?\s*", "", re.sub(r"\s+", " ", criterion)).strip()
+	lines = [
+		f"<details><summary>{_safe(_criterion_id(criterion), 40)} · {result} · {_safe(title, 100)}</summary>",
+		"",
+	]
+	lines += ["**Criterion**", "", _safe(criterion, CRITERION_LIMIT), ""]
+	checked = v.get("checked")
+	if isinstance(checked, (list, tuple)):
+		checked = "\n".join(f"- {str(item).strip()}" for item in checked if str(item or "").strip())
+	if str(checked or "").strip():
+		lines += ["**Checked**", "", _safe(checked, CHECKED_LIMIT), ""]
+	text = (
+		(v.get("reason") or v.get("evidence"))
+		if result == "Could not test"
+		else (v.get("evidence") or v.get("reason"))
+	)
+	if str(text or "").strip():
+		lines += ["**What happened**", "", _safe(text, evidence_limit), ""]
+	kind = _KIND_TEXT.get(v.get("reason_kind"))
+	if kind:
+		lines += [f"**Why it could not be tested:** {kind}.", ""]
+	failing = str(v.get("failing_assertion") or "").strip()
+	if failing and result == "Fail":
+		lines += ["**Failing assertion**", "", _fence(failing[:FAILING_LIMIT]), ""]
+	if v.get("video_url"):
+		lines += ["**Video**", "", str(v["video_url"]).strip(), ""]
+	lines.append("</details>")
+	return "\n".join(lines)
+
+
 def render_comment(summary, routing_reason, verdict, run_id=""):
-	"""The comment text: a first line 'Acceptance test: X of Y criteria passed'; the routing line; a table of criterion, result and
-	evidence; a video URL on its own line under each criterion; and the Could not test reasons. No traces are linked."""
+	"""The comment text: a first line 'Acceptance test: X of Y criteria passed'; the routing line; a table of criterion id and result;
+	then one expandable section per criterion with the full criterion, what was checked, what happened, the failing assertion and
+	the video URL on its own line. A comment over MAX_BODY is shortened by cutting the longest sections first, and says so. No traces
+	are linked."""
 	rows = [v for v in verdict if isinstance(v, dict)]
 	passed = len([v for v in rows if v.get("result") == "Pass"])
-	lines = [f"Acceptance test: {passed} of {len(rows)} criteria passed", ""]
+	head = [f"Acceptance test: {passed} of {len(rows)} criteria passed", ""]
 	if routing_reason:
-		lines += [f"Routing: {_cell(routing_reason, 400)}", ""]
+		head += [f"Routing: {_cell(routing_reason, 400)}", ""]
 	if summary:
-		lines += [_cell(summary, 600), ""]
-	lines += ["| Criterion | Result | Evidence |", "|---|---|---|"]
-	for v in rows:
-		lines.append(f"| {_cell(v.get('criterion'), 120)} | {v.get('result') if v.get('result') in _RESULTS else 'Could not test'} | {_cell(v.get('evidence') or v.get('reason'))} |")
-	videos = [v for v in rows if v.get("video_url")]
-	if videos:
-		lines += ["", "Videos"]
-		for v in videos:
-			lines += ["", f"{_criterion_id(v.get('criterion'))}:", str(v["video_url"]).strip()]
-	untested = [v for v in rows if v.get("result") not in ("Pass", "Fail")]
-	if untested:
-		lines += ["", "Could not test"]
-		lines += [f"- {_criterion_id(v.get('criterion'))}: {_cell(v.get('reason') or v.get('evidence'), 400)}" for v in untested]
-	if run_id:
-		lines += ["", f"<!-- testing-agent run:{re.sub(r'[^A-Za-z0-9_-]', '', str(run_id))} -->"]
-	body = "\n".join(lines)
-	return body if len(body) <= MAX_BODY else body[: MAX_BODY - 40] + "\n\n(comment shortened)"
+		head += [_cell(summary, 600), ""]
+	head += ["| Criterion | Result |", "|---|---|"]
+	head += [f"| {_criterion_id(v.get('criterion'))} | {_result(v)} |" for v in rows]
+	marker = f"<!-- testing-agent run:{re.sub(r'[^A-Za-z0-9_-]', '', str(run_id))} -->" if run_id else ""
+	limits = [_limit_for(v) for v in rows]
+	sections = [_section(v, limit) for v, limit in zip(rows, limits, strict=True)]
+	fixed = len("\n".join(head)) + len(marker) + 200
+	total = fixed + sum(len(s) + 2 for s in sections)
+	while total > MAX_BODY:
+		cuttable = [i for i, limit in enumerate(limits) if limit > MIN_EVIDENCE]
+		if not cuttable:
+			break
+		longest = max(cuttable, key=lambda i: len(sections[i]))
+		limits[longest] = max(MIN_EVIDENCE, limits[longest] // 2)
+		total -= len(sections[longest])
+		sections[longest] = _section(rows[longest], limits[longest])
+		total += len(sections[longest])
+	shortened = len([1 for v, limit in zip(rows, limits, strict=True) if limit < _limit_for(v)])
+	lines = [*head, ""]
+	if shortened:
+		lines += [f"({shortened} sections shortened to fit GitHub's comment size limit)", ""]
+	for section in sections:
+		lines += [section, ""]
+	body = "\n".join(lines).rstrip()
+	room = MAX_BODY - len(marker) - 40
+	if len(body) > room:
+		body = body[:room] + "\n\n(comment shortened)"
+	return body + (f"\n\n{marker}" if marker else "")
 
 
 CONNECTOR = "github"
