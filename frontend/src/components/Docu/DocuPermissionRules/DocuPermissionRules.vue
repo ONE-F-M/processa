@@ -1,6 +1,5 @@
 <template>
-	<div class="dc-settings-section">
-		<div class="dc-settings-title">Permission Rules</div>
+	<DocuSettingsSection title="Permission Rules">
 		<div class="dc-perm-scroll">
 			<table class="dc-perm-table">
 				<thead>
@@ -69,10 +68,11 @@
 			</table>
 		</div>
 		<button class="dc-perm-add" @click="addPermission()">Add Row</button>
-	</div>
+	</DocuSettingsSection>
 </template>
 
 <script setup>
+import DocuSettingsSection from "@/components/Docu/DocuSettingsSection/DocuSettingsSection.vue";
 import { PERMISSION_COLUMNS } from "@/utils/docuSettingsDefs";
 import { useDocu } from "@/composables/Docu/useDocu";
 

@@ -154,7 +154,7 @@ class TestSaveResponsePostsTheError(TurnFixture):
 
 	def test_the_second_turn_posts_the_error_not_turn_ones_reply(self):
 		self._dispatch(
-			ExecutorResult(error_code=ErrorCode.SUCCESS, output="unused"), refusal="Credit balance is too low"
+			ExecutorResult(error_code=ErrorCode.SUCCESS, output="unused"), refusal="Model overloaded"
 		)
 		script = fix.apply_edit(
 			PROSALLY_SAVE_RESPONSE, fix.SAVE_ANCHOR, fix.error_block(BPMN_ID) + fix.SAVE_ANCHOR
@@ -162,7 +162,7 @@ class TestSaveResponsePostsTheError(TurnFixture):
 		message = self._save_response(script, self.task.data)
 		self.assertEqual(
 			message.text,
-			"The AI provider rejected the request: Credit balance is too low. Please try again in a few minutes.",
+			"The AI provider rejected the request: Model overloaded. Please try again in a few minutes.",
 		)
 		self.assertEqual(json.loads(message.metadata)["intent"], "ERROR")
 
@@ -195,12 +195,12 @@ class TestSaveResponsePostsTheError(TurnFixture):
 
 	def test_a_provider_error_keeps_the_provider_reply(self):
 		self._dispatch(
-			ExecutorResult(error_code=ErrorCode.SUCCESS, output="unused"), refusal="Credit balance is too low"
+			ExecutorResult(error_code=ErrorCode.SUCCESS, output="unused"), refusal="Model overloaded"
 		)
 		message = self._save_response(self._reason_script(), self.task.data)
 		self.assertEqual(
 			message.text,
-			"The AI provider rejected the request: Credit balance is too low. Please try again in a few minutes.",
+			"The AI provider rejected the request: Model overloaded. Please try again in a few minutes.",
 		)
 
 

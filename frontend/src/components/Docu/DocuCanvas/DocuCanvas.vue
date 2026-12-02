@@ -8,6 +8,14 @@
 						<span class="dc-subtitle">DocType Builder</span>
 						<span v-if="dtName" class="dc-dt-chip" :title="dtName">{{ dtName }}</span>
 					</div>
+					<button
+						v-if="canDeleteSaved"
+						class="dc-icon-btn"
+						:title="__('Delete DocType')"
+						@click="showDelete = true"
+					>
+						<Icon icon="lucide:trash-2" class="w-4 h-4" />
+					</button>
 					<button class="dc-icon-btn" title="Close" @click="emit('close')">
 						<Icon icon="lucide:x" class="w-4 h-4" />
 					</button>
@@ -54,6 +62,7 @@
 										@focus="selectForm()"
 									/>
 								</div>
+								<DocuRename />
 							</div>
 							<DocuFormCanvas />
 						</template>
@@ -63,29 +72,48 @@
 				</div>
 				<DocuChangesPreview />
 				<DocuApplyBar />
+				<DocuDeleteDialog
+					v-model="showDelete"
+					:doctype="savedName"
+					@deleted="onDeleted"
+				/>
 			</div>
 		</div>
 	</Teleport>
 </template>
 
 <script setup>
-import { getCurrentScope, nextTick, onBeforeUnmount, onMounted, provide, watch } from "vue";
+import {
+	computed,
+	getCurrentScope,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	provide,
+	ref,
+	watch,
+} from "vue";
 import { Icon } from "@iconify/vue";
 import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
 import DocuApplyBar from "@/components/Docu/DocuApplyBar/DocuApplyBar.vue";
 import DocuChangesPreview from "@/components/Docu/DocuChangesPreview/DocuChangesPreview.vue";
+import DocuDeleteDialog from "@/components/Docu/DocuDeleteDialog/DocuDeleteDialog.vue";
 import DocuFormCanvas from "@/components/Docu/DocuFormCanvas/DocuFormCanvas.vue";
 import DocuPropertiesPanel from "@/components/Docu/DocuPropertiesPanel/DocuPropertiesPanel.vue";
+import DocuRename from "@/components/Docu/DocuRename/DocuRename.vue";
 import DocuSettingsView from "@/components/Docu/DocuSettingsView/DocuSettingsView.vue";
 import { DOCU_KEY } from "@/composables/Docu/useDocu";
 import { useDocuAutosave } from "@/composables/Docu/useDocuAutosave";
 import { useDocuChat } from "@/composables/Docu/useDocuChat";
 import { useDocuHistory } from "@/composables/Docu/useDocuHistory";
 import { useDocuIr } from "@/composables/Docu/useDocuIr";
+import { useDocuRename } from "@/composables/Docu/useDocuRename";
 import { useDocuSettings } from "@/composables/Docu/useDocuSettings";
 import { useDocuTree } from "@/composables/Docu/useDocuTree";
 import { cardRegistry } from "@/utils/cardRegistry";
 import { serverMessage } from "@/utils/serverMessage.js";
+
+const __ = window.__ && typeof window.__ === "function" ? window.__ : (s) => s;
 
 const props = defineProps({
 	element: { type: Object, default: null },
@@ -94,7 +122,7 @@ const props = defineProps({
 	processContext: { type: Object, default: null },
 	open: { type: Boolean, default: true },
 });
-const emit = defineEmits(["close", "applied"]);
+const emit = defineEmits(["close", "applied", "deleted"]);
 const scope = getCurrentScope();
 
 const settings = useDocuSettings({ doctype: props.doctype, onChange });
@@ -122,13 +150,38 @@ const chat = useDocuChat({
 	autosave,
 });
 
-provide(DOCU_KEY, { ...settings, ...tree, ...ir, ...autosave, ...chat });
+const rename = useDocuRename({
+	dtName: settings.dtName,
+	appliedName: ir.appliedName,
+	baseModified: ir.baseModified,
+	flushAutosave: autosave.flushAutosave,
+	emit,
+});
+
+provide(DOCU_KEY, { ...settings, ...tree, ...ir, ...autosave, ...chat, ...rename });
 
 const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, loadRoles, loadModules } =
 	settings;
 const { view, tabs, selectForm, buildTree } = tree;
 const { canChange } = autosave;
 const { docuTurnContext, hostContextLine, onDocuCardAction } = chat;
+
+// Only a DocType that already exists on the site can be deleted; the server decides whether it may be.
+const showDelete = ref(false);
+const savedName = computed(() => ir.appliedName.value || props.doctype || "");
+const canDeleteSaved = computed(() => canChange.value && Boolean(savedName.value));
+
+function onDeleted(res) {
+	// Stop saving first: a pending autosave would create the DocType again.
+	autosave.stopTimers();
+	try {
+		localStorage.removeItem(`docu-unsaved:${savedName.value}`);
+	} catch {
+		/* storage blocked - nothing to clear */
+	}
+	emit("deleted", res);
+	emit("close");
+}
 
 // Show a failed reload in the save bar.
 async function reloadAfterTurn() {
@@ -210,5 +263,8 @@ onMounted(async () => {
 body.docu-open #headlessui-portal-root {
 	position: relative;
 	z-index: 2100;
+}
+body.docu-open .dialog-overlay {
+	z-index: 2100 !important;
 }
 </style>

@@ -36,10 +36,16 @@ def _property_to_gemini_schema(info: dict) -> types.Schema:
 	"""Convert one JSON Schema property (type/description/enum/items) to a Gemini Schema - preserves enum and
 	array item types instead of flattening everything to a bare string."""
 	json_type = info.get("type", "string")
+	nullable = False
+	if isinstance(json_type, list):
+		nullable = "null" in json_type
+		json_type = next((t for t in json_type if t != "null"), "string")
 	kwargs = {
 		"type": _JSON_TYPE_TO_GEMINI.get(json_type, types.Type.STRING),
 		"description": info.get("description", ""),
 	}
+	if nullable:
+		kwargs["nullable"] = True
 	if info.get("enum"):
 		kwargs["enum"] = info["enum"]
 	if json_type == "array":
@@ -108,7 +114,10 @@ class GeminiAdapter(BaseLLMAdapter):
 						types.Part(
 							function_call=types.FunctionCall(
 								name=c.get("name", ""), args=c.get("arguments") or {}
-							)
+							),
+							thought_signature=base64.b64decode(c["thought_signature"])
+							if c.get("thought_signature")
+							else None,
 						)
 					)
 				contents.append(types.Content(role="model", parts=parts))
@@ -157,6 +166,7 @@ class GeminiAdapter(BaseLLMAdapter):
 				id=f"{p.function_call.name}::{i}",
 				name=p.function_call.name,
 				arguments=dict(p.function_call.args) if p.function_call.args else {},
+				thought_signature=base64.b64encode(p.thought_signature).decode() if p.thought_signature else "",
 			)
 			for i, p in enumerate(fn_call_parts)
 		]

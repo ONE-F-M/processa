@@ -85,9 +85,17 @@ export function resolveNodeLanes(ir, lanes, adjOut, adjInn) {
 // the IR has no lanes, otherwise the array to hang on the process.
 export function buildLaneSets(moddle, ir, elementById) {
   if (!(ir.lanes && ir.lanes.length)) return undefined;
+  const adjOut = new Map();
+  const adjInn = new Map();
+  for (const f of ir.flows || []) {
+    adjOut.set(f.from, (adjOut.get(f.from) || []).concat(f.to));
+    adjInn.set(f.to, (adjInn.get(f.to) || []).concat(f.from));
+  }
+  // A gateway the compiler added has no lane of its own, so it is listed in the lane it is drawn in.
+  const laneOf = resolveNodeLanes(ir, ir.lanes, adjOut, adjInn);
   const laneEls = ir.lanes.map((lane) => {
     const flowNodeRef = (ir.nodes || [])
-      .filter((n) => n.lane === lane.id)
+      .filter((n) => laneOf.get(n.id) === lane.id)
       .map((n) => elementById.get(n.id))
       .filter(Boolean);
     return moddle.create("bpmn:Lane", {

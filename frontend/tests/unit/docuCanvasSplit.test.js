@@ -12,6 +12,7 @@ const COMPOSABLES = [
 	"useDocuChat",
 	"useDocuHistory",
 	"useDocuIr",
+	"useDocuRename",
 	"useDocuSettings",
 	"useDocuTree",
 ].map((name) => `composables/Docu/${name}.js`);
@@ -34,12 +35,18 @@ describe("DocuCanvas split", () => {
 			"DocuSettingsView",
 			"DocuPermissionRules",
 			"DocuPropertiesPanel",
+			"DocuRename",
+			"DocuLinkFilters",
+			"DocuDeleteDialog",
+			"DocuSeedRecords",
+			"DocuDocumentLinks",
+			"DocuSettingsSection",
 		]) {
 			expect(PART_DIRS, part).toContain(part);
 			const files = readdirSync(new URL(`${DOCU_DIR}${part}/`, src)).sort();
 			expect(files, part).toEqual([`${part}.css`, `${part}.vue`]);
 		}
-		expect(PART_DIRS).toHaveLength(8);
+		expect(PART_DIRS).toHaveLength(14);
 	});
 
 	it("keeps every file under 500 lines and the shell under 300", () => {
@@ -63,6 +70,9 @@ describe("DocuCanvas split", () => {
 		}
 		expect(read(partFile("DocuFormCanvas"))).toMatch(/<DocuFieldCard/);
 		expect(read(partFile("DocuSettingsView"))).toMatch(/<DocuPermissionRules/);
+		for (const part of ["DocuSettingsView", "DocuPermissionRules", "DocuDocumentLinks", "DocuSeedRecords"]) {
+			expect(read(partFile(part)), part).toMatch(/<DocuSettingsSection/);
+		}
 	});
 
 	it("loads the stylesheet that sits next to each part", () => {
@@ -98,6 +108,7 @@ describe("endpoints the Docu canvas calls", () => {
 			"apply_client_script",
 			"apply_doctype",
 			"can_change_forms",
+			"check_doctype_exists",
 			"get_doctype_schema",
 			"list_apps",
 			"list_modules",

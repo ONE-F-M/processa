@@ -15,7 +15,12 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.provisioning.agent_provisioning import generate_eval_suite_for_agent
+from processa.ai_agent_evals.tests.factories import make_eval_case, make_eval_suite
+from processa.ai_agent_registry.provisioning.agent_provisioning import (
+	_run_baseline_eval,
+	generate_eval_suite_for_agent,
+	provision_agent,
+)
 
 
 class TestGenerateEvalSuiteForAgent(FrappeTestCase):
@@ -169,3 +174,108 @@ class TestGenerateEvalSuiteForAgent(FrappeTestCase):
 		generate_eval_suite_for_agent(self.agent_name)
 
 		self.assertTrue(frappe.db.exists("AI Eval Case", mine.name))
+
+
+CASE_EXECUTOR = "processa.ai_agent_evals.runner.cases._execute_case"
+CONCURRENCY = tuple(
+	f"processa.ai_agent_evals.runner.{module}.eval_concurrency" for module in ("policy", "suite", "lanes")
+)
+
+
+def _case_result(case, eval_run=None, agent_cfg=None, status="Passed"):
+	return {
+		"eval_case": case.name,
+		"status": status,
+		"actual_output": "answer",
+		"assertion_results": "[]",
+		"error_message": "" if status == "Passed" else "an assertion failed",
+	}
+
+
+def _fail_marked(case, eval_run=None, agent_cfg=None):
+	return _case_result(case, status="Failed" if case.title.endswith("fail") else "Passed")
+
+
+class TestRunBaselineEval(FrappeTestCase):
+	def setUp(self):
+		super().setUp()
+		for target in CONCURRENCY:
+			concurrency = patch(target, return_value=1)
+			concurrency.start()
+			self.addCleanup(concurrency.stop)
+		commit = patch.object(frappe.db, "commit")
+		commit.start()
+		self.addCleanup(commit.stop)
+		self.addCleanup(frappe.set_user, frappe.session.user)
+
+	def _suite(self, failing: bool = False, gate: int = 1):
+		suite = make_eval_suite(gate_deployment=gate)
+		make_eval_case(suite=suite.name, title="passes")
+		if failing:
+			make_eval_case(suite=suite.name, title="will fail")
+		return suite
+
+	def _last_run(self, suite: str):
+		return frappe.get_last_doc("AI Eval Run", filters={"suite": suite})
+
+	def test_all_cases_pass_returns_true(self):
+		suite = self._suite()
+		with patch(CASE_EXECUTOR, side_effect=_case_result):
+			self.assertIs(_run_baseline_eval(suite.name), True)
+
+	def test_a_failing_case_returns_false(self):
+		suite = self._suite(failing=True)
+		with patch(CASE_EXECUTOR, side_effect=_fail_marked):
+			self.assertIs(_run_baseline_eval(suite.name), False)
+
+	def test_runs_for_a_user_without_system_manager(self):
+		suite = self._suite()
+		frappe.set_user("Guest")
+		with patch(CASE_EXECUTOR, side_effect=_case_result):
+			self.assertIs(_run_baseline_eval(suite.name), True)
+
+	def test_run_leaves_running_and_records_the_agent(self):
+		suite = self._suite()
+		with patch(CASE_EXECUTOR, side_effect=_case_result):
+			_run_baseline_eval(suite.name)
+		run = self._last_run(suite.name)
+		self.assertEqual(run.status, "Passed")
+		self.assertEqual(run.agent_configuration, suite.agent_configuration)
+
+	def test_a_crashing_case_ends_in_error_not_running(self):
+		suite = self._suite()
+		with patch(CASE_EXECUTOR, side_effect=RuntimeError("boom")), patch("frappe.log_error"):
+			self.assertIs(_run_baseline_eval(suite.name), False)
+		self.assertNotEqual(self._last_run(suite.name).status, "Running")
+
+	def test_unrunnable_suite_returns_none(self):
+		with patch("frappe.log_error"):
+			self.assertIsNone(_run_baseline_eval("no-such-suite"))
+
+	def _provision(self, suite):
+		statuses = []
+		with (
+			patch(CASE_EXECUTOR, side_effect=_fail_marked if suite.failing else _case_result),
+			patch("processa.ai_agent_registry.provisioning.agent_provisioning.validate_agent_config", return_value={"ok": True, "errors": []}),
+			patch("processa.ai_agent_registry.provisioning.agent_provisioning.generate_eval_suite_for_agent", return_value=suite.name),
+			patch(
+				"processa.ai_agent_registry.provisioning.agent_provisioning._set_status",
+				side_effect=lambda cfg, status, reason=None: statuses.append((status, reason)),
+			),
+			patch("processa.ai_agent_evals.adversarial_gate.check", return_value={"ok": False, "reason": "stop here"}),
+			patch("frappe.log_error"),
+		):
+			provision_agent(suite.agent_configuration)
+		return statuses
+
+	def test_provision_does_not_block_a_passing_gated_suite(self):
+		suite = self._suite()
+		suite.failing = False
+		reasons = [reason for _, reason in self._provision(suite) if reason]
+		self.assertFalse([r for r in reasons if "Baseline eval" in r])
+
+	def test_provision_blocks_a_failing_gated_suite(self):
+		suite = self._suite(failing=True)
+		suite.failing = True
+		reasons = [reason for _, reason in self._provision(suite) if reason]
+		self.assertTrue([r for r in reasons if "Baseline eval" in r])

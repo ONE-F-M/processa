@@ -11,6 +11,7 @@ sanity check before go-live).
 
 import frappe
 from frappe import _
+from frappe.utils import now_datetime
 
 
 class AgentValidationError(frappe.ValidationError):
@@ -265,14 +266,22 @@ def provision_agent(config_name: str):
 
 
 def _run_baseline_eval(suite_name: str) -> bool | None:
-	"""Run a suite and return True/False for pass/fail, or None if it could
-	not be run. Never raises — eval is advisory unless the suite gates."""
+	"""Run a suite to completion and return True/False for pass/fail, or None
+	if it could not be run. Never raises - eval is advisory unless the suite gates."""
 	try:
-		from processa.ai_agent_evals.runner.suite import run_eval_suite
+		from processa.ai_agent_evals.runner.suite import execute_eval_suite
 
-		run_name = run_eval_suite(suite_name, backend="live")
-		status = frappe.db.get_value("AI Eval Run", run_name, "status")
-		return status == "Passed"
+		run = frappe.new_doc("AI Eval Run")
+		run.suite = suite_name
+		run.status = "Running"
+		run.backend = "live"
+		run.scope = "Suite"
+		run.started_at = now_datetime()
+		run.agent_configuration = frappe.db.get_value("AI Eval Suite", suite_name, "agent_configuration")
+		# System-written record, as the other eval entry points do.
+		run.insert(ignore_permissions=True)
+		execute_eval_suite(run.name)
+		return frappe.db.get_value("AI Eval Run", run.name, "status") == "Passed"
 	except Exception:
 		frappe.log_error(title=f"Baseline eval run failed ({suite_name})", message=frappe.get_traceback())
 		return None

@@ -121,6 +121,17 @@
 			<div v-else-if="previewKind(fld.df.fieldtype) === 'html'" class="fb-html-preview">
 				HTML
 			</div>
+			<button
+				v-else-if="previewKind(fld.df.fieldtype) === 'button'"
+				type="button"
+				class="btn btn-default btn-xs"
+				disabled
+			>
+				{{ fld.df.label }}
+			</button>
+			<div v-else-if="previewKind(fld.df.fieldtype) === 'image'" class="fb-html-preview">
+				Image: {{ fld.df.options || "no Attach Image field set" }}
+			</div>
 			<input
 				v-else
 				class="form-control"

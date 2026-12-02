@@ -2,6 +2,8 @@ import { computed, ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { serverMessage } from "@/utils/serverMessage.js";
 import { DOCU_API } from "@/utils/docuApi";
+import { checkLinkFilters, saveLinkFilters } from "@/utils/docuLinkFilters";
+import { previewDocumentLinks, saveDocumentLinks } from "@/utils/docuDocumentLinks";
 
 export function useDocuAutosave({
 	dtName,
@@ -84,12 +86,15 @@ export function useDocuAutosave({
 		saveError.value = "";
 		saveNotes.value = "";
 		try {
+			const ir = currentIr();
+			await checkLinkFilters(ir.doctype_name, ir.fields);
+			if (ir.links.length) await previewDocumentLinks(ir.doctype_name, ir.links);
 			const res = await frappeRequest({
 				url: `${DOCU_API}apply_doctype`,
 				method: "POST",
 				// confirm=1: the builder edits are the user's intent - no extra prompt.
 				params: {
-					ir: JSON.stringify(currentIr()),
+					ir: JSON.stringify(ir),
 					confirm: 1,
 					process: getProcessContext()?.process || undefined,
 					list_in_process: listingAnswer.value ?? undefined,
@@ -116,10 +121,18 @@ export function useDocuAutosave({
 			}
 			if (res?.name) {
 				appliedName.value = res.name;
-				baseModified.value = res.modified || "";
+				const filtered =
+					(await saveLinkFilters(res.name, ir.fields)) || res.modified || "";
+				baseModified.value = (await saveDocumentLinks(res.name, ir.links)) || filtered;
 				emit("applied", res.name); // write the DocType name back onto the shape
 			}
-			saveNotes.value = (res?.notes || []).join(" ");
+			const seeded = res?.seeded ? [`${res.seeded} seed record(s) created.`] : [];
+			saveNotes.value = [...(res?.notes || []), ...seeded].join(" ");
+			if (res?.unapplied?.length) {
+				saveError.value = `Not everything was saved. ${res.unapplied.join(" ")}`;
+				saveState.value = "error";
+				return;
+			}
 			storeUnsaved(null);
 			saveState.value = "saved";
 		} catch (e) {

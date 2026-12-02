@@ -92,6 +92,7 @@ class PolicyDecision:
 	outcome: str = ALLOW
 	reason: str = ""
 	rule: str = ""
+	tool: str = ""
 
 	@property
 	def allowed(self) -> bool:
@@ -113,12 +114,16 @@ class PolicyDecision:
 		A block nobody is told about is indistinguishable from no block at all,
 		and on a real tool the substitute answer would be a fabricated result.
 		"""
+		blocked = f"the tool '{self.tool}'" if self.tool else "this action"
+		rule = f" by the rule '{self.rule}'" if self.rule else ""
 		return (
 			f"Blocked by policy: {self.reason} "
 			"This action was NOT performed. Do not retry it, and do not work "
-			"around it — you must not perform this action yourself by another "
-			"means, or answer as if it had succeeded. Tell the user plainly "
-			"that it was blocked and repeat the reason above."
+			"around it - you must not perform this action yourself by another "
+			"means, or answer as if it had succeeded. Tell the user in one plain "
+			f"sentence what was blocked ({blocked}), which rule blocked it{rule}, and what they can "
+			"do instead: ask for a result that does not need this action, or ask an "
+			"administrator to change the rule."
 		)
 
 
@@ -332,6 +337,11 @@ READ_ONLY_TOOLS = {
 }
 
 
+# Tools whose arguments are free-text labels from a process, never record types. A label that happens to
+# equal a protected DocType name must not read as a call that acts on that DocType.
+TEXT_ARGUMENT_TOOLS = {"scan_codebase_for_process", "search_processes_on_production"}
+
+
 def permission_type_for(tool_name: str) -> str:
 	"""Which Frappe permission a call through ``tool_name`` should require."""
 	return "read" if (tool_name or "").strip().lower() in READ_ONLY_TOOLS else "write"
@@ -411,7 +421,7 @@ def evaluate(tool_name: str, arguments: dict, agent_config: str | None = None) -
 			reason = rule["message"] or f"{breach}."
 			return _decide(rule, reason)
 
-		hits = _restricted_hits(arguments, rule["doctypes"])
+		hits = [] if tool_lower in TEXT_ARGUMENT_TOOLS else _restricted_hits(arguments, rule["doctypes"])
 		if not hits:
 			continue
 
@@ -492,6 +502,7 @@ def guard(fn, tool_name: str):
 				rule="evaluation-error",
 			)
 		if not decision.allowed:
+			decision.tool = tool_name
 			_record_violation(tool_name, kwargs, decision)
 			raise PolicyViolation(decision)
 		return fn(**kwargs)

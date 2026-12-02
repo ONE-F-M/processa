@@ -14,7 +14,6 @@ from processa.ai_agent_security.code_checks.script_validator import (
 	request_findings,
 	validate_script,
 )
-from processa.api.versions import script_versions
 from processa.processa_engine.agent_runtime.llm_factory import get_llm_adapter_from_settings
 from processa.processa_engine.agent_runtime.structured_output import provider_schema
 from processa.processa_engine.agent_runtime.turn_state import get_turn, run_sync, update_turn
@@ -52,6 +51,7 @@ def run_debug_stage(conversation: str) -> dict:
 	subs = config.get("sub_prompts") or {}
 	adapter = get_llm_adapter_from_settings(config)
 	shape_kind = (turn.get("process_context") or {}).get("shape_kind") or "script_task"
+	is_library = bool((turn.get("process_context") or {}).get("is_library"))
 
 	debugger = (subs.get("script_debugger") or {}).get("prompt") or ""
 	debug = _ask(adapter, debugger, _debug_prompt(turn, shape_kind), DEBUG_SCHEMA)
@@ -69,7 +69,10 @@ def run_debug_stage(conversation: str) -> dict:
 		return _reply(conversation, explanation)
 
 	review = _ask(
-		adapter, _reviewer_system(subs, shape_kind), _review_prompt(shape_kind, diff), REVIEW_SCHEMA
+		adapter,
+		_reviewer_system(subs, shape_kind, is_library),
+		_review_prompt(shape_kind, diff),
+		REVIEW_SCHEMA,
 	)
 	gate = validate_script(fixed)
 	syntax_errors = [f for f in gate["findings"] if f["category"] in NOT_APPROVABLE]
@@ -93,43 +96,7 @@ def _code_lines(code: str) -> list[str]:
 	return [line.rstrip() for line in code.splitlines() if line.strip()]
 
 
-def revert_output(conversation: str) -> dict:
-	"""Offer the linked script's previous version from its history as a diff against the current one."""
-	script = get_turn(conversation).get("current_script") or ""
-	if not script:
-		say = _("No script is linked to this step, so there is nothing to revert.")
-		return _reply(conversation, say, intent="REVERT")
-	# Reads history without the read check: the agent user holds no roles.
-	history = script_versions(script) if frappe.db.exists("Server Script", script) else []
-	if len(history) < 2:
-		say = _("The script {0} has no earlier version to go back to.").format(script)
-		return _reply(conversation, say, intent="REVERT")
-	current, previous = history[0]["script"], history[1]["script"]
-	diff = "".join(
-		difflib.unified_diff(
-			current.splitlines(keepends=True),
-			previous.splitlines(keepends=True),
-			fromfile="current",
-			tofile="previous version",
-		)
-	)
-	say = _("Here is the previous version of {0}, saved by {1} on {2}. Apply it to put it back.").format(
-		script, history[1]["author"], history[1]["creation"][:16]
-	)
-	return _reply(conversation, say, original=current, fixed=previous, diff=diff)
-
-
 CODE_FENCE = re.compile(r"(```python\s*\n)(.*?)(```)", re.DOTALL)
-
-
-def reply_with_code(text: str, code: str) -> str:
-	"""The reply text with its first python block replaced by code, so what is shown is what gets applied."""
-	if not code:
-		return text
-	block = code.rstrip("\n") + "\n"
-	if CODE_FENCE.search(text):
-		return CODE_FENCE.sub(lambda m: m.group(1) + block + m.group(3), text, count=1)
-	return text.rstrip() + "\n\n```python\n" + block + "```"
 
 
 def _ask(adapter, system: str, user: str, schema: dict) -> dict:
@@ -151,8 +118,13 @@ def _debug_prompt(turn: dict, shape_kind: str) -> str:
 	return "\n\n".join(parts)
 
 
-def _reviewer_system(subs: dict, shape_kind: str) -> str:
-	contract = "bpmn-agent-tool-contract" if shape_kind == "agent_tool" else "bpmn-script-task-contract"
+def _reviewer_system(subs: dict, shape_kind: str, is_library: bool = False) -> str:
+	if is_library:
+		contract = "bpmn-library-script-contract"
+	elif shape_kind == "agent_tool":
+		contract = "bpmn-agent-tool-contract"
+	else:
+		contract = "bpmn-script-task-contract"
 	return (
 		((subs.get("script_reviewer") or {}).get("prompt") or "")
 		+ "\n\n# The contract this draft must follow\n"

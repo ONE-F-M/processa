@@ -67,7 +67,7 @@
 					:is="cards[item.name]"
 					v-else-if="item.kind === 'custom' && cards[item.name]"
 					:value="item.value"
-					:busy="busy"
+					:busy="busy || !!item.pendingAction"
 					:done="!!item.doneAction"
 					:done-action="item.doneAction || ''"
 					:surface-type="surface.surface_type"
@@ -189,7 +189,7 @@
 					:is="cards[workspaceItem.name]"
 					v-if="workspaceItem"
 					:value="workspaceItem.value"
-					:busy="busy"
+					:busy="busy || !!workspaceItem.pendingAction"
 					:done="!!workspaceItem.doneAction"
 					:done-action="workspaceItem.doneAction || ''"
 					:surface-type="surface.surface_type"
@@ -858,6 +858,7 @@ async function retrySend(item) {
 	await send(item.text, item.retryContext || null, item.clientMessageId || null);
 }
 
+const APPLY_ACTIONS = ["apply-script", "apply-diagram", "apply-schema"];
 function onCardAction(item, action, payload) {
 	// "quick-send" is the card asking to say something on the user's behalf —
 	// LuCrusher's Select / Approve / next-step buttons are all shorthand for a
@@ -868,22 +869,21 @@ function onCardAction(item, action, payload) {
 		send((payload && payload.message) || "");
 		return;
 	}
-	// A decision made retires the card's buttons (done-state):
-	// the host applies exactly once, and a stale card cannot re-fire. The
-	// done state is optimistic — an async host that FAILS to apply must call
-	// fail(message) so the card un-retires and the transcript says what went
-	// wrong (observed live 2026-08-09: 'Created and linked' shown while the
-	// create endpoint had rejected the proposal into an invisible log).
+	// A decision made retires the card's buttons: the host applies exactly once. An apply action
+	// stays pending until the host calls confirm(); a host that did nothing calls fail(message),
+	// which restores the buttons and tells the user why.
 	// A `partial` payload (the tray's per-field Apply) is NOT terminal —
 	// the tray stays open so the remaining fields keep their buttons.
-	if (!(payload && payload.partial)) item.doneAction = action;
+	if (APPLY_ACTIONS.includes(action)) item.pendingAction = action;
+	else if (!(payload && payload.partial)) item.doneAction = action;
 	emit("card-action", {
 		name: item.name,
 		action,
 		value: item.value,
 		payload,
+		confirm: () => Object.assign(item, { pendingAction: "", doneAction: action }),
 		fail: (message) => {
-			item.doneAction = "";
+			item.pendingAction = item.doneAction = "";
 			if (message) {
 				items.value.push({ kind: "agent", text: message, ts: stampNow() });
 				scrollDown();

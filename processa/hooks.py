@@ -5,6 +5,9 @@ app_description = "Spiffworkflow integration with Frappe"
 app_email = "kartiksharma9319@gmail.com"
 app_license = "mit"
 
+# MCP discovery tools may show the source of this app's whitelisted methods.
+expose_discovery_source = True
+
 # Website route rules for Vue.js frontend
 website_route_rules = [
 	{"from_route": "/processa/<path:app_path>", "to_route": "processa"},
@@ -105,10 +108,13 @@ override_doctype_class = {
 	"Server Script": "processa.overrides.server_script.ProcessaServerScript",
 }
 
-# Helpdesk's built ticket page still calls these by their one_bpmn paths until it is rebuilt.
+# Helpdesk's built ticket page still calls the first two by their one_bpmn paths until it is rebuilt; the Docu three add seed records.
 override_whitelisted_methods = {
 	"one_bpmn.api.instance_api.get_active_bpmn_tasks": "processa.api.instances.get_active_bpmn_tasks",
 	"one_bpmn.api.instance_api.complete_task": "processa.api.instances.complete_task",
+	"processa.api.docu.preview_doctype": "processa.api.docu_seed.preview_doctype",
+	"processa.api.docu.apply_doctype": "processa.api.docu_seed.apply_doctype",
+	"processa.api.docu.approve_doctype_change": "processa.api.docu_seed.approve_doctype_change",
 }
 
 # Document Events
@@ -180,6 +186,8 @@ doc_events = {
 			# reads it back from there, so screening only the in-flight string would
 			# be undone by the stored row.
 			"processa.ai_agent_security.screening.output_screening.screen_chat_response",
+			# Runs after screening, so the reply is compared with the last one as both are stored.
+			"processa.ai_agent_conversations.chat_persistence.guard_repeated_reply",
 		],
 		"after_insert": [
 			# The count and turn-boundary compaction triggers. after_insert, not
