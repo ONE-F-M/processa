@@ -72,6 +72,27 @@ def _limit_for(v):
 	return REASON_LIMIT if _result(v) == "Could not test" else EVIDENCE_LIMIT
 
 
+def _clock(seconds):
+	"""m:ss for a time in the video."""
+	try:
+		total = max(0, int(float(seconds)))
+	except (TypeError, ValueError):
+		return "?"
+	return f"{total // 60}:{total % 60:02d}"
+
+
+def _how_checked(how):
+	"""Whether a criterion was checked in the UI or through the API, and where in the video each UI assertion is. "" when unknown."""
+	if not isinstance(how, dict) or how.get("kind") not in ("ui", "api"):
+		return ""
+	if how["kind"] == "api":
+		return "Checked through the API; no video."
+	rows = [a for a in (how.get("assertions") or []) if isinstance(a, dict) and a.get("assertion")]
+	if not rows:
+		return "Checked in the UI. The spec did not say where in the video."
+	return "Checked in the UI. Time in the video:\n" + "\n".join(f"- {_clock(a.get('t_start'))} {str(a['assertion']).strip()}" for a in rows[:20])
+
+
 def _section(v, evidence_limit):
 	"""One criterion as an expandable block: the criterion, what was checked, what happened, the failing assertion, the video."""
 	result = _result(v)
@@ -87,6 +108,9 @@ def _section(v, evidence_limit):
 		checked = "\n".join(f"- {str(item).strip()}" for item in checked if str(item or "").strip())
 	if str(checked or "").strip():
 		lines += ["**Checked**", "", _safe(checked, CHECKED_LIMIT), ""]
+	how = _how_checked(v.get("how_checked"))
+	if how:
+		lines += ["**How it was checked**", "", _safe(how, CHECKED_LIMIT), ""]
 	text = (
 		(v.get("reason") or v.get("evidence"))
 		if result == "Could not test"

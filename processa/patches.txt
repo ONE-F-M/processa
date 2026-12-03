@@ -473,3 +473,5 @@ processa.patches.v1_0.prepare_pr_comment_passes_verdict_fields #02-12-2026 Prepa
 processa.patches.v1_0.set_pr_link_fills_target_app_and_branch #29-11-2026 Set PR Link fills an empty Target App and Branch on the Work Item from the pull request a developer opens
 processa.patches.v1_0.verdict_marks_environment_skips #02-12-2026 Compute Verdict calls a Could not test whose spec skipped for missing data an environment problem
 processa.patches.v1_0.testing_agent_skips_for_missing_data #03-12-2026 Testing Agent prompts tell the agent to skip a spec with an environment reason when the data it needs is missing
+processa.patches.v1_0.testing_agent_numbers_sub_points #03-12-2026 Testing Agent prompts ask for one assertion line per sub-point, id first, and an h.assertStep call before each UI assertion so the video shows it
+processa.patches.v1_0.prepare_pr_comment_passes_how_checked #03-12-2026 Prepare PR Comment passes upload_videos' per-criterion UI or API check and assertion times on to the comment
