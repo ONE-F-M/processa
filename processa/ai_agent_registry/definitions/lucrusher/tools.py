@@ -412,3 +412,29 @@ def read_doctype_sources(doctype_names: list, body_lines: int = 60) -> list:
 		item["star_hooks"] = sum(1 for h in index["hooks"] if h.get("doctype") == "*")
 		out.append(item)
 	return out
+
+
+PROCESS_SEARCH_FIELDS = ["name", "process_name", "process_owner", "process_owner_name", "description"]
+
+
+@frappe.whitelist(methods=["GET"])
+def search_processes_for_lucrusher(search_term: str) -> dict:
+	"""Find Processes for LuCrusher: an exact match on id or title, and up to 20 partial matches."""
+	frappe.has_permission("Process", "read", throw=True)
+	term = (search_term or "").strip()
+	if not term:
+		return {"exact_match": None, "partial_matches": [], "total": 0}
+
+	exact = frappe.db.get_value("Process", term, PROCESS_SEARCH_FIELDS, as_dict=True) or frappe.db.get_value(
+		"Process", {"process_name": term}, PROCESS_SEARCH_FIELDS, as_dict=True
+	)
+	partial = frappe.get_list(
+		"Process",
+		or_filters=[["name", "like", f"%{term}%"], ["process_name", "like", f"%{term}%"]],
+		fields=PROCESS_SEARCH_FIELDS,
+		order_by="process_name asc",
+		limit=20,
+	)
+	if exact:
+		partial = [row for row in partial if row["name"] != exact["name"]]
+	return {"exact_match": exact, "partial_matches": partial, "total": (1 if exact else 0) + len(partial)}
