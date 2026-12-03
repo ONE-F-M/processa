@@ -21,6 +21,10 @@ def get_llm_adapter(
 	max_retries: int | None = None,
 ) -> BaseLLMAdapter:
 	"""Instantiate the correct adapter for *provider*."""
+	from processa.processa_engine.agent_runtime import llm_stub
+
+	if llm_stub.stub_enabled():
+		return llm_stub.StubAdapter()
 	from processa.processa_engine.agent_runtime.executor import DEFAULT_TIMEOUT_SECONDS
 
 	timeout_seconds = timeout_seconds or DEFAULT_TIMEOUT_SECONDS
@@ -112,6 +116,10 @@ def get_llm_adapter_from_settings(agent_config: dict | None = None) -> BaseLLMAd
 	"""Resolve provider/model/key from the optional per-agent config dict (as returned by get_agent_config()),
 	falling back to Processa Settings' site-wide default provider when the config has no linked AI
 	Provider."""
+	from processa.processa_engine.agent_runtime import llm_stub
+
+	if llm_stub.stub_enabled():  # the sandbox image: no provider, no key, no disabled-model error
+		return MeteredAdapter(_for_stage(llm_stub.StubAdapter(), agent_config or {}, ""))
 	cfg = agent_config or {}
 	agent_id = cfg.get("agent_id", "")
 
