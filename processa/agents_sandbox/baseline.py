@@ -23,7 +23,7 @@ def _make(doctype: str, name: str, fields: dict) -> int:
 	if frappe.db.exists(doctype, name):
 		return 0
 	try:
-		frappe.get_doc({"doctype": doctype, **fields}).insert(ignore_permissions=True)
+		frappe.get_doc({"doctype": doctype, **fields}).insert(ignore_permissions=True)  # bake-time seed, no user session
 	except frappe.ValidationError as exc:
 		# Not worked around: the rule that refused is the finding (for AI Model, which of provider / key / probe).
 		raise RuntimeError(f"{doctype} {name} was refused by its controller: {exc}") from exc
