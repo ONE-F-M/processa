@@ -77,7 +77,7 @@ class FastForwardScriptEngine(FrappeScriptEngine):
 			frappe.db.before_commit, frappe.db.after_commit = queued
 
 
-def _no_commit(**kwargs) -> None:
+def _no_commit() -> None:
 	"""Stands in for frappe.db.commit while a fast-forward script runs."""
 
 
