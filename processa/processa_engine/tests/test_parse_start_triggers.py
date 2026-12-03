@@ -59,7 +59,7 @@ class TestParseStartTriggers(FrappeTestCase):
 			calls.append(1)
 			return real_fromstring(*args, **kwargs)
 
-		model = SimpleNamespace(serialized_spec="spec", bpmn_xml=_FULL_XML)
+		model = SimpleNamespace(serialized_spec="spec", bpmn_xml=_FULL_XML, process_id="p")
 		# workflow_state differs from the trigger's "Open", so each call stops after the checks
 		doc = SimpleNamespace(doctype="ToDo", name="x", workflow_state="Closed")
 
