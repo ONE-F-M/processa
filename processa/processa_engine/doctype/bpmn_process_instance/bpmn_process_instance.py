@@ -30,6 +30,7 @@ class BPMNProcessInstance(Document):
 		parent_task_id: DF.Data | None
 		process_model: DF.Link
 		serialized_spec: DF.JSON | None
+		start_event_id: DF.Data | None
 		started_at: DF.Datetime | None
 		status: DF.Literal["Queued", "Active", "Completed", "Errored", "Cancelled", "Suspended"]
 		waiting_for_ai: DF.Check

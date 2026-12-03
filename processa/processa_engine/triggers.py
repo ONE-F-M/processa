@@ -5,7 +5,12 @@ Also guards native submit and cancel on Processa-controlled documents, deletes l
 
 import frappe
 from frappe.utils import now_datetime
-from lxml import etree
+
+from processa.processa_engine.compiler.start_events import (
+	first_start_triggers,
+	parse_bpmn_root,
+	top_level_start_events,
+)
 
 # processa's own doctypes; Processa Legacy Migration is left out because its After Insert event starts a process.
 _INTERNAL_DOCTYPES = frozenset(
@@ -43,9 +48,6 @@ _FRAPPE_EVENT_TO_MESSAGE_SUFFIX = {
 	"after_save":  "Edit_Action",
 }
 
-_SPIFF_NS = "http://spiffworkflow.org/bpmn/schema/1.0/core"
-_BPMN_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL"
-
 
 def on_doc_event(doc, method: str):
 	"""Start, advance and notify BPMN Process Instances for a Frappe document event.
@@ -68,7 +70,7 @@ def on_doc_event(doc, method: str):
 	started = False
 	for model_name in models:
 		try:
-			started = _maybe_start_instance(doc, model_name) or started
+			started = _maybe_start_instance(doc, model_name, trigger_event) or started
 		except Exception as exc:
 			from processa.processa_engine.runtime.failures import is_form_check
 
@@ -274,45 +276,47 @@ def _find_matching_models(doctype: str, trigger_event: str) -> list:
 	return active_models
 
 
-def _maybe_start_instance(doc, model_name: str) -> bool:
-	"""
-	Evaluate conditions for one model against the current document.
-	Starts a new BPMN Process Instance only if all checks pass.
-	"""
+def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None) -> bool:
+	"""Start a BPMN Process Instance of one model when a start event matches the document.
+
+	Each start event that names the document's DocType is checked on its own; when none names it,
+	the first trigger values in the map apply. trigger_event is None outside a document event."""
 	model = frappe.get_doc("BPMN Process Model", model_name)
 
 	if not model.serialized_spec:
 		return False
 
-	triggers = parse_start_triggers(model.bpmn_xml)
-
-	# triggerWorkflowState matches either workflow_state or a custom status field.
-	required_state = triggers["workflow_state"]
-	if required_state:
-		doc_state = getattr(doc, "workflow_state", None) or getattr(doc, "status", None)
-		if doc_state != required_state:
+	root = parse_bpmn_root(model.bpmn_xml)
+	start_events = [
+		event
+		for event in top_level_start_events(root, model.process_id)
+		if event["trigger_doctype"] == doc.doctype
+	]
+	start_event_id = ""
+	if start_events:
+		matched = next(
+			(
+				event
+				for event in start_events
+				if (trigger_event is None or trigger_event == (event["trigger_event"] or model.trigger_event))
+				and _start_event_matches(
+					doc, model_name, event["workflow_state"], event["condition"], event["field_condition"]
+				)
+			),
+			None,
+		)
+		if not matched:
 			return False
-
-	# Same expression SpiffWorkflow evaluates at start; a condition that cannot be evaluated still spawns.
-	start_condition = triggers["conditional_start"]
-	if start_condition and start_condition.strip().lower() not in ("true", "1", ""):
-		from processa.processa_engine.engine import evaluate_condition, json_safe_doc_fields
-
-		# Same fields the started instance sees, so a start condition and a gateway agree.
-		eval_locals = json_safe_doc_fields(doc)
-		try:
-			if not evaluate_condition(start_condition, eval_locals):
-				return False
-		except Exception:
-			frappe.log_error(
-				title=f"BPMN trigger: start-condition eval failed ({model_name})",
-				message=f"condition={start_condition!r}\n{frappe.get_traceback()}",
-			)
-
-	field_cond = triggers["field_condition"]
-	if field_cond:
-		field_name, field_value = field_cond
-		if str(getattr(doc, field_name, None) or "") != str(field_value):
+		start_event_id = matched["id"]
+	else:
+		triggers = first_start_triggers(root)
+		if not _start_event_matches(
+			doc,
+			model_name,
+			triggers["workflow_state"],
+			triggers["conditional_start"],
+			triggers["field_condition"],
+		):
 			return False
 
 	existing = frappe.db.exists(
@@ -332,6 +336,7 @@ def _maybe_start_instance(doc, model_name: str) -> bool:
 	instance.process_model = model_name
 	instance.context_doctype = doc.doctype
 	instance.context_docname = doc.name
+	instance.start_event_id = start_event_id
 	# The start below only runs start() on a Queued row; start() sets Active once workflow_state exists.
 	instance.status = "Queued"
 	instance.initiated_by = frappe.session.user
@@ -344,6 +349,38 @@ def _maybe_start_instance(doc, model_name: str) -> bool:
 	frappe.flags._bpmn_instances_just_started.add(f"{doc.doctype}:{doc.name}")
 
 	start_queued_instance(instance.name, run_as_user=frappe.session.user)
+	return True
+
+
+def _start_event_matches(
+	doc, model_name: str, required_state: str | None, start_condition: str | None, field_cond: tuple | None
+) -> bool:
+	"""Check one start event's workflow state, start condition and field filter against the document."""
+	# triggerWorkflowState matches either workflow_state or a custom status field.
+	if required_state:
+		doc_state = getattr(doc, "workflow_state", None) or getattr(doc, "status", None)
+		if doc_state != required_state:
+			return False
+
+	# Same expression SpiffWorkflow evaluates at start; a condition that cannot be evaluated still spawns.
+	if start_condition and start_condition.strip().lower() not in ("true", "1", ""):
+		from processa.processa_engine.engine import evaluate_condition, json_safe_doc_fields
+
+		# Same fields the started instance sees, so a start condition and a gateway agree.
+		eval_locals = json_safe_doc_fields(doc)
+		try:
+			if not evaluate_condition(start_condition, eval_locals):
+				return False
+		except Exception:
+			frappe.log_error(
+				title=f"BPMN trigger: start-condition eval failed ({model_name})",
+				message=f"condition={start_condition!r}\n{frappe.get_traceback()}",
+			)
+
+	if field_cond:
+		field_name, field_value = field_cond
+		if str(getattr(doc, field_name, None) or "") != str(field_value):
+			return False
 	return True
 
 
@@ -478,39 +515,7 @@ def parse_start_triggers(bpmn_xml: str) -> dict:
 
 	field_condition scopes a DocType-event trigger so several models on one event do not all fire.
 	Each key is None when absent, and all are None for empty or malformed XML."""
-	result = {"workflow_state": None, "field_condition": None, "conditional_start": None}
-	if not bpmn_xml or not bpmn_xml.strip():
-		return result
-	try:
-		root = etree.fromstring(bpmn_xml.strip().encode("utf-8"))
-	except etree.XMLSyntaxError:
-		return result
-
-	state_key = f"{{{_SPIFF_NS}}}triggerWorkflowState"
-	for start in root.iter(f"{{{_BPMN_NS}}}startEvent"):
-		state = start.get(state_key)
-		if state:
-			result["workflow_state"] = state
-			break
-
-	fn_key = f"{{{_SPIFF_NS}}}triggerFieldName"
-	fv_key = f"{{{_SPIFF_NS}}}triggerFieldValue"
-	for el in root.iter():
-		field_name = el.get(fn_key)
-		if field_name:
-			result["field_condition"] = (field_name, el.get(fv_key) or "")
-			break
-
-	for start in root.iter(f"{{{_BPMN_NS}}}startEvent"):
-		ced = start.find(f"{{{_BPMN_NS}}}conditionalEventDefinition")
-		if ced is None:
-			continue
-		cond = ced.find(f"{{{_BPMN_NS}}}condition")
-		if cond is not None and cond.text and cond.text.strip():
-			result["conditional_start"] = cond.text.strip()
-			break
-
-	return result
+	return first_start_triggers(parse_bpmn_root(bpmn_xml))
 
 
 def guard_bpmn_document(doc, method: str):
