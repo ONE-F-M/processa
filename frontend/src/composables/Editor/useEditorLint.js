@@ -6,6 +6,7 @@ export { lintModule, bpmnlintConfig };
 
 import { nextTick } from "vue";
 import { watchAgentConfigLint } from "@/composables/AgentConfig/useAgentConfigLintState";
+import { watchStartConditionLint } from "@/composables/useStartConditionLintState";
 import { flattenLintIssues, issuesOnPlane } from "@/utils/lintIssues.js";
 
 export function useEditorLint(ed) {
@@ -86,6 +87,7 @@ export function useEditorLint(ed) {
 				linting.update();
 			});
 			watchAgentConfigLint(ed.modeler);
+			watchStartConditionLint(ed.modeler);
 		}
 	});
 

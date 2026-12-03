@@ -62,6 +62,7 @@ import aiTaskConfigIncomplete from "@/bpmn/lint/rules/ai-task-config-incomplete.
 import aiTaskConfigNotLive from "@/bpmn/lint/rules/ai-task-config-not-live.js";
 import workflowStateMissingEditRole from "@/bpmn/lint/rules/workflow-state-missing-edit-role.js";
 import workflowStateForbiddenDocStatus from "@/bpmn/lint/rules/workflow-state-forbidden-doc-status.js";
+import startConditionInvalid from "@/bpmn/lint/rules/start-condition-invalid.js";
 
 /**
  * Map rule names → rule factory functions.
@@ -116,6 +117,7 @@ const ruleMapping = {
 	"custom/ai-task-config-not-live": aiTaskConfigNotLive,
 	"custom/workflow-state-missing-edit-role": workflowStateMissingEditRole,
 	"custom/workflow-state-forbidden-doc-status": workflowStateForbiddenDocStatus,
+	"custom/start-condition-invalid": startConditionInvalid,
 };
 
 const config = {
@@ -197,6 +199,9 @@ const config = {
 
 		// OneFM custom rules: a document status change Frappe refuses, e.g. Draft to Cancelled
 		"custom/workflow-state-forbidden-doc-status": "error",
+
+		// OneFM custom rules: a start condition the trigger cannot evaluate, read from the server by useStartConditionLintState
+		"custom/start-condition-invalid": "warn",
 	},
 };
 
