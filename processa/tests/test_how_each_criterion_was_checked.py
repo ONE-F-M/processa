@@ -1,4 +1,4 @@
-"""WI-005123: sub-point assertion lines in the prompt, and the comment saying how each criterion was checked, UI or API, and when."""
+"""Sub-point assertion lines in the prompt, and the comment saying how each criterion was checked, UI or API, and when."""
 
 import json
 import unittest
