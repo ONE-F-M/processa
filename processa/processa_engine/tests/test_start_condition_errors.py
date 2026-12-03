@@ -37,6 +37,25 @@ COMMENT_STARTS_XML = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+ERROR_LOG_START_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+    id="Defs_ErrorLogStart" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="PROCESS_ID" isExecutable="true">
+    <bpmn:startEvent id="Start_ErrorLog">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+      <bpmn:conditionalEventDefinition
+          spiffworkflow:triggerDoctype="Error Log" spiffworkflow:triggerType="After Insert">
+        <bpmn:condition>no_such_field == "x"</bpmn:condition>
+      </bpmn:conditionalEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_ErrorLog" targetRef="End_1" />
+    <bpmn:endEvent id="End_1"><bpmn:incoming>Flow_1</bpmn:incoming></bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+
 def _deploy(xml: str) -> str:
 	from processa.api.deploy import compile_process_model
 
@@ -132,6 +151,14 @@ class TestStartConditionErrors(FrappeTestCase):
 		self._comment()
 
 		self.assertEqual(self._instances(model_name), ["Start_Other"])
+
+	def test_a_failing_condition_on_an_error_log_start_logs_once_and_does_not_recurse(self):
+		model_name = _deploy(ERROR_LOG_START_XML)
+
+		frappe.log_error(title="unrelated failure", message="x")
+
+		self.assertEqual(len(self._error_logs(model_name)), 1)
+		self.assertEqual(self._instances(model_name), [])
 
 
 class TestCheckStartConditions(FrappeTestCase):

@@ -8,9 +8,10 @@ import {
 
 const RELINT_DELAY_MS = 800;
 
-/** Asks the server about start conditions it has not checked yet; true when any answer arrived. */
-export async function loadStartConditionResults(found) {
-	const wanted = found.filter(({ doctype, condition }) => !hasStartConditionResult(doctype, condition));
+/** Asks the server about unchecked start conditions, or all with refresh; true when any answer arrived. */
+export async function loadStartConditionResults(found, { refresh = false } = {}) {
+	const unchecked = ({ doctype, condition }) => !hasStartConditionResult(doctype, condition);
+	const wanted = refresh ? found : found.filter(unchecked);
 	if (!wanted.length) {
 		return false;
 	}
@@ -37,9 +38,9 @@ export function watchStartConditionLint(modeler) {
 	const linting = modeler.get("linting");
 	let timer = null;
 
-	async function refresh() {
+	async function refresh(refreshAll) {
 		try {
-			if (await loadStartConditionResults(startConditions(modeler))) {
+			if (await loadStartConditionResults(startConditions(modeler), { refresh: refreshAll })) {
 				linting.update();
 			}
 		} catch {
@@ -47,9 +48,10 @@ export function watchStartConditionLint(modeler) {
 		}
 	}
 
-	eventBus.on("import.done", refresh);
+	// A map opened again asks again, so a field added to a DocType since the last check is known.
+	eventBus.on("import.done", () => refresh(true));
 	eventBus.on("commandStack.changed", () => {
 		clearTimeout(timer);
-		timer = setTimeout(refresh, RELINT_DELAY_MS);
+		timer = setTimeout(() => refresh(false), RELINT_DELAY_MS);
 	});
 }

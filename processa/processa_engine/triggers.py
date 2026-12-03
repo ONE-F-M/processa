@@ -383,10 +383,16 @@ def _start_event_matches(
 			if not evaluate_condition(start_condition, eval_locals):
 				return False
 		except Exception:
-			frappe.log_error(
-				title=f"BPMN start condition failed: {model_name} / {start_event_id or '-'}",
-				message=f"condition={start_condition!r}\n{frappe.get_traceback()}",
-			)
+			# The Error Log insert runs the triggers again; a map starting on Error Log would log for ever.
+			if not frappe.flags.bpmn_logging_start_condition:
+				frappe.flags.bpmn_logging_start_condition = True
+				try:
+					frappe.log_error(
+						title=f"BPMN start condition failed: {model_name} / {start_event_id or '-'}",
+						message=f"condition={start_condition!r}\n{frappe.get_traceback()}",
+					)
+				finally:
+					frappe.flags.bpmn_logging_start_condition = False
 			return False
 
 	if field_cond:

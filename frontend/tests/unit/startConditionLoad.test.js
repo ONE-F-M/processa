@@ -20,3 +20,13 @@ test("each start condition is sent to the server once", async () => {
 		params: { conditions: JSON.stringify(found) },
 	})
 })
+
+test("refresh asks again about a condition already answered", async () => {
+	frappeRequest.mockClear()
+	frappeRequest.mockResolvedValue([{ error: null, unknown_names: [] }])
+	const found = [{ doctype: "Comment", condition: 'comment_typ == "Comment"' }]
+
+	expect(await loadStartConditionResults(found, { refresh: true })).toBe(true)
+
+	expect(frappeRequest).toHaveBeenCalledTimes(1)
+})
