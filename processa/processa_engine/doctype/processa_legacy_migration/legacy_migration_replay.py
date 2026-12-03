@@ -60,15 +60,25 @@ class ReplayScriptEngine(FrappeScriptEngine):
 class FastForwardScriptEngine(FrappeScriptEngine):
 	def execute(self, task, script, **kwargs):
 		"""Run the script for the values it sets for gateways, then undo its database writes and drop
-		the jobs it queued for after the commit."""
+		the jobs it queued for after the commit. It sends no email and its commits do nothing."""
 		queued = frappe.db.before_commit, frappe.db.after_commit
+		commit, muted = frappe.db.commit, frappe.flags.mute_emails
 		frappe.db.before_commit, frappe.db.after_commit = CallbackManager(), CallbackManager()
+		# A commit drops the savepoint, and an email sent at once commits.
+		frappe.db.commit = _no_commit
+		frappe.flags.mute_emails = True
 		frappe.db.savepoint("plm_fast_forward_script")
 		try:
 			super().execute(task, script, **kwargs)
 		finally:
+			frappe.db.commit = commit
+			frappe.flags.mute_emails = muted
 			frappe.db.rollback(save_point="plm_fast_forward_script")
 			frappe.db.before_commit, frappe.db.after_commit = queued
+
+
+def _no_commit(**kwargs) -> None:
+	"""Stands in for frappe.db.commit while a fast-forward script runs."""
 
 
 def build_context(plm: "ProcessaLegacyMigration") -> frappe._dict:

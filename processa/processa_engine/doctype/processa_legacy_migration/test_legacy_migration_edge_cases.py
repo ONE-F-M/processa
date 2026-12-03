@@ -603,6 +603,39 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 		self.assertIn("Phone number is missing", rows[0].error_message)
 		self.assertIsNone(self._instance_of(record))
 
+	def _ungated_map(self, title, script):
+		"""A returning map whose script deploys and runs without the approval its calls need."""
+		for gate in (
+			"processa.ai_agent_security.code_checks.script_gate.validate_process_model_scripts",
+			"processa.processa_engine.engine.script_engine._check_script_permissions",
+		):
+			patcher = patch(gate)
+			patcher.start()
+			self.addCleanup(patcher.stop)
+		return self._returning_map(title, ["Approve"], script=script)
+
+	def test_with_no_old_map_a_commit_made_by_a_script_does_not_reach_the_database(self):
+		script = "frappe.db.commit()\nstep_valid = True"
+		new_map = self._ungated_map("PLM Edge Script Commits", script)
+		with patch.object(frappe.db, "commit") as commit:
+			result = self._walk(new_map, PENDING)
+			self.assertIs(frappe.db.commit, commit)
+		commit.assert_not_called()
+		self.assertEqual(result.last_state, PENDING)
+
+	def test_with_no_old_map_a_script_that_emails_at_once_sends_nothing(self):
+		script = (
+			'frappe.sendmail(recipients=["plm@example.com"], sender="plm@example.com", message="x", now=True)'
+			"\nstep_valid = True"
+		)
+		new_map = self._ungated_map("PLM Edge Script Emails", script)
+		frappe.flags.mute_emails = False
+		with patch("frappe.email.doctype.email_queue.email_queue.SendMailContext") as sending:
+			result = self._walk(new_map, PENDING)
+		self.assertEqual(result.last_state, PENDING)
+		sending.assert_not_called()
+		self.assertFalse(frappe.flags.mute_emails)
+
 	def test_with_no_old_map_an_engine_loop_with_no_wait_names_the_step_it_repeats(self):
 		record = self._unstarted(DRAFT)
 		plm = self._run_on(deploy("PLM Edge Engine Loop", loop_xml), [(DRAFT, DRAFT)])
