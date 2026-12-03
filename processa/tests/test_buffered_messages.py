@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -14,6 +15,7 @@ from SpiffWorkflow.util.task import TaskState
 from processa.processa_engine import engine
 from processa.processa_engine.runtime.common import load_json
 from processa.processa_engine.runtime.engine_loop import BUFFERED_MESSAGES_KEPT
+from processa.processa_engine.runtime.messages import deliver_kept_message
 
 GATE = "wi_buffer_gate"
 OPENED = "github:pull_request:opened"
@@ -233,9 +235,20 @@ class TestCallerAskedBuffering(FrappeTestCase):
 		model.version = 1
 		model.insert(ignore_permissions=True)  # test fixture
 		compile_process_model(model.name)
+		self.jobs = []
+		patcher = patch.object(frappe, "enqueue", side_effect=lambda method, **kwargs: self.jobs.append(kwargs))
+		patcher.start()
+		self.addCleanup(patcher.stop)
 
 	def tearDown(self):
 		frappe.db.rollback()
+
+	def _run_jobs(self):
+		"""Run the queued deliveries, as the worker does once the caller has committed."""
+		jobs, self.jobs = self.jobs, []
+		for job in jobs:
+			kwargs = {key: job[key] for key in ("instance_name", "message_name", "payload", "run_as_user")}
+			deliver_kept_message(**kwargs)
 
 	def _waiting_on(self, inst):
 		inst.reload()
@@ -270,13 +283,15 @@ class TestCallerAskedBuffering(FrappeTestCase):
 		inst = self._busy_instance()
 
 		inst.receive_message(CHAT, payload={"user_text": "second"}, buffer=True)
+		self.assertEqual((inst.flags.bpmn_message_buffered, inst.flags.bpmn_message_caught), (True, False))
+		self._run_jobs()
 
 		self.assertEqual([m["payload"] for m in self._buffered(inst)], [{"user_text": "second"}])
-		self.assertEqual((inst.flags.bpmn_message_buffered, inst.flags.bpmn_message_caught), (True, False))
 
 	def test_the_kept_message_runs_a_second_turn_when_the_instance_waits_again(self):
 		inst = self._busy_instance()
 		inst.receive_message(CHAT, payload={"user_text": "second"}, buffer=True)
+		self._run_jobs()
 
 		inst.reload()
 		inst.receive_message(TURN_DONE)
@@ -306,6 +321,7 @@ class TestCallerAskedBuffering(FrappeTestCase):
 		for _ in range(2):
 			inst.reload()
 			inst.receive_message(CHAT, payload={"user_text": "second"}, buffer=True)
+		self._run_jobs()
 
 		inst.reload()
 		inst.receive_message(TURN_DONE)
@@ -317,6 +333,7 @@ class TestCallerAskedBuffering(FrappeTestCase):
 	def test_a_kept_message_older_than_a_day_is_not_delivered(self):
 		inst = self._busy_instance()
 		inst.receive_message(CHAT, payload={"user_text": "second"}, buffer=True)
+		self._run_jobs()
 		old = frappe.utils.add_to_date(frappe.utils.now(), hours=-25)
 		inst.db_set("buffered_messages", json.dumps([{**self._buffered(inst)[0], "received_at": old}]))
 
@@ -324,4 +341,18 @@ class TestCallerAskedBuffering(FrappeTestCase):
 		inst.receive_message(TURN_DONE)
 
 		self.assertEqual(self._waiting_on(inst), ["Waiting for a message"])
+		self.assertEqual(self._buffered(inst), [])
+
+	def test_a_message_kept_by_another_request_while_the_turn_runs_is_delivered_when_it_ends(self):
+		inst = self._busy_instance()
+		other_request = frappe.get_doc("BPMN Process Instance", inst.name)
+
+		other_request.receive_message(CHAT, payload={"user_text": "second"}, buffer=True)
+		self.assertEqual(self._buffered(inst), [])
+
+		inst.receive_message(TURN_DONE)
+		self._run_jobs()
+
+		self.assertEqual(self._waiting_on(inst), ["Turn"])
+		self.assertEqual(self._user_text(inst), ["second"])
 		self.assertEqual(self._buffered(inst), [])
