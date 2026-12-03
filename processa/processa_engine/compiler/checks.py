@@ -212,6 +212,16 @@ def validate_workflow_state_field(model, service_extensions: dict) -> None:
 	)
 
 
+def validate_send_message_tasks(service_extensions: dict) -> None:
+	"""Refuse a Send Message task that does not name its message and target DocType."""
+	for bpmn_id, cfg in service_extensions.items():
+		if cfg.get("serviceType") != "send_message":
+			continue
+		message, target = (str(cfg.get(key) or "").strip() for key in ("messageName", "messageTargetDoctype"))
+		if not (message and target):
+			frappe.throw(_("Send Message {0}: set Message and Target DocType.").format(bpmn_id))
+
+
 def enforce_eval_pass_rate(model_name: str) -> None:
 	"""Refuse activation while a gating eval suite is below its min_pass_rate; a rate of 0 blocks nothing."""
 	if frappe.flags.in_patch:
