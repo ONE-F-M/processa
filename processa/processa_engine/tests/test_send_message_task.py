@@ -2,12 +2,14 @@
 """A Send Message service task delivers a named message, with data, to the running process of another document."""
 
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from processa.api.deploy import compile_process_model
 from processa.processa_engine import engine
+from processa.processa_engine.runtime.messages import deliver_kept_message
 
 MESSAGE = "Test_Message"
 GATE = "Test_Gate"
@@ -64,10 +66,17 @@ class TestSendMessageTask(FrappeTestCase):
 	def setUp(self):
 		super().setUp()
 		self.created = []
+		self.started = frappe.utils.now()
 		# A failed send commits the sender's Errored state, so every row this test makes is removed by hand.
 		self.addCleanup(self._delete_created)
 		self.note = self._track(frappe.get_doc({"doctype": "Note", "title": "send message target"}).insert())
 		self.target_model, _ = self._deploy(TARGET_XML)
+		self.jobs = []
+		patcher = patch.object(
+			frappe, "enqueue", side_effect=lambda method, **kwargs: self.jobs.append(kwargs)
+		)
+		patcher.start()
+		self.addCleanup(patcher.stop)
 
 	def _track(self, doc):
 		# Newest first, so instances go before their model and a model before its Process.
@@ -124,8 +133,16 @@ class TestSendMessageTask(FrappeTestCase):
 	def _target(self, status: str = "Active"):
 		return self._instance(self.target_model, status, ("Note", self.note.name))
 
-	def _send(self, conversation: str, message: str = MESSAGE):
-		sender_model, _ = self._deploy(SENDER_XML, message)
+	def _run_jobs(self):
+		"""Run the queued deliveries, as the worker does once the sender has committed."""
+		jobs, self.jobs = self.jobs, []
+		for job in jobs:
+			deliver_kept_message(
+				**{key: job[key] for key in ("instance_name", "message_name", "payload", "run_as_user")}
+			)
+
+	def _send(self, conversation: str, message: str = MESSAGE, xml: str = SENDER_XML):
+		sender_model, _ = self._deploy(xml, message)
 		sender = self._instance(sender_model, status="Queued")
 		sender.start(initial_data={"conversation": conversation, "user_text": "hello", "sender": "a@b.c"})
 		sender.reload()
@@ -137,13 +154,18 @@ class TestSendMessageTask(FrappeTestCase):
 		return {t.task_spec.bpmn_id: t.data for t in wf.get_tasks(state=engine.TaskState.WAITING)}
 
 	def _error_logged(self, text: str) -> bool:
-		return bool(frappe.db.exists("Error Log", {"error": ["like", f"%{text}%"]}))
+		return bool(
+			frappe.db.exists("Error Log", {"error": ["like", f"%{text}%"], "creation": [">=", self.started]})
+		)
 
 	def _delete_created(self):
 		frappe.db.rollback()
 		for doctype, name in self.created:
 			if frappe.db.exists(doctype, name):
 				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)  # test cleanup
+		frappe.db.delete(
+			"Error Log", {"error": ["like", "%Send Message Send:%"], "creation": [">=", self.started]}
+		)
 		frappe.db.commit()
 
 	def test_a_waiting_target_receives_the_message_with_its_data_and_the_sender_completes(self):
@@ -161,6 +183,7 @@ class TestSendMessageTask(FrappeTestCase):
 		target.receive_message(MESSAGE, {"user_text": "first"})
 
 		sender = self._send(self.note.name)
+		self._run_jobs()
 
 		self.assertEqual(sender.status, "Completed")
 		target.reload()
@@ -196,7 +219,47 @@ class TestSendMessageTask(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError) as refused:
 			self._deploy(SENDER_XML, message="")
 
-		self.assertIn("Send Message Send: set Message and Target DocType.", str(refused.exception))
+		self.assertIn(
+			"Send Message Send: set Message, Target DocType and Target Name.", str(refused.exception)
+		)
+
+	def test_deploy_refuses_a_send_message_task_without_a_target_name(self):
+		with self.assertRaises(frappe.ValidationError) as refused:
+			self._deploy(SENDER_XML.replace("{{ conversation }}", ""))
+
+		self.assertIn(
+			"Send Message Send: set Message, Target DocType and Target Name.", str(refused.exception)
+		)
+
+	def test_a_running_process_whose_map_does_not_wait_for_the_message_is_skipped(self):
+		other_model, _ = self._deploy(TARGET_XML.replace(MESSAGE, "Other_Message"))
+		self._instance(other_model, "Active", ("Note", self.note.name))
+		target = self._target(status="Queued")
+
+		self._send(self.note.name)
+
+		target.reload()
+		self.assertEqual(list(self._waiting(target)), ["gate"])
+
+	def test_a_delivery_hands_the_outer_run_its_ad_hoc_hooks_back(self):
+		target = self._target()
+		outer = (object(), object())
+		engine.adhoc.adhoc_next_task_decider, engine.adhoc.adhoc_task_activated_logger = outer
+		try:
+			target.receive_message(MESSAGE, {"user_text": "x"})
+
+			hooks = (engine.adhoc.adhoc_next_task_decider, engine.adhoc.adhoc_task_activated_logger)
+			self.assertEqual(hooks, outer)
+		finally:
+			engine.adhoc.adhoc_next_task_decider = engine.adhoc.adhoc_task_activated_logger = None
+
+	def test_data_rows_that_are_not_json_name_the_task(self):
+		self._target()
+
+		with self.assertRaises(frappe.ValidationError):
+			self._send(self.note.name, xml=SENDER_XML.replace("ROWS", "not json"))
+
+		self.assertTrue(self._error_logged("Send Message Send: the data rows are not valid JSON."))
 
 	def test_deploy_warns_when_no_active_process_waits_for_the_message(self):
 		_, waited_for = self._deploy(SENDER_XML)

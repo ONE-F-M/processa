@@ -5,7 +5,8 @@ import json
 
 import frappe
 
-from processa.processa_engine.runtime.common import log_task
+from processa.processa_engine import engine as bpmn_engine
+from processa.processa_engine.runtime.common import load_json, log_task
 
 
 def dispatch_send_message(instance, task, task_cfg: dict, bpmn_id: str) -> None:
@@ -20,14 +21,16 @@ def dispatch_send_message(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 	if not target_name:
 		raise ValueError(f"Send Message {bpmn_id}: the target name is empty.")
 
+	try:
+		rows = json.loads(task_cfg.get("messagePayloadRows") or "[]")
+	except json.JSONDecodeError as e:
+		raise ValueError(f"Send Message {bpmn_id}: the data rows are not valid JSON.") from e
 	payload = {
-		row["key"]: _render(row.get("value", ""), task.data, instance)
-		for row in json.loads(task_cfg.get("messagePayloadRows") or "[]")
-		if row.get("key")
+		row["key"]: _render(row.get("value", ""), task.data, instance) for row in rows if row.get("key")
 	}
 
 	# Active sorts before Queued; the sending instance never targets itself mid-run.
-	target = frappe.get_all(
+	running = frappe.get_all(
 		"BPMN Process Instance",
 		filters={
 			"context_doctype": target_doctype,
@@ -35,16 +38,16 @@ def dispatch_send_message(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 			"status": ["in", ["Queued", "Active"]],
 			"name": ["!=", instance.name],
 		},
-		fields=["name", "status"],
+		fields=["name", "status", "process_model"],
 		order_by="status asc",
-		limit=1,
 	)
+	target = next((row for row in running if _map_waits_for(row.process_model, message_name)), None)
 	if not target:
 		raise ValueError(f"Send Message {bpmn_id}: no running process for {target_doctype} {target_name}.")
-	if target[0].status == "Queued":
-		start_queued_instance(target[0].name)
+	if target.status == "Queued":
+		start_queued_instance(target.name)
 
-	frappe.get_doc("BPMN Process Instance", target[0].name).receive_message(
+	frappe.get_doc("BPMN Process Instance", target.name).receive_message(
 		message_name, payload=payload, buffer=True
 	)
 	log_task(
@@ -54,6 +57,12 @@ def dispatch_send_message(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 		action="Message Sent",
 		data=payload,
 	)
+
+
+def _map_waits_for(model_name: str, message_name: str) -> bool:
+	"""Whether the compiled map of a running instance has a catch event or receive task for the message."""
+	spec = load_json(frappe.db.get_value("BPMN Process Model", model_name, "serialized_spec"))
+	return bool(spec) and bpmn_engine.declares_message(bpmn_engine.create_workflow(spec, {}), message_name)
 
 
 def _render(value: str, data: dict, instance) -> str:
