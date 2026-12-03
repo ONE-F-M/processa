@@ -140,6 +140,10 @@ export function registerSpiffExtensions() {
 					{ name: "updateFieldValue", isAttr: true, type: "String" },
 					// Multi-row field update (JSON array of {field, value})
 					{ name: "updateFieldRows", isAttr: true, type: "String" },
+					{ name: "messageName", isAttr: true, type: "String" },
+					{ name: "messageTargetDoctype", isAttr: true, type: "String" },
+					{ name: "messageTargetName", isAttr: true, type: "String" },
+					{ name: "messagePayloadRows", isAttr: true, type: "String" },
 					// Google Chat attrs
 					{ name: "gchatType", isAttr: true, type: "String" },
 					{ name: "gchatRecipientBasis", isAttr: true, type: "String" },

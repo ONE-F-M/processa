@@ -9,6 +9,7 @@ import { makeLaunchDocuButton } from "../shared/launchDocuButton";
 import { connectorEntries } from "./connectorEntries";
 import { WorkflowStateField } from "./WorkflowStateField";
 import { EmailSummaryBox } from "./emailSummaryBox";
+import { SEND_MESSAGE_ATTRS, sendMessageEntries } from "./SendMessageProps";
 
 // ---------------------------------------------------------------------------
 // Document Status options — mirrors Frappe's docstatus values exactly
@@ -181,6 +182,10 @@ export function ServiceTaskProps(props) {
 		entries.push(...connectorEntries({ element }));
 	}
 
+	if (serviceType === "send_message") {
+		entries.push(...sendMessageEntries(element));
+	}
+
 	// AI Agent Tasks have their own dedicated properties panel
 	// (see aiAgentPropertiesProvider) and are created via the Change element
 	// menu — they are intentionally not handled here.
@@ -268,6 +273,7 @@ function ServiceTypeComponent(props) {
 			"spiffworkflow:aiTimeout":            undefined,
 			"spiffworkflow:aiMaxRetries":         undefined,
 			"spiffworkflow:aiWriteBackField":     undefined,
+			...Object.fromEntries(SEND_MESSAGE_ATTRS.map((name) => [`spiffworkflow:${name}`, undefined])),
 		};
 		modeling.updateModdleProperties(element, bo, patch);
 	};
@@ -282,6 +288,7 @@ function ServiceTypeComponent(props) {
 		{ label: translate("Google Chat"),               value: "google_chat" },
 		{ label: translate("Push Notification"),         value: "push_notification" },
 		{ label: translate("Connector"),                 value: "connector" },
+		{ label: translate("Send Message"),              value: "send_message" },
 	];
 
 	return h(SelectEntry, {
