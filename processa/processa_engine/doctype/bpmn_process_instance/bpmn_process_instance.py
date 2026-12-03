@@ -48,9 +48,9 @@ class BPMNProcessInstance(Document):
 		"""Complete a READY User Task with the user's data and run on; returns the waiting tasks."""
 		return runtime.advance.advance(self, task_id, data)
 
-	def receive_message(self, message_name: str, payload: dict | None = None) -> list:
-		"""Deliver a BPMN message to the wait that catches it; returns the waiting tasks."""
-		return runtime.messages.receive_message(self, message_name, payload)
+	def receive_message(self, message_name: str, payload: dict | None = None, buffer: bool = False) -> list:
+		"""Deliver a BPMN message, or keep it for later when buffer is True; returns the waiting tasks."""
+		return runtime.messages.receive_message(self, message_name, payload, buffer)
 
 	def resume_parked_ai(self, kind: str, task_id: str):
 		"""Run one parked AI unit inside its bpmn_ai_agent job and carry the flow on."""

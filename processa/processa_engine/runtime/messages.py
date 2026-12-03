@@ -18,9 +18,10 @@ from processa.processa_engine.runtime.engine_loop import (
 from processa.processa_engine.runtime.failures import fail_runtime
 
 
-def receive_message(instance, message_name: str, payload: dict | None = None) -> list:
+def receive_message(instance, message_name: str, payload: dict | None = None, buffer: bool = False) -> list:
 	"""Deliver a named BPMN message, merge its payload into the catching task's data and run on; returns the waiting tasks.
-	An uncaught message is buffered or ignored and sets instance.flags.bpmn_message_caught to False.
+	An uncaught message is buffered or ignored: instance.flags.bpmn_message_caught is False and
+	instance.flags.bpmn_message_buffered says whether it is kept. buffer=True keeps any declared message.
 	Throws on a Completed, Cancelled or Suspended instance, a missing workflow state or an empty message name."""
 	if instance.status in ("Completed", "Cancelled", "Suspended"):
 		frappe.throw(
@@ -44,9 +45,10 @@ def receive_message(instance, message_name: str, payload: dict | None = None) ->
 
 	caught = bpmn_engine.send_message(wf, message_name, payload=payload)
 	instance.flags.bpmn_message_caught = bool(caught)
+	instance.flags.bpmn_message_buffered = False
 
 	if not caught:
-		buffer_message(instance, wf, message_name, payload)
+		instance.flags.bpmn_message_buffered = buffer_message(instance, wf, message_name, payload, buffer)
 		frappe.logger("processa").debug(
 			f'No task in instance "{instance.name}" is waiting for message "{message_name}".'
 		)
@@ -73,16 +75,19 @@ def receive_message(instance, message_name: str, payload: dict | None = None) ->
 	return get_active_tasks_summary(instance)
 
 
-def buffer_message(instance, wf, message_name: str, payload: dict | None):
-	"""Keep a message that arrived with nothing waiting for it, when the diagram declares it and its name is buffered."""
+def buffer_message(instance, wf, message_name: str, payload: dict | None, buffer: bool = False) -> bool:
+	"""Keep an uncaught message the diagram declares, when the caller asks or its name is buffered.
+
+	True when it is kept, also when the same message and payload already are."""
 	if not (
-		message_name.startswith(bpmn_engine.BUFFERED_MESSAGE_PREFIXES)
+		(buffer or message_name.startswith(bpmn_engine.BUFFERED_MESSAGE_PREFIXES))
 		and bpmn_engine.declares_message(wf, message_name)
 	):
-		return
+		return False
 	kept = live_buffered_messages(instance)
 	entry = {"name": message_name, "payload": payload or {}, "received_at": frappe.utils.now()}
 	if any(m["name"] == message_name and m["payload"] == entry["payload"] for m in kept):
-		return
+		return True
 	kept = [*kept, entry][-BUFFERED_MESSAGES_KEPT:]
 	instance.db_set("buffered_messages", json.dumps(kept), update_modified=False)
+	return True
