@@ -103,6 +103,32 @@ TWO_POOL_XML = """<?xml version="1.0" encoding="UTF-8"?>
 </bpmn:definitions>
 """
 
+TWO_START_SUB_PROCESS_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+    id="Defs_TwoStartSub" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="PROCESS_ID" isExecutable="true">
+    <bpmn:subProcess id="Sub_1">
+      <bpmn:incoming>Flow_ToSub</bpmn:incoming>
+      <bpmn:outgoing>Flow_FromSub</bpmn:outgoing>
+      <bpmn:startEvent id="Sub_Start"><bpmn:outgoing>Flow_Sub</bpmn:outgoing></bpmn:startEvent>
+      <bpmn:sequenceFlow id="Flow_Sub" sourceRef="Sub_Start" targetRef="Sub_End" />
+      <bpmn:endEvent id="Sub_End"><bpmn:incoming>Flow_Sub</bpmn:incoming></bpmn:endEvent>
+    </bpmn:subProcess>
+    <bpmn:startEvent id="Start_Spare"><bpmn:outgoing>Flow_Spare</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:startEvent id="Start_Main"
+        spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert">
+      <bpmn:outgoing>Flow_ToSub</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_ToSub" sourceRef="Start_Main" targetRef="Sub_1" />
+    <bpmn:sequenceFlow id="Flow_FromSub" sourceRef="Sub_1" targetRef="End_Main" />
+    <bpmn:sequenceFlow id="Flow_Spare" sourceRef="Start_Spare" targetRef="End_Spare" />
+    <bpmn:endEvent id="End_Main"><bpmn:incoming>Flow_FromSub</bpmn:incoming></bpmn:endEvent>
+    <bpmn:endEvent id="End_Spare"><bpmn:incoming>Flow_Spare</bpmn:incoming></bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
 NO_DOCTYPE_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
     id="Defs_NoDoctype" targetNamespace="http://bpmn.io/schema/bpmn">
@@ -388,8 +414,8 @@ class TestRunOnlyTheStartEventThatFired(FrappeTestCase):
 			)
 		)
 
-	def test_a_sub_process_start_event_still_runs(self):
-		model_name = self._deploy_and_run(SUB_PROCESS_FIRST_XML)
+	def test_a_sub_process_start_event_still_runs_when_another_top_level_start_is_cancelled(self):
+		model_name = self._deploy_and_run(TWO_START_SUB_PROCESS_XML)
 
 		frappe.get_doc(
 			{"doctype": "ToDo", "description": "sub-process first", "allocated_to": "Administrator"}
@@ -397,9 +423,12 @@ class TestRunOnlyTheStartEventThatFired(FrappeTestCase):
 
 		instance = self._instance(model_name)
 		states = self._task_states(instance)
-		self.assertEqual(instance.start_event_id, "Start_Main")
-		self.assertEqual(instance.status, "Completed")
-		self.assertEqual((states.get("Sub_Start"), states.get("Sub_End")), ("COMPLETED", "COMPLETED"))
+		self.assertEqual((instance.start_event_id, instance.status), ("Start_Main", "Completed"))
+		self.assertEqual(
+			(states["Start_Spare"], states["Sub_Start"], states["Sub_End"], states["End_Main"]),
+			("CANCELLED", "COMPLETED", "COMPLETED", "COMPLETED"),
+		)
+		self.assertNotIn("End_Spare", states)
 
 	def _delete_committed(self, model_name: str):
 		process_name = frappe.db.get_value("BPMN Process Model", model_name, "process_name")
