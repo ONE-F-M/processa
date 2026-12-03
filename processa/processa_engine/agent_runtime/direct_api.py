@@ -74,6 +74,11 @@ class DirectApiExecutor(Executor):
 				error_message=f"AI Provider '{config.provider_name}' not found.",
 			)
 
+		from processa.processa_engine.agent_runtime import llm_stub
+
+		if llm_stub.stub_enabled():  # the sandbox image: the fixed reply, no provider call
+			return ExecutorResult(output=llm_stub.FIXED_REPLY)
+
 		provider_type = self._DIALECTS.get((config.provider_name or "").strip().lower())
 		if not provider_type:
 			return ExecutorResult(
