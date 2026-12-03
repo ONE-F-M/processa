@@ -44,7 +44,7 @@ class TestPatch(unittest.TestCase):
 		docs = self.run_patch({"Testing Agent - Sonnet": PROMPT, "Testing Agent Opus": PROMPT})
 		for doc in docs.values():
 			self.assertEqual(doc.system_prompt, AFTER)
-			doc.save.assert_called_once_with(ignore_permissions=True)
+			doc.save.assert_called_once_with(ignore_permissions=True)  # test fixture, no user session
 
 	def test_a_record_that_already_has_the_step_or_was_edited_is_not_saved(self):
 		docs = self.run_patch({"Testing Agent - Sonnet": AFTER, "Testing Agent Opus": "edited by hand"})
