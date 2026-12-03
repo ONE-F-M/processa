@@ -75,6 +75,8 @@ def start(instance, initial_data: dict | None = None):
 	previous_flag = frappe.flags.bpmn_engine_action
 	frappe.flags.bpmn_engine_action = True
 	try:
+		if instance.start_event_id:
+			_run_only_start_event(instance, wf)
 		run_engine(instance, wf)
 	except Exception:
 		fail_runtime(instance, phase="start")
@@ -92,3 +94,18 @@ def start(instance, initial_data: dict | None = None):
 	sync_active_tasks(instance, wf)
 	check_completion(instance, wf)
 	save_without_version_check(instance)
+
+
+def _run_only_start_event(instance, wf):
+	"""Cancel every top-level start event except the one that started the instance, before any of them runs."""
+	if not isinstance(wf.spec.task_specs.get(instance.start_event_id), bpmn_engine.StartEvent):
+		raise ValueError(
+			f"Start event {instance.start_event_id} is not in process model {instance.process_model}."
+		)
+	# A map with one top-level start event has no split.
+	split = wf.get_next_task(spec_name="StartEventSplit")
+	if split is None:
+		return
+	for task in split.children:
+		if task.task_spec.name != instance.start_event_id:
+			task.cancel()
