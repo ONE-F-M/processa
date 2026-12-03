@@ -114,9 +114,13 @@ async function lint(xml) {
 	return reported
 }
 
-test("a Send Message task without a message or a target DocType is flagged", async () => {
-	const warning = "Send Message needs a message and a target DocType."
-	expect(await lint(task('spiffworkflow:messageTargetDoctype="Note"'))).toEqual([warning])
-	expect(await lint(task('spiffworkflow:messageName="Hi"'))).toEqual([warning])
-	expect(await lint(task('spiffworkflow:messageName="Hi" spiffworkflow:messageTargetDoctype="Note"'))).toEqual([])
+test("a Send Message task without a message, a target DocType or a target name is flagged", async () => {
+	const warning = "Send Message needs a message, a target DocType and a target name."
+	const message = 'spiffworkflow:messageName="Hi"'
+	const doctype = 'spiffworkflow:messageTargetDoctype="Note"'
+	const name = 'spiffworkflow:messageTargetName="{{ conversation }}"'
+	expect(await lint(task(`${doctype} ${name}`))).toEqual([warning])
+	expect(await lint(task(`${message} ${name}`))).toEqual([warning])
+	expect(await lint(task(`${message} ${doctype}`))).toEqual([warning])
+	expect(await lint(task(`${message} ${doctype} ${name}`))).toEqual([])
 })
