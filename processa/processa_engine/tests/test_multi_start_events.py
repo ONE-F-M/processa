@@ -7,6 +7,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from processa.processa_engine.compiler.start_events import parse_bpmn_root, top_level_start_events
 from processa.processa_engine.triggers import _maybe_start_instance
 
 AGENT_EMAIL = "ai_onboarding_officer@agents.processa"
@@ -79,6 +80,25 @@ SUB_PROCESS_FIRST_XML = """<?xml version="1.0" encoding="UTF-8"?>
     <bpmn:sequenceFlow id="Flow_ToSub" sourceRef="Start_Main" targetRef="Sub_1" />
     <bpmn:sequenceFlow id="Flow_FromSub" sourceRef="Sub_1" targetRef="End_Main" />
     <bpmn:endEvent id="End_Main"><bpmn:incoming>Flow_FromSub</bpmn:incoming></bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+TWO_POOL_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+    id="Defs_TwoPool" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collab_1">
+    <bpmn:participant id="Part_Other" processRef="Pool_Other" />
+    <bpmn:participant id="Part_Compiled" processRef="Pool_Compiled" />
+  </bpmn:collaboration>
+  <bpmn:process id="Pool_Other" isExecutable="false">
+    <bpmn:startEvent id="Start_Other"
+        spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert" />
+  </bpmn:process>
+  <bpmn:process id="Pool_Compiled" isExecutable="true">
+    <bpmn:startEvent id="Start_Compiled"
+        spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert" />
   </bpmn:process>
 </bpmn:definitions>
 """
@@ -263,6 +283,13 @@ class TestMultiStartEvents(FrappeTestCase):
 		field = frappe.get_meta("BPMN Process Instance").get_field("start_event_id")
 
 		self.assertEqual((field.label, field.read_only), ("Start Event", 1))
+
+	def test_a_start_event_in_a_pool_that_is_not_compiled_is_never_read(self):
+		root = parse_bpmn_root(TWO_POOL_XML)
+
+		self.assertEqual(
+			[event["id"] for event in top_level_start_events(root, "Pool_Compiled")], ["Start_Compiled"]
+		)
 
 
 class TestRunOnlyTheStartEventThatFired(FrappeTestCase):

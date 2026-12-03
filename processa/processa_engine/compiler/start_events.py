@@ -96,14 +96,16 @@ def parse_bpmn_root(bpmn_xml: str | None):
 		return None
 
 
-def top_level_start_events(root) -> list[dict]:
-	"""The top-level start events of every process in diagram order, each with its own trigger settings.
+def top_level_start_events(root, process_id: str) -> list[dict]:
+	"""The top-level start events of the compiled process in diagram order, each with its own trigger settings.
 
-	Start events inside a sub-process are left out."""
+	Start events inside a sub-process or in another pool are left out."""
 	if root is None:
 		return []
 	events = []
 	for process in root.iterfind(f"{{{_BPMN_NS}}}process"):
+		if process.get("id") != process_id:
+			continue
 		for start in process.iterfind(f"{{{_BPMN_NS}}}startEvent"):
 			ced = start.find(f"{{{_BPMN_NS}}}conditionalEventDefinition")
 			cond = ced.find(f"{{{_BPMN_NS}}}condition") if ced is not None else None

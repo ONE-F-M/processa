@@ -48,6 +48,7 @@ _FRAPPE_EVENT_TO_MESSAGE_SUFFIX = {
 	"after_save":  "Edit_Action",
 }
 
+
 def on_doc_event(doc, method: str):
 	"""Start, advance and notify BPMN Process Instances for a Frappe document event.
 
@@ -287,7 +288,9 @@ def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None
 
 	root = parse_bpmn_root(model.bpmn_xml)
 	start_events = [
-		event for event in top_level_start_events(root) if event["trigger_doctype"] == doc.doctype
+		event
+		for event in top_level_start_events(root, model.process_id)
+		if event["trigger_doctype"] == doc.doctype
 	]
 	start_event_id = ""
 	if start_events:
@@ -295,7 +298,7 @@ def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None
 			(
 				event
 				for event in start_events
-				if trigger_event in (None, event["trigger_event"] or model.trigger_event)
+				if (trigger_event is None or trigger_event == (event["trigger_event"] or model.trigger_event))
 				and _start_event_matches(
 					doc, model_name, event["workflow_state"], event["condition"], event["field_condition"]
 				)
