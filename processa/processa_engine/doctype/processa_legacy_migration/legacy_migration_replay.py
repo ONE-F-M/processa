@@ -14,6 +14,7 @@ from processa.processa_engine.engine import (
 	BpmnWorkflow,
 	CallActivityMixin,
 	CatchingEvent,
+	EventBasedGateway,
 	FrappeScriptEngine,
 	MultiInstanceTask,
 	SubWorkflowTask,
@@ -156,7 +157,12 @@ def _back_to_state(ctx: frappe._dict, wf: BpmnWorkflow, state: str) -> BpmnWorkf
 		return None
 	trial = _copy(wf)
 	progress = {"last_state": None, "runs": 0}
-	if not _ran(ctx, trial, progress, lambda: trial.reset_from_task_id(max(done, key=lambda t: t.last_state_change).id)):
+	if not _ran(
+		ctx,
+		trial,
+		progress,
+		lambda: trial.reset_from_task_id(max(done, key=lambda t: t.last_state_change).id),
+	):
 		return None
 	return trial if progress["last_state"] == state else None
 
@@ -164,7 +170,9 @@ def _back_to_state(ctx: frappe._dict, wf: BpmnWorkflow, state: str) -> BpmnWorkf
 def _forward_to_state(ctx: frappe._dict, wf: BpmnWorkflow, state: str) -> BpmnWorkflow | None:
 	"""A copy of wf moved on through its waiting user tasks, one action at a time, until a step sets state."""
 	actions = {
-		bpmn_id: [a.get("action") for a in parse_task_actions_json(cfg.get("taskActions", "")) if a.get("action")]
+		bpmn_id: [
+			a.get("action") for a in parse_task_actions_json(cfg.get("taskActions", "")) if a.get("action")
+		]
 		for bpmn_id, cfg in ctx.to_spec.get("user_task_extensions", {}).items()
 	}
 	frontier, tries = [(wf, 0)], 0
@@ -387,13 +395,15 @@ def state_field(doctype: str) -> str | None:
 
 
 def wait_ids(wf: BpmnWorkflow) -> set[str]:
-	"""Element ids of the user tasks and catch events a workflow waits at."""
+	"""Element ids of the user tasks and catch events a workflow waits at; a waiting gateway adds its catch events."""
 	user_tasks = {task_bpmn_id(t) for t in bpmn_engine.get_ready_user_tasks(wf)}
-	catches = {
-		task_bpmn_id(t)
-		for t in wf.get_tasks(state=TaskState.WAITING)
-		if isinstance(t.task_spec, CatchingEvent)
-	}
+	catches = set()
+	for t in wf.get_tasks(state=TaskState.WAITING):
+		if not isinstance(t.task_spec, CatchingEvent):
+			continue
+		catches.add(task_bpmn_id(t))
+		if isinstance(t.task_spec, EventBasedGateway):
+			catches.update(output.bpmn_id for output in t.task_spec.outputs)
 	return user_tasks | catches
 
 
