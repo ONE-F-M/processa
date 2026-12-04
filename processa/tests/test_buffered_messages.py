@@ -247,7 +247,7 @@ class TestCallerAskedBuffering(FrappeTestCase):
 		"""Run the queued deliveries, as the worker does once the caller has committed."""
 		jobs, self.jobs = self.jobs, []
 		for job in jobs:
-			kwargs = {key: job[key] for key in ("instance_name", "message_name", "payload", "run_as_user")}
+			kwargs = {key: job[key] for key in ("instance_name", "message_name", "payload")}
 			deliver_kept_message(**kwargs)
 
 	def _waiting_on(self, inst):
