@@ -111,17 +111,12 @@ def queue_kept_message(instance, wf, message_name: str, payload: dict | None) ->
 		instance_name=instance.name,
 		message_name=message_name,
 		payload=payload,
-		run_as_user=frappe.session.user,
 	)
 	return True
 
 
-def deliver_kept_message(
-	instance_name: str, message_name: str, payload: dict | None = None, run_as_user: str | None = None
-):
-	"""Job: with the instance row locked, deliver the message, or keep it until the instance waits for it."""
-	if run_as_user and run_as_user != frappe.session.user:
-		frappe.set_user(run_as_user)
+def deliver_kept_message(instance_name: str, message_name: str, payload: dict | None = None):
+	"""Job, run as the user who queued it: deliver the message with the instance row locked, or keep it."""
 	instance = frappe.get_doc("BPMN Process Instance", instance_name, for_update=True)
 	if instance.status in ("Completed", "Cancelled", "Suspended"):
 		return
