@@ -1,0 +1,141 @@
+"""A scoreboard of Testing Agent results by repository, week and cause.
+
+It only reads: the A2A Tasks addressed to a Testing Agent (their request names the work item and the target app, their result holds the
+verdict) and the Agent Sandbox Runs of the same process instance. Nothing is written and no run changes.
+
+The cause of each criterion result is worked out here from what the verdict already says, not stored in it, because storing it would
+change Compute Verdict, which is run behaviour:
+
+    Pass                                       passed
+    Fail                                       real_failure
+    Could not test, reason_kind environment    environment          (missing data, setup, build)
+    Could not test, reason_kind not_testable   not_testable_here
+    Could not test, reason_kind agent_failure  agent_error          (no spec ran, all skipped, passes on the base too)
+    ... and the run's sandbox container was lost   container_lost   (instead of agent_error)
+
+A reason that says "no model in the sandbox" is not_testable_here: the Testing Agent skips with an "environment:" prefix for it, but
+nothing can be done about it on the site. A Could not test without a reason_kind (an older verdict) is agent_error when its reason is
+one of the run's own ("No spec ran", "skipped", "also passes on the base"), else not_testable_here."""
+
+import json
+import re
+from collections import Counter, defaultdict
+from datetime import datetime
+
+import frappe
+
+CAUSES = ("passed", "real_failure", "environment", "not_testable_here", "agent_error", "container_lost")
+OWN_FAULT = ("agent_error", "container_lost")  # a "could not test" that is the run's own fault
+LOST_STATES = ("stale", "timed_out")
+OWN_REASON = re.compile(r"no spec ran|skipped|also passes on the base", re.I)
+AGENT_LIKE = "Testing Agent%"
+
+
+def cause_of(entry: dict, container_lost: bool = False) -> str:
+	"""The cause code of one verdict entry."""
+	result = (entry.get("result") or "").strip().lower()
+	if result == "pass":
+		return "passed"
+	if result == "fail":
+		return "real_failure"
+	reason = str(entry.get("reason") or "")
+	if "no model in the sandbox" in reason.lower():
+		return "not_testable_here"
+	kind = entry.get("reason_kind") or ""
+	if not kind:
+		kind = "agent_failure" if OWN_REASON.search(reason) else "not_testable"
+	if kind == "environment":
+		return "environment"
+	if kind == "agent_failure":
+		return "container_lost" if container_lost else "agent_error"
+	return "not_testable_here"
+
+
+def _json(text) -> dict:
+	try:
+		value = json.loads(text or "{}")
+	except ValueError:
+		return {}
+	return value if isinstance(value, dict) else {}
+
+
+def _repository(request: dict) -> str:
+	"""The target app, else the repository named by the pull request URL, else "unknown"."""
+	if request.get("target_app"):
+		return str(request["target_app"])
+	match = re.search(r"github\.com/[^/]+/([^/]+)/pull/", str(request.get("pr_url") or ""))
+	return match.group(1) if match else "unknown"
+
+
+def _week(when) -> str:
+	year, week, _ = (when if isinstance(when, datetime) else datetime.fromisoformat(str(when))).isocalendar()
+	return f"{year}-W{week:02d}"
+
+
+def _reason_key(entry: dict) -> str:
+	return re.sub(r"\s+", " ", str(entry.get("reason") or "(no reason given)")).strip()[:140]
+
+
+def build(tasks: list, lost_instances: set, top: int = 10) -> dict:
+	"""The scoreboard for tasks ({creation, instance, request_payload, result}); lost_instances are process instances whose sandbox
+	container was lost."""
+	groups = defaultdict(Counter)
+	reasons = defaultdict(lambda: {"count": 0, "work_items": set()})
+	for task in tasks:
+		request, verdict = _json(task.get("request_payload")), _json(task.get("result")).get("verdict") or []
+		lost = task.get("instance") in lost_instances
+		for entry in verdict:
+			if not isinstance(entry, dict):
+				continue
+			cause = cause_of(entry, lost)
+			group = groups[(_repository(request), _week(task["creation"]))]
+			group["total"] += 1
+			group[cause] += 1
+			group["pass" if cause == "passed" else "fail" if cause == "real_failure" else "could_not_test"] += 1
+			if cause != "passed":
+				row = reasons[(cause, _reason_key(entry))]
+				row["count"] += 1
+				if request.get("work_item"):
+					row["work_items"].add(str(request["work_item"]))
+	rows = []
+	for (repository, week), c in sorted(groups.items()):
+		own = sum(c[k] for k in OWN_FAULT)
+		rows.append({"repository": repository, "week": week, "total": c["total"], "pass": c["pass"], "fail": c["fail"],
+			"could_not_test": c["could_not_test"], **{k: c[k] for k in CAUSES}, "could_not_test_own": own,
+			"could_not_test_own_share": round(own / c["could_not_test"], 3) if c["could_not_test"] else None})
+	common = sorted(reasons.items(), key=lambda kv: (-kv[1]["count"], kv[0]))[:top]
+	all_cnt = sum(r["could_not_test"] for r in rows)
+	all_own = sum(r["could_not_test_own"] for r in rows)
+	return {"rows": rows, "could_not_test_own_share": round(all_own / all_cnt, 3) if all_cnt else None,
+		"common_reasons": [{"cause": cause, "reason": reason, "count": v["count"], "work_items": sorted(v["work_items"])}
+			for (cause, reason), v in common]}
+
+
+@frappe.whitelist()
+def get_scoreboard(days: int = 90, top: int = 10) -> dict:
+	"""The scoreboard for Testing Agent tasks created in the last `days` days."""
+	frappe.only_for("System Manager")
+	since = frappe.utils.add_days(frappe.utils.nowdate(), -int(days))
+	tasks = frappe.get_all(
+		"A2A Task", filters={"agent_configuration": ["like", AGENT_LIKE], "creation": [">=", since]},
+		fields=["name", "creation", "instance", "request_payload", "result"],
+	)
+	instances = [t["instance"] for t in tasks if t.get("instance")]
+	lost = set()
+	if instances:
+		lost = set(frappe.get_all("Agent Sandbox Run", filters={"caller_instance": ["in", instances], "state": ["in", LOST_STATES]},
+			pluck="caller_instance"))
+	return build(tasks, lost, int(top))
+
+
+def print_report(days: int = 90):
+	"""Plain-text scoreboard: bench --site <site> execute processa.agents_sandbox.scoreboard.print_report"""
+	frappe.set_user("Administrator")
+	data = get_scoreboard(days)
+	cols = ("repository", "week", "total", "pass", "fail", *CAUSES[1:], "could_not_test_own")
+	print("\t".join(cols))
+	for row in data["rows"]:
+		print("\t".join(str(row[c]) for c in cols))
+	print(f"could_not_test_own share: {data['could_not_test_own_share']}")
+	for r in data["common_reasons"]:
+		print(f"{r['count']:>4}  {r['cause']:<18} {r['reason']}  [{', '.join(r['work_items'])}]")
