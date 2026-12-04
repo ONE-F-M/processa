@@ -67,4 +67,6 @@ def _map_waits_for(model_name: str, message_name: str) -> bool:
 
 def _render(value: str, data: dict, instance) -> str:
 	"""A Jinja value rendered against the task data and the sending instance."""
+	# The template is the map's own attribute; task data goes in only as variables, in Frappe's sandbox.
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
 	return frappe.render_template(value, {**data, "instance": instance})

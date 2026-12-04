@@ -137,9 +137,7 @@ class TestSendMessageTask(FrappeTestCase):
 		"""Run the queued deliveries, as the worker does once the sender has committed."""
 		jobs, self.jobs = self.jobs, []
 		for job in jobs:
-			deliver_kept_message(
-				**{key: job[key] for key in ("instance_name", "message_name", "payload", "run_as_user")}
-			)
+			deliver_kept_message(**{key: job[key] for key in ("instance_name", "message_name", "payload")})
 
 	def _send(self, conversation: str, message: str = MESSAGE, xml: str = SENDER_XML):
 		sender_model, _ = self._deploy(xml, message)
@@ -166,6 +164,8 @@ class TestSendMessageTask(FrappeTestCase):
 		frappe.db.delete(
 			"Error Log", {"error": ["like", "%Send Message Send:%"], "creation": [">=", self.started]}
 		)
+		# The sender's failure path commits, so the cleanup must commit too.
+		# nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 		frappe.db.commit()
 
 	def test_a_waiting_target_receives_the_message_with_its_data_and_the_sender_completes(self):
