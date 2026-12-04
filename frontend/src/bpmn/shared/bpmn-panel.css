@@ -294,6 +294,18 @@
 	color: #4c72f5;
 }
 
+/* Send Message data rows: Key above Value on a phone. */
+@media (max-width: 480px) {
+	.bpmn-message-row {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.bpmn-message-row .bpmn-tag-remove {
+		align-self: flex-end;
+	}
+}
+
 
 /* ── Registry Tools list (AI Task Selector panel group) ──────────── */
 .bpmn-registry-tools {
