@@ -2,10 +2,6 @@
 """SpiffWorkflow class-level patches, applied when the engine package is imported."""
 
 from SpiffWorkflow.bpmn.specs.bpmn_process_spec import AdHocSubprocessSpec
-from SpiffWorkflow.bpmn.specs.mixins.events.intermediate_event import (
-	EventBasedGateway as _EventBasedGateway,
-)
-from SpiffWorkflow.util.task import TaskState
 
 # ── Ad-hoc Subprocess support ────────────────────────────────
 # Upstream path_complete() fires after EVERY inner task completion and
@@ -25,11 +21,7 @@ def _safe_path_complete(self, workflow, task):
 	original = self.completion_condition
 	if original:
 		try:
-			met = bool(
-				workflow.script_engine.environment.evaluate(
-					original, {**workflow.data, **task.data}
-				)
-			)
+			met = bool(workflow.script_engine.environment.evaluate(original, {**workflow.data, **task.data}))
 		except NameError:
 			met = False
 		self.completion_condition = "True" if met else "False"
@@ -40,28 +32,3 @@ def _safe_path_complete(self, workflow, task):
 
 
 AdHocSubprocessSpec.path_complete = _safe_path_complete
-
-
-# ── Event-based gateway prediction fix ───────────────────────
-# SpiffWorkflow 3.1.x EventBasedGateway._predict_hook unconditionally forces
-# its child tasks into WAITING state:
-#     my_task._sync_children(self.outputs, state=TaskState.WAITING)
-# During the whole-tree prediction pass (BpmnWorkflow.__init__), a gateway that
-# sits inside a LOOP is re-reached via look-ahead as a *predicted* task. Adding a
-# WAITING (non-predicted) child to a predicted parent violates the invariant in
-# Task._add_child and raises "Attempt to add non-predicted child to predicted
-# task" - so any model with an event-based gateway in a loop (e.g. the ProsAlly /
-# Logix conversation loops) fails to (re)compile. Mirror the base
-# TaskSpec._predict_hook: only force WAITING once the gateway is DEFINITE
-# (actually entered); during predicted look-ahead, copy the predicted state.
-# Class-level patch so previously serialized instances are covered too.
-
-
-def _safe_eventgateway_predict_hook(self, my_task):
-	if my_task.has_state(TaskState.DEFINITE_MASK):
-		my_task._sync_children(self.outputs, state=TaskState.WAITING)
-	else:
-		my_task._sync_children(self.outputs, my_task.state)
-
-
-_EventBasedGateway._predict_hook = _safe_eventgateway_predict_hook
