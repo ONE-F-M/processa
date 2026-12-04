@@ -42,7 +42,7 @@ def list_process_instances(
 			return []
 		# A Waiting row can outlive its instance, so pin to Active, the only actionable status.
 		if isinstance(filters, list):
-			filters = filters + [["name", "in", pending], ["status", "=", "Active"]]
+			filters = [*filters, ["name", "in", pending], ["status", "=", "Active"]]
 		else:
 			filters = dict(filters or {})
 			filters["name"] = ["in", pending]
@@ -54,7 +54,7 @@ def list_process_instances(
 		if not ranked_names:
 			return []
 		if isinstance(filters, list):
-			filters = filters + [["name", "in", ranked_names]]
+			filters = [*filters, ["name", "in", ranked_names]]
 		else:
 			filters = {**(filters or {}), "name": ["in", ranked_names]}
 		limit_start = 0
@@ -102,9 +102,7 @@ def list_process_instances(
 			d.current_step = ", ".join(task_map.get(d.name, []))
 
 		# An Active instance with no waiting user task still has a position; derive it from the engine state.
-		needs_derivation = [
-			d.name for d in instances if d.status == "Active" and not d.current_step
-		]
+		needs_derivation = [d.name for d in instances if d.status == "Active" and not d.current_step]
 		if needs_derivation:
 			states = frappe.get_all(
 				"BPMN Process Instance",
@@ -269,6 +267,8 @@ def _derive_current_step(workflow_state: str) -> str:
 
 	def display(spec_map, spec_name):
 		spec_data = (spec_map or {}).get(spec_name) or {}
+		if spec_data.get("typename") == "EventBasedGateway" and not spec_data.get("bpmn_name"):
+			return ", ".join(display(spec_map, output) for output in spec_data.get("outputs") or [])
 		return spec_data.get("bpmn_name") or spec_data.get("description") or spec_name
 
 	def active_tasks(tasks_dict):
