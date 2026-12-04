@@ -300,7 +300,12 @@ def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None
 				for event in start_events
 				if (trigger_event is None or trigger_event == (event["trigger_event"] or model.trigger_event))
 				and _start_event_matches(
-					doc, model_name, event["workflow_state"], event["condition"], event["field_condition"]
+					doc,
+					model_name,
+					event["id"],
+					event["workflow_state"],
+					event["condition"],
+					event["field_condition"],
 				)
 			),
 			None,
@@ -313,6 +318,7 @@ def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None
 		if not _start_event_matches(
 			doc,
 			model_name,
+			None,
 			triggers["workflow_state"],
 			triggers["conditional_start"],
 			triggers["field_condition"],
@@ -353,7 +359,12 @@ def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None
 
 
 def _start_event_matches(
-	doc, model_name: str, required_state: str | None, start_condition: str | None, field_cond: tuple | None
+	doc,
+	model_name: str,
+	start_event_id: str | None,
+	required_state: str | None,
+	start_condition: str | None,
+	field_cond: tuple | None,
 ) -> bool:
 	"""Check one start event's workflow state, start condition and field filter against the document."""
 	# triggerWorkflowState matches either workflow_state or a custom status field.
@@ -362,7 +373,7 @@ def _start_event_matches(
 		if doc_state != required_state:
 			return False
 
-	# Same expression SpiffWorkflow evaluates at start; a condition that cannot be evaluated still spawns.
+	# Same expression SpiffWorkflow evaluates at start; a condition that cannot be evaluated does not match.
 	if start_condition and start_condition.strip().lower() not in ("true", "1", ""):
 		from processa.processa_engine.engine import evaluate_condition, json_safe_doc_fields
 
@@ -372,10 +383,17 @@ def _start_event_matches(
 			if not evaluate_condition(start_condition, eval_locals):
 				return False
 		except Exception:
-			frappe.log_error(
-				title=f"BPMN trigger: start-condition eval failed ({model_name})",
-				message=f"condition={start_condition!r}\n{frappe.get_traceback()}",
-			)
+			# The Error Log insert runs the triggers again; a map starting on Error Log would log for ever.
+			if not frappe.flags.bpmn_logging_start_condition:
+				frappe.flags.bpmn_logging_start_condition = True
+				try:
+					frappe.log_error(
+						title=f"BPMN start condition failed: {model_name} / {start_event_id or '-'}",
+						message=f"condition={start_condition!r}\n{frappe.get_traceback()}",
+					)
+				finally:
+					frappe.flags.bpmn_logging_start_condition = False
+			return False
 
 	if field_cond:
 		field_name, field_value = field_cond
