@@ -5,13 +5,14 @@ until a message picks one. Only dicts still at 1.4 change, so a second run finds
 """
 
 import json
+from importlib.metadata import version
 
 import frappe
-import SpiffWorkflow
 from frappe import _
 from frappe.utils import create_batch
 from packaging.version import Version
-from SpiffWorkflow.util.task import TaskState
+
+from processa.processa_engine.engine import TaskState
 
 FROM_VERSION = "1.4"
 TO_VERSION = "1.5"
@@ -70,12 +71,13 @@ def _migrate_doctype(doctype: str, filters: dict, fieldnames: list[str]) -> None
 
 
 def execute():
-	if Version(SpiffWorkflow.__version__) < Version("3.2"):
+	installed = version("spiffworkflow")
+	if Version(installed) < Version("3.2"):
 		frappe.throw(
 			_(
 				"SpiffWorkflow {0} is installed, but this migration writes the 3.2.0 format. "
 				"Run bench setup requirements processa first."
-			).format(SpiffWorkflow.__version__)
+			).format(installed)
 		)
 	_migrate_doctype("BPMN Process Model", {}, ["serialized_spec"])
 	_migrate_doctype(

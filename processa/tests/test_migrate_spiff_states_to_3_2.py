@@ -99,14 +99,14 @@ def _compile_models() -> None:
 	for process_id, xml in MODELS.items():
 		name = _model_name(process_id)
 		if frappe.db.exists("BPMN Process Model", name):
-			frappe.delete_doc("BPMN Process Model", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("BPMN Process Model", name, force=True, ignore_permissions=True)  # old fixture
 		model = frappe.new_doc("BPMN Process Model")
 		model.name = name
 		model.title = name
 		model.process_id = process_id
 		model.bpmn_xml = xml
 		model.version = 1
-		model.insert(ignore_permissions=True)
+		model.insert(ignore_permissions=True)  # fixture model the test compiles
 		compile_process_model(name)
 
 
@@ -116,7 +116,7 @@ def _instance(process_id: str):
 	inst.context_doctype = "Process Implementation"
 	inst.context_docname = f"SPIFF-MIGRATION-{process_id}"
 	inst.flags.ignore_links = True
-	inst.insert(ignore_permissions=True)
+	inst.insert(ignore_permissions=True)  # fixture instance driven by the test
 	inst.start()
 	inst.reload()
 	return inst
@@ -303,7 +303,7 @@ class TestMigrationPatch(FrappeTestCase):
 		inst.context_doctype = "Process Implementation"
 		inst.context_docname = f"SPIFF-MIGRATION-{status}"
 		inst.flags.ignore_links = True
-		inst.insert(ignore_permissions=True)
+		inst.insert(ignore_permissions=True)  # fixture instance with a saved state the patch reads
 		frappe.db.set_value(
 			"BPMN Process Instance",
 			inst.name,
@@ -349,7 +349,7 @@ class TestMigrationPatch(FrappeTestCase):
 		self.assertEqual(after, before)
 
 	def test_it_refuses_to_run_on_an_engine_older_than_3_2(self):
-		with patch.object(migration.SpiffWorkflow, "__version__", "3.1.3a1782504856"):
+		with patch.object(migration, "version", return_value="3.1.3a1782504856"):
 			with self.assertRaises(frappe.ValidationError):
 				migration.execute()
 		self.assertEqual(

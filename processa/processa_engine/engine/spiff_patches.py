@@ -1,6 +1,7 @@
 # Copyright (c) 2026, one-fm and contributors
 """SpiffWorkflow class-level patches, applied when the engine package is imported."""
 
+# nosemgrep: frappe-semgrep-rules.rules.frappe-monkey-patching-not-allowed
 from SpiffWorkflow.bpmn.specs.bpmn_process_spec import AdHocSubprocessSpec
 
 # ── Ad-hoc Subprocess support ────────────────────────────────
