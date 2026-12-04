@@ -20,6 +20,7 @@ from processa.processa_engine.compiler.checks import (
 	enforce_eval_pass_rate,
 	validate_notify_assignee_account,
 	validate_prohibited_shapes,
+	validate_send_message_tasks,
 	validate_user_task_config,
 	validate_workflow_state_field,
 )
@@ -30,6 +31,7 @@ from processa.processa_engine.compiler.deploy_warnings import (
 	check_eval_suite_gating,
 	check_notification_senders,
 	check_script_tasks_have_a_script,
+	check_send_message_targets,
 	check_shape_config_drift,
 )
 from processa.processa_engine.compiler.doc_status import validate_doc_status_transitions
@@ -176,12 +178,14 @@ def compile_model(model) -> dict:
 	validate_ai_agent_tools(sanitized_xml, service_extensions)
 	validate_ai_max_tokens(service_extensions)
 	validate_ai_tool_contract(service_extensions)
+	validate_send_message_tasks(service_extensions)
 
 	deploy_warnings = check_eval_suite_gating(model_name)
 	deploy_warnings.extend(check_ai_tasks_have_a_user_prompt(spec_data))
 	deploy_warnings.extend(validate_turn_store_contract(sanitized_xml, service_extensions))
 	deploy_warnings.extend(check_connector_tools_can_answer(sanitized_xml))
 	deploy_warnings.extend(check_shape_config_drift(service_extensions))
+	deploy_warnings.extend(check_send_message_targets(service_extensions))
 
 	script_extensions = extract_script_task_config(sanitized_xml)
 	if script_extensions or called_script_extensions:

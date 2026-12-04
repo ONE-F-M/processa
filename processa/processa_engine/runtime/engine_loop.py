@@ -45,6 +45,8 @@ def run_engine(instance, wf):
 	from processa.processa_engine.task_selector import make_adhoc_decider
 
 	# Process-global engine hooks: the AI Task Selector decider and the ad-hoc activation audit.
+	# A run nested in another one (a Send Message delivery) hands the outer run's hooks back when it ends.
+	outer_hooks = (bpmn_engine.adhoc.adhoc_next_task_decider, bpmn_engine.adhoc.adhoc_task_activated_logger)
 	bpmn_engine.adhoc.adhoc_next_task_decider = make_adhoc_decider(instance, wf)
 	bpmn_engine.adhoc.adhoc_task_activated_logger = lambda sp, task: log_adhoc_activation(instance, sp, task)
 	instance._pending_ai_jobs = []
@@ -52,8 +54,7 @@ def run_engine(instance, wf):
 		run_engine_inner(instance, wf)
 		deliver_buffered_messages(instance, wf)
 	finally:
-		bpmn_engine.adhoc.adhoc_next_task_decider = None
-		bpmn_engine.adhoc.adhoc_task_activated_logger = None
+		bpmn_engine.adhoc.adhoc_next_task_decider, bpmn_engine.adhoc.adhoc_task_activated_logger = outer_hooks
 
 	instance.waiting_for_ai = 1 if (instance._pending_ai_jobs or has_parked_ai_tasks(instance, wf)) else 0
 	enqueue_parked_ai_jobs(instance)
