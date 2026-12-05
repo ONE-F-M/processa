@@ -279,7 +279,9 @@ class TestReplicationIntoTests(FeedbackFixture):
 	def _negative(self, status="Reviewed", run=True):
 		run = self._run("convert") if run else None
 		reply = self._message("Bot", "Wrong answer", metadata={"agent_run": run} if run else None)
-		name = feedback.rate_response(reply.name, "Negative", reasons=["Inaccurate"])["name"]
+		name = feedback.rate_response(reply.name, "Negative", reasons=["Inaccurate"], comment="Wrong answer.")[
+			"name"
+		]
 		frappe.db.set_value("AI Response Feedback", name, "status", status)
 		return name
 

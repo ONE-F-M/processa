@@ -225,7 +225,7 @@ class TestTheCounts(QueueFixture):
 		self.assertEqual(evals.get_feedback_overview(agent=agent[0])["repeated_replies"], before + 1)
 
 	def test_became_tests_counts_rows_with_an_eval_case(self):
-		feedback.rate_response(self.r1.name, "Negative")
+		feedback.rate_response(self.r1.name, "Negative", comment="Wrong answer.")
 		before = evals.get_feedback_overview()["converted"]
 		name = self._rows()[0]["name"]
 		frappe.db.set_value(
@@ -259,7 +259,7 @@ class TestTriageDecisions(QueueFixture):
 			feedback.set_feedback_status(name, "Converted")
 
 	def test_a_row_with_an_eval_case_can_be_dismissed_then_fixed(self):
-		feedback.rate_response(self.r1.name, "Negative")
+		feedback.rate_response(self.r1.name, "Negative", comment="Wrong answer.")
 		name = self._rows()[0]["name"]
 		frappe.db.set_value(
 			"AI Response Feedback", name, {"status": "Reviewed", "eval_case": "EVAL-CASE-FIXTURE"}
