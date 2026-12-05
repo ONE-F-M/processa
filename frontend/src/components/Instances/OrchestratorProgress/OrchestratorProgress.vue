@@ -29,7 +29,9 @@ const { progress, loadProgress } = useOrchestratorProgress()
 
 const hasProgress = computed(() => Object.keys(progress.value).length > 0)
 const lastCallLabel = computed(() =>
-	progress.value.last_call ? dayjs(progress.value.last_call).fromNow() : "none yet"
+	progress.value.seconds_since_last_call != null
+		? dayjs().subtract(progress.value.seconds_since_last_call, "second").fromNow()
+		: "none yet"
 )
 
 onMounted(() => loadProgress(props.instanceName))

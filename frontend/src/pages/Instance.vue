@@ -39,7 +39,6 @@
 					<Icon icon="lucide:loader" class="w-4 h-4 text-blue-400 animate-spin" />
 				</div>
 
-				<!-- Orchestrator run: delegated agent, A2A state, last sandbox call, branch -->
 				<OrchestratorProgress :instance-name="instanceId" :key="refreshCount" />
 
 				<!-- Suspended agent waiting for a person (Durable AI Agent HITL) -->

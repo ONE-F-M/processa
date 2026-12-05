@@ -2,8 +2,7 @@ import { ref } from "vue"
 import { frappeRequest } from "frappe-ui"
 import { serverMessage } from "@/utils/serverMessage"
 
-// Delegated-task progress of an Orchestrator run (processa.api.instances.get_orchestrator_progress).
-// `progress` is {} when the run has no delegated task; `error` holds the server message on failure.
+// Delegated-task progress of an Orchestrator run; `progress` is {} when none.
 export function useOrchestratorProgress() {
 	const progress = ref({})
 	const loading = ref(false)
