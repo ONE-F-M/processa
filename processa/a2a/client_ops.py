@@ -131,9 +131,7 @@ def delegate_to_local_agent(params: dict, ctx: dict) -> dict | None:
 			),
 		}
 
-	# Refuse up front when the sandbox image does not hold the app, instead of
-	# letting the agent fail deep inside with "cd: can't cd to .../apps/<app>".
-	# Nothing is created and the sandbox is not called.
+	# Refuse up front when the sandbox does not report the target app.
 	if refs.get("target_app"):
 		missing = sandbox_apps.missing_app_error(refs["target_app"])
 		if missing:
