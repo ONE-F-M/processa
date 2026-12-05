@@ -319,7 +319,7 @@ class TestReplicationIntoTests(FeedbackFixture):
 		self.assertEqual(factory.call_args.kwargs["suite"], "SUITE-1")
 
 		row = frappe.get_doc("AI Response Feedback", name)
-		self.assertEqual(row.status, "Converted")
+		self.assertEqual(row.status, "Reviewed")
 		self.assertEqual(row.eval_case, "EVAL-CASE-FIXTURE")
 
 	def test_converting_twice_returns_the_same_case(self):
@@ -332,8 +332,29 @@ class TestReplicationIntoTests(FeedbackFixture):
 
 		# The case row does not exist on this site, so the second call falls
 		# through to creating again rather than silently returning a dangling
-		# link — assert on the guard that does hold: status is already Converted.
-		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "status"), "Converted")
+		# link — assert on what does hold: the status stays Reviewed.
+		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "status"), "Reviewed")
+
+	def test_the_status_field_no_longer_offers_converted(self):
+		options = frappe.get_meta("AI Response Feedback").get_field("status").options.split("\n")
+		self.assertEqual(options, ["New", "Reviewed", "Dismissed", "Fixed"])
+
+	def test_the_patch_turns_converted_into_reviewed_and_keeps_the_eval_case(self):
+		from processa.patches.v1_0 import remove_converted_feedback_status
+
+		name = self._negative()
+		frappe.db.set_value(
+			"AI Response Feedback",
+			name,
+			{"status": "Converted", "eval_case": "EVAL-CASE-FIXTURE"},
+			update_modified=False,
+		)
+
+		remove_converted_feedback_status.execute()
+
+		row = frappe.db.get_value("AI Response Feedback", name, ["status", "eval_case"], as_dict=True)
+		self.assertEqual(row.status, "Reviewed")
+		self.assertEqual(row.eval_case, "EVAL-CASE-FIXTURE")
 
 
 class TestTheReplyCarriesItsOwnId(FrappeTestCase):

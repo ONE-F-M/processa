@@ -89,7 +89,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "New\nReviewed\nConverted\nDismissed\nFixed"
+   "options": "New\nReviewed\nDismissed\nFixed"
   },
   {
    "fieldname": "section_subject",
