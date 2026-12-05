@@ -113,7 +113,10 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 		system_prompt = resume_payload.get("system_prompt") or ""
 		user_prompt = ""
 	else:
-		from processa.ai_agent_registry.provisioning.context_assembler import build_static_context, load_agent_behaviour
+		from processa.ai_agent_registry.provisioning.context_assembler import (
+			build_static_context_from_config,
+			load_agent_behaviour,
+		)
 
 		instructions = render(task_cfg.get("aiSystemPrompt", ""))
 		agent_config = {}
@@ -126,13 +129,7 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 					title=f"BPMN AI Agent Task: static context load failed ({bpmn_id})",
 					message=frappe.get_traceback(),
 				)
-		system_prompt = build_static_context(
-			system_prompt=instructions,
-			examples=agent_config.get("examples"),
-			guardrails=agent_config.get("guardrails"),
-			skills=agent_config.get("enabled_skills"),
-			house_rules=agent_config.get("house_rules", ""),
-		)
+		system_prompt = build_static_context_from_config(agent_config, system_prompt=instructions)
 		user_prompt = render(task_cfg.get("aiUserPrompt", ""))
 
 	memory_target = None
