@@ -334,7 +334,7 @@ class TestReplicationIntoTests(FeedbackFixture):
 
 		# The case row does not exist on this site, so the second call falls
 		# through to creating again rather than silently returning a dangling
-		# link — assert on what does hold: the status stays Reviewed.
+		# link - assert on what does hold: the status stays Reviewed.
 		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "status"), "Reviewed")
 
 	def test_the_status_field_no_longer_offers_converted(self):

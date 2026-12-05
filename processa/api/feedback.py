@@ -208,7 +208,7 @@ def _normalise_reasons(reasons, rating: str) -> list:
 
 
 @frappe.whitelist()
-def rate_response(message: str, rating: str, reasons=None, comment: str = "") -> dict:
+def rate_response(message: str, rating: str, reasons: list | None = None, comment: str = "") -> dict:
 	"""Record (or replace) this user's rating of one agent reply.
 
 	Idempotent by construction: the row is keyed on message + user, so clicking
@@ -255,7 +255,7 @@ def rate_response(message: str, rating: str, reasons=None, comment: str = "") ->
 	doc.set("reasons", [{"reason": r} for r in reasons])
 	# A re-rating is new information: whatever a reviewer concluded about the old
 	# one no longer describes what the user thinks. Feedback that has an eval case
-	# keeps its status — the eval case it produced still exists.
+	# keeps its status - the eval case it produced still exists.
 	if doc.status in (None, "", "Reviewed", "Dismissed") and not doc.eval_case:
 		doc.status = "New"
 
