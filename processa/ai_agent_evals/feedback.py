@@ -203,7 +203,7 @@ def get_feedback_overview(from_date: str = None, to_date: str = None, agent: str
 	rated = frappe.get_list(
 		"AI Response Feedback",
 		filters=filters,
-		fields=["rating", "status"],
+		fields=["rating", "status", "eval_case"],
 		limit_page_length=0,
 	)
 
@@ -245,6 +245,6 @@ def get_feedback_overview(from_date: str = None, to_date: str = None, agent: str
 		"negative": len(negative),
 		"awaiting_review": len([r for r in negative if r["status"] == "New"]),
 		"reviewed": len([r for r in negative if r["status"] == "Reviewed"]),
-		"converted": len([r for r in rated if r["status"] == "Converted"]),
+		"converted": len([r for r in rated if r["eval_case"]]),
 		"dismissed": len([r for r in rated if r["status"] == "Dismissed"]),
 	}
