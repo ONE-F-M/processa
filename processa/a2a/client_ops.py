@@ -26,6 +26,7 @@ from frappe.utils import add_to_date, cint, now_datetime
 from processa.ai_agent_skills.tools.shape_tools import PAUSE_HELD_FLAG as _PAUSE_HELD_FLAG
 from processa.a2a import guardrails, local, push
 from processa.a2a import client as a2a_client
+from processa.agents_sandbox.sandbox import apps as sandbox_apps
 
 A2A_WAITING_KEY = "_bpmn_a2a_waiting"
 
@@ -129,6 +130,19 @@ def delegate_to_local_agent(params: dict, ctx: dict) -> dict | None:
 				"evaluation run, and the choice of specialist is what it measures."
 			),
 		}
+
+	# Refuse up front when the sandbox does not report the target app.
+	if refs.get("target_app"):
+		missing = sandbox_apps.missing_app_error(refs["target_app"])
+		if missing:
+			return {
+				"state": "not-started",
+				"reason": "app-not-in-sandbox",
+				"text": (
+					f"Nothing was started for {target}. {missing} "
+					"Hand the Work Item back to a person with this reason."
+				),
+			}
 	try:
 		a2a_task = local.delegate(
 			_delegating_agent(instance, params),
