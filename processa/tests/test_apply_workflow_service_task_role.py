@@ -14,7 +14,7 @@ class TestApplyWorkflowServiceTaskRole(FrappeTestCase):
 		self.user = f"reporter-{frappe.generate_hash(length=6)}@service-task-role.test"
 		frappe.get_doc(
 			{"doctype": "User", "email": self.user, "first_name": "Reporter", "send_welcome_email": 0}
-		).insert(ignore_permissions=True)
+		).insert()
 		self.event = frappe.get_doc(
 			{
 				"doctype": "Event",
@@ -22,7 +22,7 @@ class TestApplyWorkflowServiceTaskRole(FrappeTestCase):
 				"starts_on": frappe.utils.now(),
 				"event_type": "Private",
 			}
-		).insert(ignore_permissions=True)
+		).insert()
 		frappe.set_user(self.user)
 
 	def tearDown(self):
