@@ -37,6 +37,12 @@ import json
 EXAMPLES_HEADER = "## Examples"
 GUARDRAILS_HEADER = "## Guard Rails"
 SKILLS_HEADER = "## AI Skills"
+HOUSE_RULES_HEADER = "## House rules"
+HOUSE_RULES_LEAD = (
+	"Follow these rules in every change. Before you call open_pull_request, check your diff against them: "
+	"fix each break, or name the rule id and the reason in the PR body. A change with no new test either adds "
+	"a test that fails without the change or says why in the PR body."
+)
 # Header for the DYNAMIC-layer block that carries the full bodies of skills
 # loaded via load_skill this conversation \u2014 distinct from SKILLS_HEADER,
 # which only lists names+descriptions in the static system prompt.
@@ -110,6 +116,14 @@ def _trajectory_lines(trajectory) -> list[str]:
 
 
 
+def _render_house_rules(house_rules: str) -> str:
+	"""The house rules section, or "" when the agent has none."""
+	text = str(house_rules or "").strip()
+	if not text:
+		return ""
+	return f"{HOUSE_RULES_HEADER}\n{HOUSE_RULES_LEAD}\n\n{text}"
+
+
 def _render_skills_index(skills) -> str:
 	"""The static system-prompt index of skills the agent may load.
 
@@ -171,6 +185,7 @@ def build_static_context(
 	examples=None,
 	guardrails=None,
 	skills=None,
+	house_rules: str = "",
 ) -> str:
 	"""Assemble the immutable static context layer.
 
@@ -189,6 +204,7 @@ def build_static_context(
 	    examples: AI Agent Example rows, or dicts of the same shape.
 	    guardrails: AI Agent Guard Rail rows, or dicts of the same shape.
 	    skills: List of dicts with name and description.
+	    house_rules: the house rules text, placed right after the instructions.
 
 	Returns:
 	    The system prompt string to send. Deterministic: identical inputs
@@ -196,6 +212,7 @@ def build_static_context(
 	"""
 	sections = [
 		str(system_prompt or "").strip(),
+		_render_house_rules(house_rules),
 		_render_skills_index(skills),
 		_render_examples(examples),
 		_render_guardrails(guardrails),
@@ -223,6 +240,7 @@ def build_static_context_from_config(config: dict, system_prompt: str = None) ->
 		# going through it advertised none of the agent's skills while the two
 		# calling build_static_context directly advertised all of them.
 		skills=config.get("enabled_skills"),
+		house_rules=config.get("house_rules", ""),
 	)
 
 

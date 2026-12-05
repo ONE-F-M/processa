@@ -36,7 +36,7 @@ class AIResponseFeedback(Document):
 		reasons: DF.Table[AIResponseFeedbackReason]
 		resolution_details: DF.SmallText | None
 		run_errors: DF.LongText | None
-		status: DF.Literal["New", "Reviewed", "Converted", "Dismissed", "Fixed"]
+		status: DF.Literal["New", "Reviewed", "Dismissed", "Fixed"]
 		user_message: DF.LongText | None
 	# end: auto-generated types
 

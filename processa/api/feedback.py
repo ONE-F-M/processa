@@ -208,7 +208,7 @@ def _normalise_reasons(reasons, rating: str) -> list:
 
 
 @frappe.whitelist()
-def rate_response(message: str, rating: str, reasons=None, comment: str = "") -> dict:
+def rate_response(message: str, rating: str, reasons: list | None = None, comment: str = "") -> dict:
 	"""Record (or replace) this user's rating of one agent reply.
 
 	Idempotent by construction: the row is keyed on message + user, so clicking
@@ -254,9 +254,9 @@ def rate_response(message: str, rating: str, reasons=None, comment: str = "") ->
 	doc.rated_on = frappe.utils.now_datetime()
 	doc.set("reasons", [{"reason": r} for r in reasons])
 	# A re-rating is new information: whatever a reviewer concluded about the old
-	# one no longer describes what the user thinks. Converted feedback keeps its
-	# status — the eval case it produced still exists.
-	if doc.status in (None, "", "Reviewed", "Dismissed"):
+	# one no longer describes what the user thinks. Feedback that has an eval case
+	# keeps its status - the eval case it produced still exists.
+	if doc.status in (None, "", "Reviewed", "Dismissed") and not doc.eval_case:
 		doc.status = "New"
 
 	doc.save(ignore_permissions=True)
@@ -316,8 +316,9 @@ def set_feedback_status(feedback: str, status: str, resolution_details: str = ""
 	easy to reach as Reviewed — most thumbs-down are not regressions, and a queue
 	that only offers "turn this into a test" gets one.
 
-	Converted is not settable by hand: it is what creating the case does, and
-	letting it be typed would leave rows claiming a test that does not exist.
+	A record that has an eval case is not special here: its status changes the
+	same way as any other, because the eval_case link, not the status, says it
+	became a test.
 
 	Fixed is normally reached by completing the "Investigate & Fix" task in the
 	AI Response Feedback Handling BPMN process; this is the manual-override path
@@ -330,8 +331,6 @@ def set_feedback_status(feedback: str, status: str, resolution_details: str = ""
 
 	doc = frappe.get_doc("AI Response Feedback", feedback)
 	doc.check_permission("write")
-	if doc.status == "Converted":
-		frappe.throw(_("This feedback already produced an eval case; its status is settled."))
 	if status == "Fixed" and doc.rating != "Negative":
 		frappe.throw(_("Only Negative feedback has an issue to mark fixed."))
 
@@ -548,7 +547,7 @@ def create_eval_case_from_feedback(feedback: str, suite: str = None) -> dict:
 
 	if doc.rating != "Negative":
 		frappe.throw(_("Only negative feedback becomes a regression test."))
-	if doc.status not in ("Reviewed", "Converted"):
+	if doc.status != "Reviewed":
 		frappe.throw(
 			_("Review this feedback first — a case is only created from feedback a person has looked at.")
 		)
@@ -582,7 +581,6 @@ def create_eval_case_from_feedback(feedback: str, suite: str = None) -> dict:
 
 	frappe.db.set_value("AI Eval Case", case, "source_feedback", doc.name)
 	doc.db_set("eval_case", case)
-	doc.db_set("status", "Converted")
 	frappe.db.commit()
 
 	# The suite comes back so the caller can go straight to the case in Processa
