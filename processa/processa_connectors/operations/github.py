@@ -138,6 +138,11 @@ def render_comment(summary, routing_reason, verdict, run_id=""):
 	rows = [v for v in verdict if isinstance(v, dict)]
 	passed = len([v for v in rows if v.get("result") == "Pass"])
 	head = [f"Acceptance test: {passed} of {len(rows)} criteria passed", ""]
+	# When the criteria were triaged, count only the testable ones (ui, api) and say how many could not be tested here.
+	skipped = [v for v in rows if v.get("triage_label") and v["triage_label"] not in ("ui", "api")]
+	if skipped:
+		testable = len(rows) - len(skipped)
+		head[0] = f"Acceptance test: {passed} of {testable} testable criteria passed, {len(skipped)} not testable here"
 	if routing_reason:
 		head += [f"Routing: {_cell(routing_reason, 400)}", ""]
 	if summary:
