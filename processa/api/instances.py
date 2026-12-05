@@ -78,6 +78,12 @@ def get_instance_tasks(instance_name: str) -> dict:
 
 
 @frappe.whitelist()
+def get_orchestrator_progress(instance_name: str) -> dict:
+	"""The agent, A2A state, last sandbox call and branch of an Orchestrator run; empty when it delegated nothing."""
+	return listing.orchestrator_progress(instance_name)
+
+
+@frappe.whitelist()
 def get_processa_controlled_doctypes() -> list:
 	"""Every DocType whose lifecycle an active BPMN Process Model drives."""
 	return listing.get_processa_controlled_doctypes()
