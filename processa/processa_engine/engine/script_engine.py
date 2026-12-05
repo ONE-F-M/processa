@@ -18,14 +18,23 @@ def evaluate_condition(expression: str, names: dict):
 	return eval(expression, {"__builtins__": __builtins__, **names})
 
 
-def check_server_script(script_doc, process: str | None = None, script_task: str | None = None) -> None:
+def check_server_script(
+	script_doc, process: str | None = None, script_task: str | None = None, called_processes: tuple = ()
+) -> None:
 	"""Refuse a Server Script before it runs unless Approved requests for its script task cover its findings.
 
-	Without a Process and script task only the categories allowed by default apply.
+	Requests filed under a Process in called_processes count too. Without a Process and script task only the
+	categories allowed by default apply.
 	"""
 	from processa.ai_agent_security.code_checks.script_gate import approved_request_names, library_findings
 
-	allowed = approved_request_names(process, script_task, script_doc.name) if process and script_task else frozenset()
+	allowed = (
+		frozenset().union(
+			*(approved_request_names(name, script_task, script_doc.name) for name in (process, *called_processes))
+		)
+		if process and script_task
+		else frozenset()
+	)
 	libraries = [f["message"] for f in library_findings(script_doc.script, allowed)]
 	_check_script_permissions(script_doc.script, script_doc.name, allowed, libraries)
 
@@ -36,6 +45,23 @@ def process_of(instance) -> str | None:
 
 	process_model = getattr(instance, "process_model", None)
 	return process_model and frappe.db.get_value("BPMN Process Model", process_model, "process_name")
+
+
+def called_processes_of(instance) -> tuple:
+	"""The Processes of the maps the instance's map calls; a Call Activity runs that map's script tasks in this instance."""
+	import frappe
+
+	from processa.processa_engine.maps.references import extract_call_activity_refs
+
+	process_model = getattr(instance, "process_model", None)
+	if not process_model:
+		return ()
+	xml = frappe.db.get_value("BPMN Process Model", process_model, "bpmn_xml")
+	names = (
+		frappe.db.get_value("BPMN Process Model", {"process_id": ref["called_element"]}, "process_name")
+		for ref in extract_call_activity_refs(xml)
+	)
+	return tuple(dict.fromkeys(name for name in names if name))
 
 
 def make_import_script(instance, script_task_extensions: dict):
@@ -319,7 +345,12 @@ class FrappeScriptEngine(PythonScriptEngine):
 			)
 			return
 
-		check_server_script(script_doc, process_of(self._instance), getattr(task.task_spec, "bpmn_id", None))
+		check_server_script(
+			script_doc,
+			process_of(self._instance),
+			getattr(task.task_spec, "bpmn_id", None),
+			called_processes_of(self._instance),
+		)
 
 		# Build locals: workflow variables + framework context
 		#
