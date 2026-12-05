@@ -101,6 +101,29 @@ class TestDispatchCheck(FrappeTestCase):
 			self.assertIsNotNone(ops.dispatch_error("agent-sandbox", "staging"))
 
 
+class TestMissingAppError(FrappeTestCase):
+	def _report(self, report):
+		return patch.object(apps.frappe.db, "get_single_value", return_value=json.dumps(report))
+
+	def test_an_unreported_app_is_named_and_the_reported_ones_listed(self):
+		with self._report(REPORT):
+			error = apps.missing_app_error("press")
+		self.assertIn("'press'", error)
+		self.assertIn("agent_sandbox", error)
+
+	def test_a_reported_app_or_repository_name_is_fine(self):
+		with self._report(REPORT):
+			for name in ("processa", "agent_sandbox", "agent-sandbox", "password_management"):
+				self.assertIsNone(apps.missing_app_error(name), name)
+
+	def test_an_empty_report_continues_and_logs_a_warning(self):
+		with self._report([]), patch.object(apps.frappe, "logger") as logger:
+			self.assertIsNone(apps.missing_app_error("processa"))
+		logger.assert_called_with("processa")
+		logger.return_value.warning.assert_called_once()
+		self.assertIn("processa", logger.return_value.warning.call_args.args[0])
+
+
 class TestRegisterCall(FrappeTestCase):
 	def test_the_apps_in_the_register_call_reach_the_session_module(self):
 		from processa.api import sandbox_session
