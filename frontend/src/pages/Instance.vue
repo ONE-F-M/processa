@@ -39,6 +39,9 @@
 					<Icon icon="lucide:loader" class="w-4 h-4 text-blue-400 animate-spin" />
 				</div>
 
+				<!-- Orchestrator run: delegated agent, A2A state, last sandbox call, branch -->
+				<OrchestratorProgress :instance-name="instanceId" :key="refreshCount" />
+
 				<!-- Suspended agent waiting for a person (Durable AI Agent HITL) -->
 				<div v-if="waitingForHuman" class="flex items-center gap-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-2.5 mx-4 mt-2 rounded-lg">
 					<Icon icon="lucide:user-round" class="w-4 h-4 text-amber-600" />
@@ -132,6 +135,7 @@ import BpmnDiagramViewer from "@/components/Instances/BpmnDiagramViewer/BpmnDiag
 import InstanceHistory from "@/components/Instances/InstanceHistory/InstanceHistory.vue"
 import ElementInspector from "@/components/Instances/ElementInspector/ElementInspector.vue"
 import PendingActions from "@/components/Instances/PendingActions/PendingActions.vue"
+import OrchestratorProgress from "@/components/Instances/OrchestratorProgress/OrchestratorProgress.vue"
 
 const route = useRoute()
 const instanceId = computed(() => route.params.instance)
@@ -140,6 +144,7 @@ const instanceId = computed(() => route.params.instance)
 
 const loading = ref(true)
 const refreshing = ref(false)
+const refreshCount = ref(0)
 const details = ref(null)
 const modelProcessName = ref("")
 const activeTasks = ref([])
@@ -813,6 +818,7 @@ async function completeTask(task, detail) {
 async function refresh() {
 	if (refreshing.value) return
 	refreshing.value = true
+	refreshCount.value++
 	try {
 		await loadDetails()
 		logs.value = []
