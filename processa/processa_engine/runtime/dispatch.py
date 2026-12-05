@@ -108,7 +108,6 @@ def _apply_workflow(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 		docname=docname,
 		target_state=target_state,
 		doc_status_hint=doc_status,
-		only_allow_role=task_cfg.get("onlyAllowEdit", ""),
 		triggered_by=triggered_by,
 	)
 
