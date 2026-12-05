@@ -131,6 +131,7 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 			examples=agent_config.get("examples"),
 			guardrails=agent_config.get("guardrails"),
 			skills=agent_config.get("enabled_skills"),
+			house_rules=agent_config.get("house_rules", ""),
 		)
 		user_prompt = render(task_cfg.get("aiUserPrompt", ""))
 
