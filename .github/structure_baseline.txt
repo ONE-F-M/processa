@@ -92,7 +92,7 @@ size processa/patches/v1_0/inline_logix_tool_scripts.py 835
 size processa/patches/v1_0/inline_prosally_tool_scripts.py 1419
 size processa/patches/v1_0/seed_google_connectors.py 844
 size processa/processa_connectors/tests/test_connector_configuration.py 919
-size processa/processa_engine/dispatch/ai_agent.py 980
+size processa/processa_engine/dispatch/ai_agent.py 987
 size processa/a2a/tests/test_agent_delegation.py 1426
 size processa/ai_agent_security/tests/test_ai_security_event.py 856
 size processa/ai_agent_security/tests/test_rate_limit_and_lock.py 1359
