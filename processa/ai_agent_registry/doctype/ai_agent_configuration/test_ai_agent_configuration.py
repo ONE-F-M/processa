@@ -35,6 +35,7 @@ CONFIG_KEYS = {
 	"examples",
 	"guardrails",
 	"enabled_skills",
+	"house_rules",
 }
 
 
@@ -246,6 +247,7 @@ class TestAIAgentConfiguration(FrappeTestCase):
 					{"guardrail": "Be short.", "category": "Output Format", "enabled": 0},
 				],
 				"enabled_skills": [{"name": SKILLS[0], "description": "Active skill.", "status": "Active"}],
+				"house_rules": "",
 			},
 		)
 
