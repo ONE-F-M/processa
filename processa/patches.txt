@@ -479,3 +479,4 @@ processa.patches.v1_0.testing_agent_criteria_are_the_work_items_own #03-12-2026 
 processa.patches.v1_0.testing_agent_knows_the_sandbox_baseline #03-12-2026 Testing Agent prompts name the sandbox's seeded process, model and agent, and skip a criterion that needs a real model with an environment reason
 processa.patches.v1_0.testing_agent_triages_criteria_first #05-12-2026 the Testing Agent labels each criterion first (ui, api, unit_test, diff_only, production_only, native_device) and starts no model or container when none is testable
 processa.patches.v1_0.remove_converted_feedback_status #02-12-2026 Converted feedback becomes Reviewed
+processa.patches.v1_0.mobile_app_agent_edits_named_native_files #05-12-2026 Mobile App Agent may change android/ and ios/ files the work order names, keeps out of .github/, and its base_branch constant is staging
