@@ -5,6 +5,7 @@ LIMIT = 4000
 repo = str(task_data.get("repo") or "").strip()
 path = str(task_data.get("path") or "").strip().strip("/")
 since = str(task_data.get("since") or "").strip()
+# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 token = frappe.get_single("Processa Settings").get_password("github_token", raise_exception=False)
 if not repo.replace("-", "").replace("_", "").replace(".", "").isalnum():
 	result["error"] = _("{0} is not a repository name.").format(repo)

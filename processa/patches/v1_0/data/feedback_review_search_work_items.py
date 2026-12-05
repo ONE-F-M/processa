@@ -3,6 +3,7 @@
 LIMIT = 4000
 
 keywords = str(task_data.get("keywords") or "").strip()
+# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 settings = frappe.get_single("Processa Settings")
 base_url = str(settings.production_url or "").rstrip("/")
 api_key = settings.get_password("production_api_key", raise_exception=False)

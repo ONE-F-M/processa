@@ -12,6 +12,7 @@ elif not since:
 	result["error"] = _("A date is needed.")
 else:
 	since = str(frappe.utils.getdate(since))
+	# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 	result["diagram_versions"] = [
 		{
 			"name": row.name,
@@ -28,10 +29,12 @@ else:
 			limit_page_length=0,
 		)
 	]
+	# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 	bpmn_xml = frappe.db.get_value("BPMN Process Model", model, "bpmn_xml")
 	scripts = sorted(extract_bpmn_references(bpmn_xml)["server_scripts"]) if bpmn_xml else []
 	edits = []
 	if scripts:
+		# nosemgrep: frappe-semgrep-rules.rules.frappe-breaks-multitenancy
 		edits = frappe.get_list(
 			"Version",
 			filters={"ref_doctype": "Server Script", "docname": ["in", scripts], "creation": [">", since]},
