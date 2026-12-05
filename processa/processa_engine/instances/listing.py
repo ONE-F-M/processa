@@ -372,6 +372,12 @@ def orchestrator_progress(instance_name: str) -> dict:
 		)
 		branch = (pushed[0].work_item or None) if pushed else None
 
+	seconds_since_last_call = None
+	if last_call:
+		seconds_since_last_call = int(
+			frappe.utils.time_diff_in_seconds(frappe.utils.now_datetime(), frappe.utils.get_datetime(last_call))
+		)
+
 	possibly_stuck = False
 	if task.state in STUCK_CHECKED_STATES:
 		since = frappe.utils.get_datetime(last_call or task.creation)
@@ -382,6 +388,7 @@ def orchestrator_progress(instance_name: str) -> dict:
 		"agent": task.agent_configuration,
 		"state": task.state,
 		"last_call": str(last_call) if last_call else None,
+		"seconds_since_last_call": seconds_since_last_call,
 		"branch": branch,
 		"possibly_stuck": possibly_stuck,
 	}

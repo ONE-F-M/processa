@@ -29,7 +29,7 @@ def _call(worker: str, minutes_ago: int, commit_sha: str | None = None, work_ite
 	)
 	doc.flags.ignore_mandatory = True
 	doc.flags.ignore_links = True
-	doc.insert(ignore_permissions=True, ignore_mandatory=True)
+	doc.insert(ignore_permissions=True, ignore_mandatory=True)  # test fixture row
 	return doc
 
 
@@ -52,11 +52,14 @@ class TestOrchestratorProgress(FrappeTestCase):
 		call = _call(worker, 5)
 		progress = listing.orchestrator_progress(orchestrator)
 		self.assertEqual(
-			set(progress), {"agent", "state", "last_call", "branch", "possibly_stuck"}
+			set(progress),
+			{"agent", "state", "last_call", "seconds_since_last_call", "branch", "possibly_stuck"},
 		)
 		self.assertEqual(progress["agent"], task.agent_configuration)
 		self.assertEqual(progress["state"], "working")
 		self.assertEqual(progress["last_call"], str(call.started_at))
+		self.assertGreaterEqual(progress["seconds_since_last_call"], 290)
+		self.assertLessEqual(progress["seconds_since_last_call"], 310)
 
 	def test_last_call_is_the_newest_started_at(self):
 		orchestrator, worker, _task_doc = self._run()
@@ -70,12 +73,12 @@ class TestOrchestratorProgress(FrappeTestCase):
 
 	def test_no_branch_until_a_commit_sha_exists(self):
 		orchestrator, worker, _task_doc = self._run()
-		_call(worker, 5, work_item="WI-000001")
+		_call(worker, 5, work_item="branch-a")
 		self.assertIsNone(listing.orchestrator_progress(orchestrator)["branch"])
 
-		_call(worker, 3, commit_sha="abc1234", work_item="WI-000002")
-		_call(worker, 1, work_item="WI-000003")
-		self.assertEqual(listing.orchestrator_progress(orchestrator)["branch"], "WI-000002")
+		_call(worker, 3, commit_sha="abc1234", work_item="branch-b")
+		_call(worker, 1, work_item="branch-c")
+		self.assertEqual(listing.orchestrator_progress(orchestrator)["branch"], "branch-b")
 
 	def test_31_minutes_working_is_stuck(self):
 		orchestrator, worker, _task_doc = self._run("working")
