@@ -481,3 +481,6 @@ processa.patches.v1_0.testing_agent_triages_criteria_first #05-12-2026 the Testi
 processa.patches.v1_0.remove_converted_feedback_status #02-12-2026 Converted feedback becomes Reviewed
 processa.patches.v1_0.mobile_app_agent_edits_named_native_files #05-12-2026 Mobile App Agent may change android/ and ios/ files the work order names, keeps out of .github/, and its base_branch constant is staging
 processa.patches.v1_0.add_feedback_review_tools #02-12-2026 Feedback Review Agent read tools
+processa.patches.v1_0.seed_perplexity_search_connector #06-12-2026 the perplexity_search connector with the search operation, Bearer Token auth and no key
+processa.patches.v1_0.add_github_repo_read_operations #06-12-2026 the github connector gets get_repo, get_readme, get_tree, get_file and list_releases
+processa.patches.v1_0.add_technical_research_agent_role #06-12-2026 the Technical Research Agent role with read-only access to the doctypes its map reads, and use of perplexity_search
