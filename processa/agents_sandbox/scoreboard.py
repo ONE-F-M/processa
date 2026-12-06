@@ -128,6 +128,13 @@ def get_scoreboard(days: int = 90, top: int = 10) -> dict:
 	return build(tasks, lost, int(top))
 
 
+@frappe.whitelist()
+def get_causes() -> list:
+	"""The cause codes the scoreboard uses, in report order."""
+	frappe.only_for("System Manager")
+	return list(CAUSES)
+
+
 def print_report(days: int = 90):
 	"""Plain-text scoreboard: bench --site <site> execute processa.agents_sandbox.scoreboard.print_report"""
 	frappe.set_user("Administrator")

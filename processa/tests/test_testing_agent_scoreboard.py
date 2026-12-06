@@ -1,8 +1,11 @@
-"""The Testing Agent scoreboard groups sample verdicts by repository, week and cause. Plain unittest: no site."""
+"""The Testing Agent scoreboard groups sample verdicts by repository, week and cause. Plain unittest, except TestGetCauses which needs a test site."""
 
 import json
 import unittest
 from datetime import datetime
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
 
 from processa.agents_sandbox import scoreboard as sb
 
@@ -70,6 +73,20 @@ class TestBuild(unittest.TestCase):
 		self.assertEqual(sb.build([], set())["rows"], [])
 		bad = {"creation": W49, "instance": "", "request_payload": "not json", "result": "[1]"}
 		self.assertEqual(sb.build([bad], set())["rows"], [])
+
+
+class TestGetCauses(FrappeTestCase):
+	def test_returns_the_six_causes_in_order_for_a_system_manager(self):
+		frappe.set_user("Administrator")
+		self.assertEqual(sb.get_causes(), ["passed", "real_failure", "environment", "not_testable_here", "agent_error", "container_lost"])
+
+	def test_refuses_a_user_without_system_manager_with_403(self):
+		frappe.set_user("Guest")
+		frappe.flags.in_test = False  # only_for is a no-op while the test flag is set
+		self.addCleanup(setattr, frappe.flags, "in_test", True)
+		with self.assertRaises(frappe.PermissionError) as ctx:
+			sb.get_causes()
+		self.assertEqual(ctx.exception.http_status_code, 403)
 
 
 if __name__ == "__main__":
