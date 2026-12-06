@@ -55,6 +55,11 @@ def app_names() -> list[str]:
 	return [entry["app"] for entry in reported()]
 
 
+def reported_app_count() -> int:
+	"""How many apps the last sandbox report lists, 0 before any report."""
+	return len(app_names())
+
+
 def repository_names() -> list[str]:
 	"""The repository names (the part after owner/) that a Work Item may carry for a reported app."""
 	return [entry["repository"].split("/")[-1] for entry in reported() if entry["repository"]]
