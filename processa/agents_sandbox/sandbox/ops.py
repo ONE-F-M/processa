@@ -1068,6 +1068,14 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 	if upload_token:
 		params = {**params, "token": upload_token}  # likewise: the connector's token replaces anything a caller passed
 	args = {k: v for k, v in params.items() if k not in ("target_app", "git_branch", "work_item_description", "session")}
+	if action == "open_pull_request" and work_item_id:
+		# The sandbox builds the pull request title as type(WI-x): subject, so it needs the Work Item's title and type.
+		work_item = frappe.db.get_value("Work Item", work_item_id, ["title", "work_item_type"], as_dict=True)
+		if work_item:
+			if not str(args.get("title") or "").strip():
+				args["title"] = work_item.title
+			if not str(args.get("type") or "").strip():
+				args["type"] = "fix" if work_item.work_item_type == "Bug" else "feat"
 	payload = {
 		"correlation_id": run.name,
 		"action": action,
