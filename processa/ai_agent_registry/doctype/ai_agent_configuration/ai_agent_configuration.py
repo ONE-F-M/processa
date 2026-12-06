@@ -121,6 +121,11 @@ class AIAgentConfiguration(Document):
 		top_p: DF.Float
 	# end: auto-generated types
 
+	def onload(self):
+		"""Show a notice on the form while the agent is still a Draft."""
+		if self.lifecycle_status == "Draft":
+			frappe.msgprint(_("Draft: this agent has not been enabled."), indicator="orange")
+
 	def validate(self):
 		"""Derive the provider from the model, then run every save-time check on the configuration."""
 		self.derive_provider_from_model()
