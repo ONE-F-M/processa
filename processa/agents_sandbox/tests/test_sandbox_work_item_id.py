@@ -115,7 +115,7 @@ class TestWorkItemIdReachesTheSandbox(FrappeTestCase):
 		self.assertEqual(sent["json"]["action"], "run_tests")
 
 	def _open_pull_request_args(self, work_item_type, extra=None):
-		"""The args sent to the sandbox for open_pull_request on a Work Item WI-002322 of the given type."""
+		"""The args sent to the sandbox for open_pull_request on a Work Item of the given type."""
 		sent, post = self._post_capture()
 		instance = frappe._dict(name=None, context_doctype="A2A Task", context_docname="A2A-x")
 		params = {"target_app": "processa", "git_branch": "staging", "work_item_description": "Fix it.", **(extra or {})}
@@ -127,7 +127,7 @@ class TestWorkItemIdReachesTheSandbox(FrappeTestCase):
 			return real_get_value(doctype, *args, **kwargs)
 
 		with patch.object(ops, "mint_identity_token", return_value="t"), patch.object(
-			ops, "work_item_id_for", return_value="WI-002322"
+			ops, "work_item_id_for", return_value="work-item-1"
 		), patch.object(ops, "requires_reproduction", return_value=False), patch.object(
 			ops, "repeat_open_pull_request_without_progress_error", return_value=None
 		), patch("processa.agents_sandbox.criteria.evidence_gap_error", return_value=None), patch.object(
