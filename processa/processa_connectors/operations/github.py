@@ -5,8 +5,10 @@ It only ever creates or edits that one comment. It never calls a review endpoint
 the human reviewer reads the evidence and requests changes if needed.
 """
 
+import base64
 import json
 import re
+from urllib.parse import quote
 
 import frappe
 import requests
@@ -250,3 +252,35 @@ def post_pr_comment(params, ctx):
 	else:
 		done = _call("POST", f"{base}/comments", token, {"body": body})
 	return {"comment_url": done.get("html_url"), "comment_id": done.get("id"), "updated": bool(existing)}
+
+
+_NAME = re.compile(r"\A[A-Za-z0-9._-]+\Z")
+
+
+def _contents(params, path):
+	"""GET repos/<owner>/<repo>/<path> with the optional ref; owner and repo must be plain names."""
+	owner, repo = str(params.get("owner") or "").strip(), str(params.get("repo") or "").strip()
+	if not (_NAME.match(owner) and _NAME.match(repo)):
+		raise GitHubCommentError("owner and repo must be plain GitHub names.")
+	ref = str(params.get("ref") or "").strip()
+	return _call("GET", f"{API}/repos/{owner}/{repo}/{path}" + (f"?ref={quote(ref, safe='')}" if ref else ""), _token())
+
+
+def _text(data):
+	if data.get("encoding") != "base64":
+		raise GitHubCommentError(f"{data.get('path')} is too large for GitHub to return its content.")
+	return base64.b64decode(data.get("content") or "").decode("utf-8", errors="replace")
+
+
+def get_readme(params, ctx):
+	"""The repository's README: its path and decoded text."""
+	data = _contents(params, "readme")
+	return {"path": data.get("path"), "text": _text(data)}
+
+
+def get_file(params, ctx):
+	"""A file's decoded text, size and link, or the entry names when the path is a directory."""
+	data = _contents(params, f"contents/{quote(str(params.get('path') or '').strip().strip('/'), safe='/')}")
+	if isinstance(data, list):
+		return {"entries": [entry.get("name") for entry in data]}
+	return {"text": _text(data), "size": data.get("size"), "html_url": data.get("html_url")}
