@@ -33,6 +33,13 @@ def free_slot(xml):
 	return None
 
 
+def _grow_box(xml):
+	"""The map XML with the Tools box one row taller, or unchanged when the box shape is not there."""
+	return _BOX_SHAPE.sub(
+		lambda m: m.group(0).replace(f'height="{m.group(4)}"', f'height="{int(float(m.group(4))) + _HEIGHT + _GAP + 10}"'), xml, count=1
+	)
+
+
 def add_script_tool(xml, tool_id, name, script, description, properties, required=()):
 	"""The map XML with a scriptTask tool (running Server Script `script`) and its diagram shape added to the Tools box.
 
@@ -40,6 +47,9 @@ def add_script_tool(xml, tool_id, name, script, description, properties, require
 	if not xml or f'id="{tool_id}"' in xml or f'id="{BOX}"' not in xml or xml.count("</bpmndi:BPMNPlane>") != 1:
 		return None
 	slot = free_slot(xml)
+	if not slot:  # the box is full: make it taller by one row and place the tool there
+		xml = _grow_box(xml)
+		slot = free_slot(xml)
 	start = xml.find(f'<adHocSubProcess id="{BOX}"')
 	end = xml.find("</adHocSubProcess>", start)
 	if not slot or start < 0 or end < 0:
