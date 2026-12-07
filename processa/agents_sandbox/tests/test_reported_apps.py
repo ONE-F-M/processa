@@ -116,6 +116,12 @@ class TestMissingAppError(FrappeTestCase):
 			for name in ("processa", "agent_sandbox", "agent-sandbox", "password_management"):
 				self.assertIsNone(apps.missing_app_error(name), name)
 
+	def test_the_reported_app_count_is_the_report_length_and_zero_when_empty(self):
+		with self._report(REPORT):
+			self.assertEqual(apps.reported_app_count(), 3)
+		with self._report([]):
+			self.assertEqual(apps.reported_app_count(), 0)
+
 	def test_an_empty_report_continues_and_logs_a_warning(self):
 		with self._report([]), patch.object(apps.frappe, "logger") as logger:
 			self.assertIsNone(apps.missing_app_error("processa"))
