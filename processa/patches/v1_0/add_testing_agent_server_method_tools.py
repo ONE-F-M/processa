@@ -4,8 +4,13 @@ the Sandbox Tool scripts the agent calls."""
 import frappe
 
 from processa.processa_connectors.seed import import_operation
-from processa.patches.v1_0.add_agent_sandbox_run_tests_and_pull_request_operations import _SHARED_FIELDS, CONNECTOR, HANDLER
+from processa.patches.v1_0.add_agent_sandbox_run_tests_and_pull_request_operations import CONNECTOR, HANDLER
+from processa.patches.v1_0.add_agent_sandbox_fast_operations import OPERATIONS as FAST_OPERATIONS
 from processa.patches.v1_0.add_testing_agent_sandbox_tools import HEADER, NEEDS_BRIEF
+
+# The fields every sandbox operation shares (target app, branch, work item), taken from the operation that adds only one of its own.
+_SHARED_FIELDS = [f for f in next(o for o in FAST_OPERATIONS if o["value"] == "trigger_job")["fields"] if f["name"] != "method"]
+
 
 def _field(name, label, kind, help_text, required=True):
 	return {"name": name, "label": label, "type": kind, "required": required, "help": help_text}
