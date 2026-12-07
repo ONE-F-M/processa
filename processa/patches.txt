@@ -489,3 +489,4 @@ processa.patches.v1_0.testing_agent_verdict_counts_testable_criteria #06-12-2026
 processa.patches.v1_0.testing_agent_labels_server_side_criteria_api #07-12-2026 the Testing Agent labels a criterion about validation, hooks or backfills api, not ui
 processa.patches.v1_0.add_agent_sandbox_run_command_operation #07-12-2026 the agent_sandbox connector gets the run_command operation for yarn install, build and lint
 processa.patches.v1_0.coding_agents_run_yarn_commands #07-12-2026 the Dev, Frontend and Mobile App agents get a run_command tool in their maps and a prompt block on when to run yarn
+processa.patches.v1_0.testing_agent_explicit_labels_and_needs_model #07-12-2026 a criterion can set its own label ([ui], [api]...) and one that needs a real model answer is marked needs_model
