@@ -4,9 +4,23 @@ the Sandbox Tool scripts the agent calls."""
 import frappe
 
 from processa.processa_connectors.seed import import_operation
-from processa.patches.v1_0.add_agent_sandbox_fast_operations import _RUN_ID, _field, _operation
-from processa.patches.v1_0.add_agent_sandbox_run_tests_and_pull_request_operations import CONNECTOR
+from processa.patches.v1_0.add_agent_sandbox_run_tests_and_pull_request_operations import _SHARED_FIELDS, CONNECTOR, HANDLER
 from processa.patches.v1_0.add_testing_agent_sandbox_tools import HEADER, NEEDS_BRIEF
+
+def _field(name, label, kind, help_text, required=True):
+	return {"name": name, "label": label, "type": kind, "required": required, "help": help_text}
+
+
+_RUN_ID = _field("run_id", "Run id", "String", "The run these belong to: the same id prepare_site and checkout_pr_head used.")
+
+
+def _operation(value, label, description, output, *fields):
+	return {
+		"value": value, "label": label,
+		"description": description + " Answers within the fast wait; needs the Work Item's sandbox Job session.",
+		"executionType": "Python Handler", "handlerPath": HANDLER, "output": output, "fields": [*_SHARED_FIELDS, *fields],
+	}
+
 
 AGENTS = ("Testing Agent - Sonnet", "Testing Agent Opus")
 BEFORE = "\n6. Tag a test @ui"
@@ -100,7 +114,7 @@ def execute():
 		frappe.get_doc({
 			"doctype": "Server Script", "name": name, "script_type": "API",
 			"allow_guest": 0, "disabled": 0, "script": script,
-		}).insert(ignore_permissions=True)
+		}).insert(ignore_permissions=True)  # patch, no user session
 	if frappe.db.exists("BPMN Connector", CONNECTOR):
 		for idx, operation in enumerate(OPERATIONS, start=13):
 			import_operation(CONNECTOR, operation, idx)
