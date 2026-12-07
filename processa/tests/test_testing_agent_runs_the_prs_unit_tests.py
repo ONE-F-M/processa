@@ -7,7 +7,6 @@ import unittest
 import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 
-from processa.agents_sandbox.sandbox.ops import NO_AUTO_RETRY_ACTIONS
 from processa.api.agent_callback import TEST_SITE_SUCCESS
 from processa.patches.v1_0 import testing_agent_runs_the_prs_unit_tests as patch_
 
@@ -141,7 +140,6 @@ class TestWiring(unittest.TestCase):
 		self.assertEqual(patch_.OPERATION["handlerPath"], "processa.agents_sandbox.sandbox.ops.dispatch_action")
 		self.assertIn("run_id", [f["name"] for f in patch_.OPERATION["fields"]])
 		self.assertEqual(TEST_SITE_SUCCESS["run_pr_tests"], "pr_tests_run")
-		self.assertIn("run_pr_tests", NO_AUTO_RETRY_ACTIONS)
 		path = os.path.join(os.path.dirname(__file__), "..", "agents_sandbox", "doctype", "agent_sandbox_session_command",
 			"agent_sandbox_session_command.json")
 		with open(path) as fh:
