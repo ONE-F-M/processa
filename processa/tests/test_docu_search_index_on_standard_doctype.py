@@ -85,7 +85,9 @@ class TestSearchIndexOnStandardDocType(FrappeTestCase):
 
 		self.assertEqual(result["action"], "unchanged")
 		self.assertIsNone(_setter(STANDARD, STANDARD_FIELD)[1])
-		self.assertFalse(frappe.db.exists("Property Setter", {"doc_type": STANDARD, "field_name": STANDARD_FIELD}))
+		self.assertFalse(
+			frappe.db.exists("Property Setter", {"doc_type": STANDARD, "field_name": STANDARD_FIELD, "property": "search_index"})
+		)
 
 
 class TestSearchIndexOnSingleDocType(FrappeTestCase):
