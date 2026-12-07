@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -69,3 +70,29 @@ class TestServerMethodTools(FrappeTestCase):
 		self.assertTrue(new.index("5c.") < new.index("6. Tag"))
 		self.assertIsNone(tools_patch.patched(new))
 		self.assertIsNone(tools_patch.patched("5. x\n7. other"))
+
+
+MAP = (
+	'<definitions><process><adHocSubProcess id="sandbox_tools" name="Tools"><scriptTask id="read_file" name="x"/></adHocSubProcess></process>'
+	'<bpmndi:BPMNDiagram><bpmndi:BPMNPlane>'
+	'<bpmndi:BPMNShape id="sandbox_tools_di" bpmnElement="sandbox_tools" isExpanded="true"><ns4:Bounds x="380" y="420" width="970" height="490"/></bpmndi:BPMNShape>'
+	'<bpmndi:BPMNShape id="s" bpmnElement="read_file"><ns4:Bounds x="400" y="480" width="150" height="80"/></bpmndi:BPMNShape>'
+	"</bpmndi:BPMNPlane></bpmndi:BPMNDiagram></definitions>"
+)
+
+
+class TestMapTools(FrappeTestCase):
+	def test_both_tools_land_on_the_tools_box_without_overlapping_and_take_no_run_id_from_the_model(self):
+		new = tools_patch.map_xml(MAP)
+		for tool in tools_patch.MAP_TOOLS:
+			self.assertIn(f'<scriptTask id="{tool["tool_id"]}"', new)
+			self.assertIn(f'<script>{tool["script"]}</script>', new)
+			self.assertIn(f'bpmnElement="{tool["tool_id"]}"', new)
+			self.assertNotIn("run_id", tool["properties"])
+		bounds = re.findall(r'<ns4:Bounds x="(\d+)" y="(\d+)"', new)
+		self.assertEqual(len(set(bounds)), len(bounds))
+
+	def test_a_map_that_has_them_or_lacks_the_box_is_left_alone(self):
+		self.assertIsNone(tools_patch.map_xml(tools_patch.map_xml(MAP)))
+		self.assertIsNone(tools_patch.map_xml(MAP.replace("sandbox_tools", "other")))
+		self.assertIsNone(tools_patch.map_xml(""))
