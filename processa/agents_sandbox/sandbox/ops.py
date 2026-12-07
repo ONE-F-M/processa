@@ -910,7 +910,7 @@ def test_password_for(run_id: str) -> str:
 		raise AgentSandboxError("The site has no encryption_key to derive the test password from.")
 	digest = hmac.new(secret, f"testing-agent-test-password:{run_id}".encode(), hashlib.sha256).digest()
 	return base64.urlsafe_b64encode(digest).decode().rstrip("=")[:24]
-NO_AUTO_RETRY_ACTIONS = frozenset({"prepare_site", "checkout_pr_head", "run_specs", "run_specs_on_base", "upload_videos"})
+NO_AUTO_RETRY_ACTIONS = frozenset({"prepare_site", "checkout_pr_head", "run_specs", "run_specs_on_base", "run_pr_tests", "upload_videos"})
 # Fast spec tools exist only in a sandbox Job session (the HTTP /tool_call path does not know them). A page capture can take
 # up to 60 seconds in the sandbox, so its answer is waited for longer than the 60 seconds every other fast tool gets.
 SPEC_TOOL_ACTIONS = frozenset({"write_spec", "browser_snapshot", "trigger_job", "seed_docs", "seed_context"})

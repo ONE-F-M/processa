@@ -177,7 +177,7 @@ def classify_failure(status: str, payload: dict) -> str:
 
 
 # The status the sandbox reports when each test-site command worked. Neither opens a pull request.
-TEST_SITE_SUCCESS = {"prepare_site": "prepared", "checkout_pr_head": "ready", "run_specs": "specs_run", "run_specs_on_base": "specs_run", "upload_videos": "videos_uploaded"}
+TEST_SITE_SUCCESS = {"prepare_site": "prepared", "checkout_pr_head": "ready", "run_specs": "specs_run", "run_specs_on_base": "specs_run", "run_pr_tests": "pr_tests_run", "upload_videos": "videos_uploaded"}
 
 
 def _settled_fields(action: str, status: str, pr_url: str, payload: dict) -> dict:
