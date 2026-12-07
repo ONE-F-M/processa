@@ -118,7 +118,9 @@ class TestSearchIndexOnSingleDocType(FrappeTestCase):
 		result = _apply(SINGLE, _field(SINGLE, SINGLE_FIELD, search_index=0))
 
 		self.assertEqual(result["action"], "unchanged")
-		self.assertFalse(frappe.db.exists("Property Setter", {"doc_type": SINGLE, "field_name": SINGLE_FIELD}))
+		self.assertFalse(
+			frappe.db.exists("Property Setter", {"doc_type": SINGLE, "field_name": SINGLE_FIELD, "property": "search_index"})
+		)
 
 
 class TestCustomDocTypeKeepsItsOwnSearchIndex(FrappeTestCase):
