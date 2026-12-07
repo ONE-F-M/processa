@@ -135,11 +135,11 @@ class TestCustomDocTypeKeepsItsOwnSearchIndex(FrappeTestCase):
 				"fields": [{"fieldname": "cover_by", "fieldtype": "Data", "label": "Cover By"}],
 				"permissions": [{"role": "System Manager", "read": 1, "write": 1}],
 			}
-		).insert(ignore_permissions=True)  # perms: test fixture
+		).insert()
 
 	def tearDown(self):
 		# Creating the DocType's table committed it, so the class rollback cannot remove it.
-		frappe.delete_doc("DocType", CUSTOM_DT, force=True, ignore_permissions=True)  # perms: test fixture
+		frappe.delete_doc("DocType", CUSTOM_DT, force=True)
 		frappe.db.commit()
 
 	def test_search_index_is_saved_on_the_doctypes_own_field(self):

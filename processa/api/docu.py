@@ -26,7 +26,7 @@ import json
 import frappe
 
 from frappe import _
-from frappe.utils import get_datetime
+from frappe.utils import cint, get_datetime
 
 from processa.ai_agent_registry.definitions.docu.tools import (
 	diff_ir,
@@ -1043,19 +1043,12 @@ def _search_index_change(meta, fieldname: str, field: dict):
 	"""The wanted search_index (0 or 1) when the IR's value differs from the live field, else None."""
 	if "search_index" not in field:
 		return None
-	live = meta.get_field(fieldname)
-	if not live:
-		return None
-	want = 1 if field["search_index"] else 0
-	return want if want != (1 if live.get("search_index") else 0) else None
+	want = cint(field["search_index"])
+	return want if want != cint(meta.get_field(fieldname).get("search_index")) else None
 
 
 def _apply_search_index(name: str, index_changes: dict) -> None:
-	"""Save each index change as a Property Setter, then build or drop the database index.
-
-	Customize Form has no search_index property in Frappe v15, so the change is written
-	directly; the table sync reads search_index from the meta, which includes Property Setters.
-	"""
+	"""Save each index change as a Property Setter, then build or drop the database index."""
 	if not index_changes:
 		return
 	for fieldname, want in index_changes.items():
