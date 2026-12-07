@@ -192,6 +192,9 @@ doc_events = {
 		"on_update": "processa.processa_engine.instances.listing.clear_processa_doctype_cache",
 		"after_delete": "processa.processa_engine.instances.listing.clear_processa_doctype_cache",
 	},
+	"Error Log": {
+		"before_insert": "processa.ai_agent_security.screening.error_log.hide_error_log_credentials",
+	},
 }
 
 # Scheduled Tasks
