@@ -123,6 +123,14 @@ class TestMissingAppError(FrappeTestCase):
 		logger.return_value.warning.assert_called_once()
 		self.assertIn("processa", logger.return_value.warning.call_args.args[0])
 
+	def test_reported_app_count_is_the_number_of_apps_or_zero(self):
+		with self._report(REPORT):
+			self.assertEqual(apps.reported_app_count(), 3)
+		with self._report([]):
+			self.assertEqual(apps.reported_app_count(), 0)
+		with patch.object(apps.frappe.db, "get_single_value", side_effect=RuntimeError("database unavailable")):
+			self.assertEqual(apps.reported_app_count(), 0)
+
 
 class TestRegisterCall(FrappeTestCase):
 	def test_the_apps_in_the_register_call_reach_the_session_module(self):
