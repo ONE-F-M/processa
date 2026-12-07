@@ -965,7 +965,7 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 	changed = False
 	# Brand-new fields, materialised as Custom Fields after the customize pass.
 	new_fields: list = []
-	# fieldname → 0/1 for search_index edits, which Customize Form has no property for.
+	# fieldname -> 0/1 for search_index edits, which Customize Form has no property for.
 	index_changes: dict = {}
 	live_meta = frappe.get_meta(name)
 	# (fieldname, prop) → desired value, for edits to already-present fields. Used
@@ -1039,24 +1039,6 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 	return "customized"
 
 
-def _search_index_change(meta, fieldname: str, field: dict):
-	"""The wanted search_index (0 or 1) when the IR's value differs from the live field, else None."""
-	if "search_index" not in field:
-		return None
-	want = cint(field["search_index"])
-	return want if want != cint(meta.get_field(fieldname).get("search_index")) else None
-
-
-def _apply_search_index(name: str, index_changes: dict) -> None:
-	"""Save each index change as a Property Setter, then build or drop the database index."""
-	if not index_changes:
-		return
-	for fieldname, want in index_changes.items():
-		_force_property_setter(name, fieldname, "search_index", want, "Check")
-	frappe.clear_cache(doctype=name)
-	frappe.db.updatedb(name)
-
-
 def _customize_single_doctype(name: str, fields: list) -> str:
 	"""Apply Docu IR field changes to a STANDARD *Single* DocType.
 
@@ -1123,6 +1105,24 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 	_apply_search_index(name, index_changes)
 	frappe.clear_cache(doctype=name)
 	return "customized"
+
+
+def _search_index_change(meta, fieldname: str, field: dict):
+	"""The wanted search_index (0 or 1) when the IR's value differs from the live field, else None."""
+	if "search_index" not in field:
+		return None
+	want = cint(field["search_index"])
+	return want if want != cint(meta.get_field(fieldname).get("search_index")) else None
+
+
+def _apply_search_index(name: str, index_changes: dict) -> None:
+	"""Save each index change as a Property Setter, then build or drop the database index."""
+	if not index_changes:
+		return
+	for fieldname, want in index_changes.items():
+		_force_property_setter(name, fieldname, "search_index", want, "Check")
+	frappe.clear_cache(doctype=name)
+	frappe.db.updatedb(name)
 
 
 def _force_refused_property_changes(doctype: str, desired: dict, docfield_properties: dict) -> None:
