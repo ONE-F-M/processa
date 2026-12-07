@@ -77,6 +77,47 @@ class TestLuminaSampleDataTool(FrappeTestCase):
 		self.assertEqual(_titles(output["created"]), [title])
 		self.assertEqual(output["errors"][0]["index"], 1)
 
+	def test_direct_insert_skips_a_validation_the_normal_insert_enforces(self):
+		_set_instance_type("Local")
+		event = {
+			"subject": "sample",
+			"event_type": "Private",
+			"starts_on": "2026-12-02 10:00:00",
+			"ends_on": "2026-12-01 10:00:00",
+		}
+		self.assertEqual(_run(doctype="Event", documents=[event])["created"], [])
+		output = _run(doctype="Event", documents=[event], direct=True)
+		self.assertEqual(output["errors"], [])
+		self.assertEqual(len(output["created"]), 1)
+
+	def test_direct_insert_keeps_status_owner_and_child_rows(self):
+		_set_instance_type("Local")
+		event = {
+			"subject": "sample",
+			"event_type": "Private",
+			"starts_on": "2026-12-01 10:00:00",
+			"status": "Closed",
+			"event_participants": [{"reference_doctype": "User", "reference_docname": "Administrator"}],
+		}
+		name = _run(doctype="Event", documents=[event], direct=True)["created"][0]
+		self.assertEqual(frappe.db.get_value("Event", name, "status"), "Closed")
+		self.assertEqual(frappe.db.get_value("Event", name, "owner"), frappe.session.user)
+		self.assertEqual(frappe.db.count("Event Participants", {"parent": name}), 1)
+
+	def test_direct_insert_names_the_missing_mandatory_field(self):
+		_set_instance_type("Local")
+		output = _run(doctype="Note", documents=[{"content": "sample"}], direct=True)
+		self.assertEqual(output["created"], [])
+		self.assertEqual(output["errors"][0]["missing_fields"], ["title"])
+
+	def test_direct_insert_names_a_missing_link_and_inserts_nothing(self):
+		_set_instance_type("Local")
+		user = "nobody.sample@example.com"
+		permission = {"allow": "User", "user": user, "for_value": "Administrator"}
+		output = _run(doctype="User Permission", documents=[permission], direct=True)
+		self.assertEqual(output["errors"][0]["missing_links"][0]["field"], "user")
+		self.assertFalse(frappe.db.exists("User Permission", {"user": user}))
+
 	def test_requires_create_permission(self):
 		_set_instance_type("Local")
 		with self.set_user("Guest"):
