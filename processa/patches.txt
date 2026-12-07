@@ -488,3 +488,4 @@ processa.patches.v1_0.add_technical_research_agent_tools #06-12-2026 the Technic
 processa.patches.v1_0.testing_agent_verdict_counts_testable_criteria #06-12-2026 the Work Item comment, test_verdict and the A2A summary count only the testable criteria
 processa.patches.v1_0.testing_agent_labels_server_side_criteria_api #07-12-2026 the Testing Agent labels a criterion about validation, hooks or backfills api, not ui
 processa.patches.v1_0.testing_agent_explicit_labels_and_needs_model #07-12-2026 a criterion can set its own label ([ui], [api]...) and one that needs a real model answer is marked needs_model
+processa.patches.v1_0.add_testing_agent_server_method_tools #07-12-2026 the Testing Agent can call a whitelisted server method and read field values on the test site
