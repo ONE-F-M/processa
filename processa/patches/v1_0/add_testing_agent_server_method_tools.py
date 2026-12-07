@@ -49,7 +49,7 @@ OPERATIONS = [
 	_operation(
 		"call_method", "Call a server method",
 		"Call a whitelisted method of the app under test on the test site as a role's test user (Administrator if no role). "
-		"A method outside the app, or one that is not whitelisted, is refused. An error the method raises comes back as 'raised'.",
+		+ "A method outside the app, or one that is not whitelisted, is refused. An error the method raises comes back as 'raised'.",
 		{"result": "What the method returned", "raised": "The error type and message, if the method raised"},
 		_RUN_ID,
 		_field("method", "Method", "String", "A dotted path of a whitelisted method in the app under test."),
@@ -59,7 +59,7 @@ OPERATIONS = [
 	_operation(
 		"get_value", "Read field values",
 		"Read fields of the newest rows of a DocType on the test site, to check what a server rule stored. Auth and token "
-		"DocTypes are refused.",
+		+ "DocTypes are refused.",
 		{"rows": "The rows, newest first"},
 		_RUN_ID,
 		_field("doctype", "DocType", "String", "The DocType to read."),
