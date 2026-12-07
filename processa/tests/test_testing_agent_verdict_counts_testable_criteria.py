@@ -66,7 +66,7 @@ def run_comment(script, verdict):
 		db=SimpleNamespace(exists=lambda *a: True, set_value=lambda dt, name, values: seen.update(values)),
 		get_doc=lambda *a: doc,
 	)
-	scope = {"frappe": frappe, "task_data": {"verdict": verdict, "work_item": "WI-1"}, "result": {}, "context_docname": "A2A-1"}
+	scope = {"frappe": frappe, "task_data": {"verdict": verdict, "work_item": "item-1"}, "result": {}, "context_docname": "A2A-1"}
 	exec(script, scope)
 	return seen["test_verdict"], seen["text"]
 
