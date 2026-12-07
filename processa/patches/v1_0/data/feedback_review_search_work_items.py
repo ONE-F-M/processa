@@ -10,6 +10,8 @@ api_key = settings.get_password("production_api_key", raise_exception=False)
 api_secret = settings.get_password("production_api_secret", raise_exception=False)
 if not keywords:
 	result["error"] = _("No keywords were given.")
+elif not settings.connect_to_production:
+	result["error"] = _("Connect to Production is off in Processa Settings, so no Work Items were searched.")
 elif not (base_url and api_key and api_secret):
 	result["error"] = _("The production URL, API key and API secret must all be set in Processa Settings.")
 else:
