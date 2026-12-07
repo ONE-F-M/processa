@@ -12,3 +12,13 @@ class TestTmpProbe(base.FeedbackFixture):
 			self.reply.name, "Negative", reasons='["Wrong tone"]', comment="Wrong tone"
 		)
 		self.assertEqual(out["reasons"], ["Wrong tone"])
+
+	def test_real_list_still_accepted_and_unknown_dropped(self):
+		out = feedback.rate_response(
+			self.reply.name, "Negative", reasons=["Inaccurate", "Made me sad"], comment="x"
+		)
+		self.assertEqual(out["reasons"], ["Inaccurate"])
+
+	def test_positive_without_reasons_saves(self):
+		out = feedback.rate_response(self.reply.name, "Positive")
+		self.assertEqual(out["rating"], "Positive")
