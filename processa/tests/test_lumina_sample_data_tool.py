@@ -5,10 +5,16 @@ from processa.ai_agent_security.code_checks.script_validator import validate_scr
 from processa.patches.v1_0.add_lumina_sample_data_tool import SCRIPT_FILE
 
 SCRIPT = SCRIPT_FILE.read_text()
+REFUSAL = "Sample data creation is only available on local and staging environments."
 
 
-def _set_production(value: int):
-	frappe.db.set_single_value("ONEFM General Setting", "is_production", value)
+def _set_instance_type(value: str):
+	frappe.db.set_single_value("Processa Settings", "instance_type", value)
+
+
+def _clear_instance_type():
+	frappe.db.delete("Singles", {"doctype": "Processa Settings", "field": "instance_type"})
+	frappe.clear_cache(doctype="Processa Settings")
 
 
 def _run(**task_data) -> dict:
@@ -30,33 +36,49 @@ class TestLuminaSampleDataTool(FrappeTestCase):
 		self.assertEqual(validate_script(SCRIPT)["violations"], [])
 
 	def test_refused_on_production(self):
-		_set_production(1)
+		_set_instance_type("Production")
 		title = frappe.generate_hash(length=10)
 		output = _run(doctype="Note", documents=[_note(title)])
-		self.assertIn("error", output)
+		self.assertEqual(output["error"], REFUSAL)
 		self.assertFalse(frappe.db.exists("Note", {"title": title}))
 
-	def test_creates_documents_off_production(self):
-		_set_production(0)
+	def test_refused_when_instance_type_is_not_set(self):
+		_clear_instance_type()
+		title = frappe.generate_hash(length=10)
+		output = _run(doctype="Note", documents=[_note(title)])
+		self.assertEqual(output["error"], REFUSAL)
+		self.assertFalse(frappe.db.exists("Note", {"title": title}))
+
+	def test_runs_on_local_staging_and_ba(self):
+		for instance_type in ("Local", "Staging", "BA"):
+			with self.subTest(instance_type=instance_type):
+				_set_instance_type(instance_type)
+				title = frappe.generate_hash(length=10)
+				output = _run(doctype="Note", documents=[_note(title)])
+				self.assertEqual(output["errors"], [])
+				self.assertEqual(_titles(output["created"]), [title])
+
+	def test_creates_documents_on_local(self):
+		_set_instance_type("Local")
 		titles = [frappe.generate_hash(length=10) for _ in range(2)]
 		output = _run(doctype="Note", documents=[_note(t) for t in titles])
 		self.assertEqual(output["errors"], [])
 		self.assertEqual(_titles(output["created"]), sorted(titles))
 
 	def test_rejects_more_than_the_cap(self):
-		_set_production(0)
+		_set_instance_type("Local")
 		documents = [_note(frappe.generate_hash(length=10)) for _ in range(26)]
 		self.assertIn("error", _run(doctype="Note", documents=documents))
 
 	def test_one_bad_document_does_not_lose_the_others(self):
-		_set_production(0)
+		_set_instance_type("Local")
 		title = frappe.generate_hash(length=10)
 		output = _run(doctype="Note", documents=[_note(title), {}])
 		self.assertEqual(_titles(output["created"]), [title])
 		self.assertEqual(output["errors"][0]["index"], 1)
 
 	def test_requires_create_permission(self):
-		_set_production(0)
+		_set_instance_type("Local")
 		with self.set_user("Guest"):
 			output = _run(doctype="Email Account", documents=[{"email_account_name": "Sample Account"}])
 		self.assertIn("error", output)

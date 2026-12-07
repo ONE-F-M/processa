@@ -3,10 +3,11 @@ doctype = task_data.get("doctype")
 documents = task_data.get("documents") or []
 submit = frappe.utils.sbool(task_data.get("submit"))
 max_documents = 25
+allowed_instance_types = ("Local", "Staging", "BA")
 
 problem = None
-if frappe.db.get_single_value("ONEFM General Setting", "is_production"):
-	problem = _("Sample data creation is only available on local and staging sites.")
+if frappe.db.get_single_value("Processa Settings", "instance_type") not in allowed_instance_types:
+	problem = _("Sample data creation is only available on local and staging environments.")
 elif not frappe.db.exists("DocType", doctype):
 	problem = _("DocType {0} does not exist.").format(doctype)
 elif not documents or len(documents) > max_documents:

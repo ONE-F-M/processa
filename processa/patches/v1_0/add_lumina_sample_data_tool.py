@@ -21,11 +21,11 @@ SAMPLE DATA:
 
 
 def execute():
-	_upsert_tool_script()
+	upsert_tool_script()
 	append_prompt()
 
 
-def _upsert_tool_script():
+def upsert_tool_script():
 	script = SCRIPT_FILE.read_text()
 	if not frappe.db.exists("Server Script", TOOL_SCRIPT):
 		frappe.get_doc(
