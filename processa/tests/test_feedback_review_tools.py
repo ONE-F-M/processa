@@ -23,6 +23,7 @@ def run_tool(tool, **arguments):
 
 def settings(**values):
 	values.setdefault("production_url", "https://production.example.com")
+	values.setdefault("connect_to_production", 1)
 	return SimpleNamespace(get_password=lambda field, raise_exception=True: "secret-" + field, **values)
 
 
@@ -190,6 +191,15 @@ class TestFeedbackReviewTools(FrappeTestCase):
 		):
 			found = run_tool("search_work_items", keywords="feedback")
 		self.assertEqual(found["error"], "Production returned an error: 401 Unauthorized")
+
+	def test_search_work_items_searches_nothing_while_connect_to_production_is_off(self):
+		with (
+			patch("frappe.get_single", return_value=settings(connect_to_production=0)),
+			patch("frappe.integrations.utils.make_get_request") as request,
+		):
+			found = run_tool("search_work_items", keywords="feedback")
+		self.assertIn("Connect to Production is off", found["error"])
+		request.assert_not_called()
 
 	def test_search_work_items_takes_done_items_only_from_the_last_30_days(self):
 		row = {"name": "TASK-1", "title": "Feedback tools", "status": "Open", "sprint": "S1", "modified": "x"}

@@ -619,6 +619,8 @@ def fix_unverified_error(instance) -> str | None:
 
 
 _PR_RETRY_CHANGES = ("edit_file", "write_file", "apply_edits", "delete_file")
+# The sandbox sends a pull request back once with this text so the summary is rewritten under the repo's template.
+PR_TEMPLATE_REFUSAL = "PR template not filled"
 
 
 def repeat_open_pull_request_without_progress_error(instance, action: str) -> str | None:
@@ -634,6 +636,8 @@ def repeat_open_pull_request_without_progress_error(instance, action: str) -> st
 		limit_page_length=1,
 	)
 	if not last or last[0].state != "failed" or last[0].failure_class == "infra":
+		return None
+	if PR_TEMPLATE_REFUSAL in (last[0].error_message or ""):
 		return None
 	since = {"caller_instance": instance.name, "creation": [">", last[0].creation]}
 	if frappe.db.exists("Agent Sandbox Run", {**since, "action": ["in", _PR_RETRY_CHANGES], "state": "completed"}):
@@ -910,7 +914,7 @@ def test_password_for(run_id: str) -> str:
 		raise AgentSandboxError("The site has no encryption_key to derive the test password from.")
 	digest = hmac.new(secret, f"testing-agent-test-password:{run_id}".encode(), hashlib.sha256).digest()
 	return base64.urlsafe_b64encode(digest).decode().rstrip("=")[:24]
-NO_AUTO_RETRY_ACTIONS = frozenset({"prepare_site", "checkout_pr_head", "run_specs", "run_specs_on_base", "upload_videos"})
+NO_AUTO_RETRY_ACTIONS = frozenset({"prepare_site", "checkout_pr_head", "run_specs", "run_specs_on_base", "upload_videos", "run_command"})
 # Fast spec tools exist only in a sandbox Job session (the HTTP /tool_call path does not know them). A page capture can take
 # up to 60 seconds in the sandbox, so its answer is waited for longer than the 60 seconds every other fast tool gets.
 SPEC_TOOL_ACTIONS = frozenset({"write_spec", "browser_snapshot", "trigger_job", "seed_docs", "seed_context"})

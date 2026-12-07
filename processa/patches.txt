@@ -485,7 +485,16 @@ processa.patches.v1_0.seed_perplexity_search_connector #06-12-2026 the perplexit
 processa.patches.v1_0.add_github_repo_read_operations #06-12-2026 the github connector gets get_repo, get_readme, get_tree, get_file and list_releases
 processa.patches.v1_0.add_technical_research_agent_role #06-12-2026 the Technical Research Agent role with read-only access to the doctypes its map reads, and use of perplexity_search
 processa.patches.v1_0.add_technical_research_agent_tools #06-12-2026 the Technical Research Agent gets five read-only tool Server Scripts
+processa.patches.v1_0.add_lumina_sample_data_tool #07-12-2026 General Chat gets the create_sample_documents tool script, which refuses on production, and the sample data prompt rules
+processa.patches.v1_0.lumina_sample_data_only_off_production #07-12-2026 the sample data tool reads Processa Settings Instance Type and runs only on Local, Staging and BA, and General Chat relays the refusal as written
+processa.patches.v1_0.lumina_sample_data_direct_insert #07-12-2026 the sample data tool can insert directly without workflow validation, General Chat gets the rules for it, and max_tool_recursion is 15
+processa.patches.v1_0.lumina_sample_data_dummy_attachments #07-12-2026 the sample data tool fills mandatory attachment fields with a generated PDF or the user's file, and General Chat gets the rules for it
+processa.patches.v1_0.lumina_sample_data_modes_and_defaults #07-12-2026 the sample data tool applies user-specified values to every document that has the field, and General Chat gets the auto and manual mode rules
 processa.patches.v1_0.testing_agent_verdict_counts_testable_criteria #06-12-2026 the Work Item comment, test_verdict and the A2A summary count only the testable criteria
 processa.patches.v1_0.testing_agent_labels_server_side_criteria_api #07-12-2026 the Testing Agent labels a criterion about validation, hooks or backfills api, not ui
+processa.patches.v1_0.add_feedback_review_tools #07-12-2026 search_work_items searches nothing while Connect to Production is off
+processa.patches.v1_0.add_agent_sandbox_run_command_operation #07-12-2026 the agent_sandbox connector gets the run_command operation for yarn install, build and lint
+processa.patches.v1_0.coding_agents_run_yarn_commands #07-12-2026 the Dev, Frontend and Mobile App agents get a run_command tool in their maps and a prompt block on when to run yarn
 processa.patches.v1_0.testing_agent_explicit_labels_and_needs_model #07-12-2026 a criterion can set its own label ([ui], [api]...) and one that needs a real model answer is marked needs_model
 processa.patches.v1_0.testing_agent_runs_the_prs_unit_tests #07-12-2026 the Testing Agent checks a unit-test criterion with the pull request's own tests (run_pr_tests)
+processa.patches.v1_0.error_logs_hide_request_credentials #07-12-2026 Error Logs already stored hide Authorization header values and GitHub tokens
