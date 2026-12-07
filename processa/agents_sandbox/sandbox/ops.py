@@ -619,6 +619,8 @@ def fix_unverified_error(instance) -> str | None:
 
 
 _PR_RETRY_CHANGES = ("edit_file", "write_file", "apply_edits", "delete_file")
+# The sandbox sends a pull request back once with this text so the summary is rewritten under the repo's template.
+PR_TEMPLATE_REFUSAL = "PR template not filled"
 
 
 def repeat_open_pull_request_without_progress_error(instance, action: str) -> str | None:
@@ -634,6 +636,8 @@ def repeat_open_pull_request_without_progress_error(instance, action: str) -> st
 		limit_page_length=1,
 	)
 	if not last or last[0].state != "failed" or last[0].failure_class == "infra":
+		return None
+	if PR_TEMPLATE_REFUSAL in (last[0].error_message or ""):
 		return None
 	since = {"caller_instance": instance.name, "creation": [">", last[0].creation]}
 	if frappe.db.exists("Agent Sandbox Run", {**since, "action": ["in", _PR_RETRY_CHANGES], "state": "completed"}):
