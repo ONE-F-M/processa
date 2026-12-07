@@ -31,7 +31,39 @@ def _titles(names: list) -> list:
 	return sorted(frappe.db.get_value("Note", name, "title") for name in names)
 
 
+ATTACH_DOCTYPE = "Sample Attach Test"
+
+
+def _make_attach_doctype():
+	if frappe.db.exists("DocType", ATTACH_DOCTYPE):
+		return
+	frappe.get_doc(
+		{
+			"doctype": "DocType",
+			"name": ATTACH_DOCTYPE,
+			"module": "Custom",
+			"custom": 1,
+			"fields": [
+				{"label": "Title", "fieldname": "title", "fieldtype": "Data", "reqd": 1},
+				{"label": "Attachment", "fieldname": "attachment", "fieldtype": "Attach", "reqd": 1},
+				{"label": "Review Copy", "fieldname": "review_copy", "fieldtype": "Attach"},
+			],
+			"permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}],
+		}
+	).insert()
+
+
 class TestLuminaSampleDataTool(FrappeTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		_make_attach_doctype()
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.delete_doc("DocType", ATTACH_DOCTYPE, force=True)
+		super().tearDownClass()
+
 	def test_script_passes_the_gate(self):
 		self.assertEqual(validate_script(SCRIPT)["violations"], [])
 
@@ -117,6 +149,42 @@ class TestLuminaSampleDataTool(FrappeTestCase):
 		output = _run(doctype="User Permission", documents=[permission], direct=True)
 		self.assertEqual(output["errors"][0]["missing_links"][0]["field"], "user")
 		self.assertFalse(frappe.db.exists("User Permission", {"user": user}))
+
+	def test_mandatory_attachment_is_filled_with_a_valid_pdf_in_both_modes(self):
+		_set_instance_type("Local")
+		for direct in (False, True):
+			with self.subTest(direct=direct):
+				output = _run(doctype=ATTACH_DOCTYPE, documents=[{"title": "sample"}], direct=direct)
+				self.assertEqual(output["errors"], [])
+				name = output["created"][0]
+				url = frappe.db.get_value(ATTACH_DOCTYPE, name, "attachment")
+				file_doc = frappe.get_doc("File", {"file_url": url})
+				with open(file_doc.get_full_path(), "rb") as pdf_file:
+					content = pdf_file.read()
+				self.assertTrue(content.startswith(b"%PDF-"))
+				self.assertTrue(content.rstrip().endswith(b"%%EOF"))
+				self.assertEqual(file_doc.attached_to_name, name)
+				self.assertEqual(file_doc.attached_to_field, "attachment")
+
+	def test_a_user_supplied_file_replaces_the_dummy(self):
+		_set_instance_type("Local")
+		supplied = frappe.get_doc(
+			{"doctype": "File", "file_name": "supplied.txt", "content": b"supplied", "is_private": 1}
+		).insert()
+		before = frappe.db.count("File", {"file_name": "sample_attachment.pdf"})
+		output = _run(doctype=ATTACH_DOCTYPE, documents=[{"title": "sample"}], attachment_url=supplied.file_url)
+		self.assertEqual(output["errors"], [])
+		name = output["created"][0]
+		self.assertEqual(frappe.db.get_value(ATTACH_DOCTYPE, name, "attachment"), supplied.file_url)
+		self.assertEqual(frappe.db.count("File", {"file_name": "sample_attachment.pdf"}), before)
+
+	def test_attach_fields_fills_an_attachment_that_is_not_mandatory(self):
+		_set_instance_type("Local")
+		output = _run(
+			doctype=ATTACH_DOCTYPE, documents=[{"title": "sample"}], attach_fields=["review_copy"], direct=True
+		)
+		name = output["created"][0]
+		self.assertTrue(frappe.db.get_value(ATTACH_DOCTYPE, name, "review_copy"))
 
 	def test_requires_create_permission(self):
 		_set_instance_type("Local")
