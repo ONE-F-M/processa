@@ -5,13 +5,18 @@ has the tool, or that lacks the Tools box or the diagram plane (edited by hand),
 
 import json
 import re
-from xml.sax.saxutils import quoteattr, escape
+from xml.sax.saxutils import escape
 
 BOX = "sandbox_tools"
 MAP_NAME = "Testing Agent v1"
 _SHAPE = re.compile(r'<ns4:Bounds x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)"')
 _BOX_SHAPE = re.compile(r'bpmnElement="sandbox_tools"[^>]*>\s*' + _SHAPE.pattern)
 _WIDTH, _HEIGHT, _GAP = 150, 80, 10
+
+
+def quoteattr(value):
+	"""The value as a double-quoted XML attribute (the style the map is stored in)."""
+	return '"' + escape(value, {'"': "&quot;"}) + '"'
 
 
 def free_slot(xml):
