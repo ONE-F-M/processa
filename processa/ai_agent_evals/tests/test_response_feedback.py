@@ -160,7 +160,9 @@ class TestCaptureAndReRating(FeedbackFixture):
 
 	def test_reasons_accept_a_json_string_from_the_wire(self):
 		"""Frappe hands whitelisted args through as strings over HTTP."""
-		out = feedback.rate_response(self.reply.name, "Negative", reasons='["Wrong tone"]')
+		out = feedback.rate_response(
+			self.reply.name, "Negative", reasons='["Wrong tone"]', comment="Wrong tone"
+		)
 		self.assertEqual(out["reasons"], ["Wrong tone"])
 
 	def test_a_bad_rating_value_is_refused(self):
