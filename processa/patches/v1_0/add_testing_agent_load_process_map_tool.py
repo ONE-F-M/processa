@@ -3,6 +3,8 @@ key are entered by hand), the Sandbox Tool script, and a prompt step."""
 
 import frappe
 
+from processa.agents_sandbox.sandbox.map_tools import MAP_NAME, add_script_tool
+
 from processa.patches.v1_0.add_testing_agent_sandbox_tools import HEADER, NEEDS_BRIEF
 
 AGENTS = ("Testing Agent - Sonnet", "Testing Agent Opus")
@@ -92,6 +94,20 @@ else:
 )
 
 
+MAP_TOOL = {
+	"tool_id": "load_process_map", "name": "Load a process map from the BA site", "script": SCRIPT_NAME,
+	"description": "Fetch a process map and the scripts, states and agents it references from the BA site and load them into the sandbox "
+	"site, with every agent pointed at the sandbox model. Call it once per run, before the test that uses the map.",
+	"properties": {"process_id": {"type": "string", "description": "The BPMN process id of the map on the BA site."}},
+	"required": ["process_id"],
+}
+
+
+def map_xml(xml):
+	"""The map XML with the load_process_map tool on its Tools box, or None when it is already there or the map is not the expected one."""
+	return add_script_tool(xml, **MAP_TOOL)
+
+
 def patched(prompt):
 	"""The prompt with step 5e added before step 6, or None when it is not the text this expects."""
 	if not prompt or STEP in prompt or prompt.count(BEFORE) != 1:
@@ -116,3 +132,5 @@ def execute():
 				doc.system_prompt = new
 				doc.flags.ignore_validate_update_after_submit = True
 				doc.save(ignore_permissions=True)  # patch, no user session
+	if frappe.db.exists("BPMN Process Model", MAP_NAME) and (new := map_xml(frappe.db.get_value("BPMN Process Model", MAP_NAME, "bpmn_xml"))):
+		frappe.db.set_value("BPMN Process Model", MAP_NAME, "bpmn_xml", new)

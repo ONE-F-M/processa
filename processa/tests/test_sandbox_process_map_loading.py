@@ -107,3 +107,20 @@ class TestToolRecords(unittest.TestCase):
 		self.assertTrue(new.index("5e.") < new.index("6. Tag"))
 		self.assertIsNone(tool_patch.patched(new))
 		self.assertIsNone(tool_patch.patched("5. x\n7. other"))
+
+
+class TestLoadProcessMapOnTheMap(unittest.TestCase):
+	MAP = (
+		'<definitions><adHocSubProcess id="sandbox_tools" name="Tools"></adHocSubProcess><bpmndi:BPMNPlane>'
+		'<bpmndi:BPMNShape id="d" bpmnElement="sandbox_tools" isExpanded="true"><ns4:Bounds x="380" y="420" width="970" height="490"/></bpmndi:BPMNShape>'
+		"</bpmndi:BPMNPlane></definitions>"
+	)
+
+	def test_the_tool_is_added_once_and_asks_for_the_process_id(self):
+		from processa.patches.v1_0 import add_testing_agent_load_process_map_tool as patch
+
+		new = patch.map_xml(self.MAP)
+		self.assertIn('<scriptTask id="load_process_map"', new)
+		self.assertIn("&quot;required&quot;: [&quot;process_id&quot;]", new)
+		self.assertIsNone(patch.map_xml(new))
+		self.assertIsNone(patch.map_xml(""))
