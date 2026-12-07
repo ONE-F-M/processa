@@ -3,6 +3,7 @@ operation, the Sandbox Tool script, and a prompt step."""
 
 import frappe
 
+from processa.agents_sandbox.sandbox.map_tools import MAP_NAME, add_script_tool
 from processa.patches.v1_0.add_agent_sandbox_run_tests_and_pull_request_operations import CONNECTOR
 from processa.patches.v1_0.add_testing_agent_sandbox_tools import HEADER, NEEDS_BRIEF
 from processa.patches.v1_0.add_testing_agent_server_method_tools import OPERATIONS as METHOD_OPERATIONS
@@ -55,6 +56,20 @@ else:
 )
 
 
+MAP_TOOL = {
+	"tool_id": "model_mode", "name": "Choose the sandbox model", "script": SCRIPT_NAME,
+	"description": "Switch the sandbox site's model calls to a live model through Processa (live) or back to the fixed-reply stub (stub). "
+	"Use live only for a criterion that needs a real model answer, and go back to stub after it.",
+	"properties": {"mode": {"type": "string", "enum": ["live", "stub"], "description": "live or stub."}},
+	"required": ["mode"],
+}
+
+
+def map_xml(xml):
+	"""The map XML with the model_mode tool on its Tools box, or None when it is already there or the map is not the expected one."""
+	return add_script_tool(xml, **MAP_TOOL)
+
+
 def patched(prompt):
 	"""The prompt with step 5d added before step 6, or None when it is not the text this expects."""
 	if not prompt or STEP in prompt or prompt.count(BEFORE) != 1:
@@ -78,3 +93,5 @@ def execute():
 				doc.system_prompt = new
 				doc.flags.ignore_validate_update_after_submit = True
 				doc.save(ignore_permissions=True)  # patch, no user session
+	if frappe.db.exists("BPMN Process Model", MAP_NAME) and (new := map_xml(frappe.db.get_value("BPMN Process Model", MAP_NAME, "bpmn_xml"))):
+		frappe.db.set_value("BPMN Process Model", MAP_NAME, "bpmn_xml", new)

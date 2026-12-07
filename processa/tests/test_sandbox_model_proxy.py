@@ -157,3 +157,21 @@ class TestModelModeTool(unittest.TestCase):
 		self.assertTrue(new.index("5d.") < new.index("6. Tag"))
 		self.assertIsNone(patch_.patched(new))
 		self.assertIsNone(patch_.patched("5. x\n7. other"))
+
+
+class TestModelModeOnTheMap(unittest.TestCase):
+	MAP = (
+		'<definitions><adHocSubProcess id="sandbox_tools" name="Tools"></adHocSubProcess><bpmndi:BPMNPlane>'
+		'<bpmndi:BPMNShape id="d" bpmnElement="sandbox_tools" isExpanded="true"><ns4:Bounds x="380" y="420" width="970" height="490"/></bpmndi:BPMNShape>'
+		"</bpmndi:BPMNPlane></definitions>"
+	)
+
+	def test_the_tool_is_added_once_with_a_live_or_stub_choice(self):
+		from processa.patches.v1_0 import add_testing_agent_model_mode_tool as patch
+
+		new = patch.map_xml(self.MAP)
+		self.assertIn('<scriptTask id="model_mode"', new)
+		self.assertIn("&quot;live&quot;, &quot;stub&quot;", new)
+		self.assertIn("<script>Sandbox Tool: Model Mode</script>", new)
+		self.assertIsNone(patch.map_xml(new))
+		self.assertIsNone(patch.map_xml(self.MAP.replace("sandbox_tools", "other")))
