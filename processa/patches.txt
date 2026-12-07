@@ -496,4 +496,5 @@ processa.patches.v1_0.add_feedback_review_tools #07-12-2026 search_work_items se
 processa.patches.v1_0.add_agent_sandbox_run_command_operation #07-12-2026 the agent_sandbox connector gets the run_command operation for yarn install, build and lint
 processa.patches.v1_0.coding_agents_run_yarn_commands #07-12-2026 the Dev, Frontend and Mobile App agents get a run_command tool in their maps and a prompt block on when to run yarn
 processa.patches.v1_0.testing_agent_explicit_labels_and_needs_model #07-12-2026 a criterion can set its own label ([ui], [api]...) and one that needs a real model answer is marked needs_model
+processa.patches.v1_0.testing_agent_runs_the_prs_unit_tests #07-12-2026 the Testing Agent checks a unit-test criterion with the pull request's own tests (run_pr_tests)
 processa.patches.v1_0.error_logs_hide_request_credentials #07-12-2026 Error Logs already stored hide Authorization header values and GitHub tokens
