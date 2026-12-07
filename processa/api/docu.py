@@ -965,6 +965,9 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 	changed = False
 	# Brand-new fields, materialised as Custom Fields after the customize pass.
 	new_fields: list = []
+	# fieldname → 0/1 for search_index edits, which Customize Form has no property for.
+	index_changes: dict = {}
+	live_meta = frappe.get_meta(name)
 	# (fieldname, prop) → desired value, for edits to already-present fields. Used
 	# to force through any change Frappe's Customize Form soft-guards refuse.
 	desired: dict = {}
@@ -1003,6 +1006,10 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 				row.set(prop, want)
 				desired[(fieldname, prop)] = want
 				changed = True
+			want_index = _search_index_change(live_meta, fieldname, field)
+			if want_index is not None:
+				index_changes[fieldname] = want_index
+				changed = True
 
 	if not changed:
 		return "unchanged"
@@ -1027,8 +1034,34 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 
 		create_custom_fields({name: new_fields}, ignore_validate=False)
 
+	_apply_search_index(name, index_changes)
 	frappe.clear_cache(doctype=name)
 	return "customized"
+
+
+def _search_index_change(meta, fieldname: str, field: dict):
+	"""The wanted search_index (0 or 1) when the IR's value differs from the live field, else None."""
+	if "search_index" not in field:
+		return None
+	live = meta.get_field(fieldname)
+	if not live:
+		return None
+	want = 1 if field["search_index"] else 0
+	return want if want != (1 if live.get("search_index") else 0) else None
+
+
+def _apply_search_index(name: str, index_changes: dict) -> None:
+	"""Save each index change as a Property Setter, then build or drop the database index.
+
+	Customize Form has no search_index property in Frappe v15, so the change is written
+	directly; the table sync reads search_index from the meta, which includes Property Setters.
+	"""
+	if not index_changes:
+		return
+	for fieldname, want in index_changes.items():
+		_force_property_setter(name, fieldname, "search_index", want, "Check")
+	frappe.clear_cache(doctype=name)
+	frappe.db.updatedb(name)
 
 
 def _customize_single_doctype(name: str, fields: list) -> str:
@@ -1054,6 +1087,7 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 	# so IR order is honoured — e.g. a field inserted "before footer" lands after
 	# whatever precedes footer, rather than being appended at the end.
 	last_existing: str | None = None
+	index_changes: dict = {}
 
 	for field in fields:
 		if field.get("fieldtype") in _LAYOUT_FIELDTYPES:
@@ -1076,8 +1110,11 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 				if want == _norm_prop(prop, df.get(prop), docfield_properties):
 					continue
 				desired[(fieldname, prop)] = want
+			want_index = _search_index_change(meta, fieldname, field)
+			if want_index is not None:
+				index_changes[fieldname] = want_index
 
-	if not new_fields and not desired:
+	if not new_fields and not desired and not index_changes:
 		return "unchanged"
 
 	# Brand-new fields → Custom Fields (supported on Single DocTypes).
@@ -1090,6 +1127,7 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 	for (fieldname, prop), val in desired.items():
 		_force_property_setter(name, fieldname, prop, val, docfield_properties.get(prop) or "Data")
 
+	_apply_search_index(name, index_changes)
 	frappe.clear_cache(doctype=name)
 	return "customized"
 
