@@ -1,7 +1,9 @@
-"""The Testing Agent can call a whitelisted server method and read field values on the test site: two connector operations and
-the Sandbox Tool scripts the agent calls."""
+"""The Testing Agent can call a whitelisted server method and read field values on the test site: two connector operations, the
+Sandbox Tool scripts the agent calls, and the two tools on the "Testing Agent v1" map's Tools box."""
 
 import frappe
+
+from processa.agents_sandbox.sandbox.map_tools import MAP_NAME, add_script_tool
 
 from processa.processa_connectors.seed import import_operation
 from processa.patches.v1_0.add_agent_sandbox_run_tests_and_pull_request_operations import CONNECTOR, HANDLER
@@ -111,6 +113,40 @@ GET_VALUE = _tool(
 SCRIPTS = {"Sandbox Tool: Call Method": CALL_METHOD, "Sandbox Tool: Get Value": GET_VALUE}
 
 
+_STR = {"type": "string"}
+MAP_TOOLS = (
+	{
+		"tool_id": "call_method", "name": "Call a server method", "script": "Sandbox Tool: Call Method",
+		"description": "Call a whitelisted method of the app under test on the test site as a role's test user. An error it raises comes back as 'raised'.",
+		"properties": {
+			"method": {**_STR, "description": "A dotted path of a whitelisted method in the app under test."},
+			"kwargs": {"type": "object", "description": "Keyword arguments for the method."},
+			"role": {**_STR, "description": "One of the roles prepare_site made a test user for (Administrator if left out)."},
+		},
+		"required": ["method"],
+	},
+	{
+		"tool_id": "get_value", "name": "Read field values", "script": "Sandbox Tool: Get Value",
+		"description": "Read fields of the newest rows of a DocType on the test site, to check what a server rule stored. Read only.",
+		"properties": {
+			"doctype": {**_STR, "description": "The DocType to read."},
+			"fields": {"type": "array", "items": _STR, "description": "Field names, at most 30."},
+			"filters": {"type": "object", "description": "Field to value, or to [operator, value]."},
+			"limit": {"type": "integer", "description": "How many rows, at most 50 (default 20)."},
+		},
+		"required": ["doctype", "fields"],
+	},
+)
+
+
+def map_xml(xml):
+	"""The map XML with both tools on its Tools box, or None when nothing was added."""
+	changed = None
+	for tool in MAP_TOOLS:
+		changed = add_script_tool(changed or xml, **tool) or changed
+	return changed
+
+
 def execute():
 	for name, script in SCRIPTS.items():
 		if frappe.db.exists("Server Script", name):
@@ -130,3 +166,5 @@ def execute():
 				doc.system_prompt = new
 				doc.flags.ignore_validate_update_after_submit = True
 				doc.save(ignore_permissions=True)  # patch, no user session
+	if frappe.db.exists("BPMN Process Model", MAP_NAME) and (new := map_xml(frappe.db.get_value("BPMN Process Model", MAP_NAME, "bpmn_xml"))):
+		frappe.db.set_value("BPMN Process Model", MAP_NAME, "bpmn_xml", new)
