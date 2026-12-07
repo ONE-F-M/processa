@@ -502,4 +502,5 @@ processa.patches.v1_0.add_testing_agent_load_process_map_tool #07-12-2026 the Te
 processa.patches.v1_0.add_testing_agent_run_patch_tool #07-12-2026 the Testing Agent can run a patch the app lists in patches.txt on the test site
 processa.patches.v1_0.testing_agent_tests_criteria_that_need_a_model #07-12-2026 a needs_model criterion is tested with a live model (model_mode) instead of ending as Could not test
 processa.patches.v1_0.testing_agent_checks_criteria_about_the_diff #07-12-2026 a diff_only criterion is checked with a spec that reads the pull request's diff instead of ending as Could not test
+processa.patches.v1_0.testing_agent_runs_the_prs_unit_tests #07-12-2026 the Testing Agent checks a unit-test criterion with the pull request's own tests (run_pr_tests)
 processa.patches.v1_0.error_logs_hide_request_credentials #07-12-2026 Error Logs already stored hide Authorization header values and GitHub tokens
