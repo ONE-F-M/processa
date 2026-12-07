@@ -3,7 +3,7 @@
 # Fast spec tools exist only in a sandbox Job session (the HTTP /tool_call path does not know them). A page capture can take
 # up to 60 seconds in the sandbox, so its answer is waited for longer than the 60 seconds every other fast tool gets.
 SPEC_TOOL_ACTIONS = frozenset({
-	"write_spec", "browser_snapshot", "trigger_job", "seed_docs", "seed_context", "call_method", "get_value",
+	"write_spec", "browser_snapshot", "trigger_job", "seed_docs", "seed_context", "call_method", "get_value", "model_mode",
 })
 
 # The fast actions a map can call as a connector operation: what each takes besides the shared fields. A list or object may
@@ -16,6 +16,7 @@ FAST_ACTION_ARGS = {
 	"seed_context": ("doctypes",),
 	"call_method": ("method", "kwargs", "role"),
 	"get_value": ("doctype", "fields", "filters", "limit"),
+	"model_mode": ("mode",),
 }
 # Arguments a map may leave empty: the sandbox has its own default for each (no kwargs, Administrator, no filter, 20 rows).
 OPTIONAL_ARGS = {"call_method": frozenset({"kwargs", "role"}), "get_value": frozenset({"filters", "limit"})}

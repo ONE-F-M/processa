@@ -134,3 +134,26 @@ class TestProxyAdapter(unittest.TestCase):
 					self.assertIs(type(llm_stub.stub_adapter()), expected)
 		with patch.dict("os.environ", {llm_stub.PROXY_FILE_VAR: "/nonexistent/file.json"}):
 			self.assertIs(type(llm_stub.stub_adapter()), llm_stub.StubAdapter)
+
+
+class TestModelModeTool(unittest.TestCase):
+	def test_the_operation_matches_the_fast_action_and_the_script_compiles(self):
+		from processa.agents_sandbox.sandbox import fast_actions
+		from processa.patches.v1_0 import add_testing_agent_model_mode_tool as patch_
+
+		self.assertIn("model_mode", fast_actions.SPEC_TOOL_ACTIONS)
+		self.assertEqual(fast_actions.FAST_ACTION_ARGS["model_mode"], ("mode",))
+		self.assertEqual(patch_.OPERATION["value"], "model_mode")
+		names = [f["name"] for f in patch_.OPERATION["fields"]]
+		self.assertIn("run_id", names)
+		self.assertEqual(names[-1], "mode")
+		self.assertNotIn("kwargs", names)
+		compile(patch_.SCRIPT, "model_mode", "exec")
+
+	def test_the_prompt_step_goes_in_once_before_step_6_and_a_prompt_without_that_line_is_left_alone(self):
+		from processa.patches.v1_0 import add_testing_agent_model_mode_tool as patch_
+
+		new = patch_.patched("5. x\n6. Tag a test @ui y")
+		self.assertTrue(new.index("5d.") < new.index("6. Tag"))
+		self.assertIsNone(patch_.patched(new))
+		self.assertIsNone(patch_.patched("5. x\n7. other"))
