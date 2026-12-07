@@ -96,3 +96,14 @@ class TestMapTools(FrappeTestCase):
 		self.assertIsNone(tools_patch.map_xml(tools_patch.map_xml(MAP)))
 		self.assertIsNone(tools_patch.map_xml(MAP.replace("sandbox_tools", "other")))
 		self.assertIsNone(tools_patch.map_xml(""))
+
+
+class TestFullBox(FrappeTestCase):
+	def test_a_full_box_grows_by_a_row_instead_of_refusing_the_tool(self):
+		from processa.agents_sandbox.sandbox import map_tools
+
+		xml = MAP.replace('height="490"', 'height="140"')  # one row high: the read_file shape fills it
+		self.assertIsNone(map_tools.free_slot(xml))
+		new = map_tools.add_script_tool(xml, "extra", "Extra", "Sandbox Tool: Extra", "d", {})
+		self.assertIn('<scriptTask id="extra"', new)
+		self.assertIn('height="240"', new)
