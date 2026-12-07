@@ -485,3 +485,4 @@ processa.patches.v1_0.seed_perplexity_search_connector #06-12-2026 the perplexit
 processa.patches.v1_0.add_github_repo_read_operations #06-12-2026 the github connector gets get_repo, get_readme, get_tree, get_file and list_releases
 processa.patches.v1_0.add_technical_research_agent_role #06-12-2026 the Technical Research Agent role with read-only access to the doctypes its map reads, and use of perplexity_search
 processa.patches.v1_0.add_technical_research_agent_tools #06-12-2026 the Technical Research Agent gets five read-only tool Server Scripts
+processa.patches.v1_0.add_lumina_sample_data_tool #07-12-2026 General Chat gets the create_sample_documents tool script, which refuses on production, and the sample data prompt rules
