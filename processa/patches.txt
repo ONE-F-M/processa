@@ -490,3 +490,4 @@ processa.patches.v1_0.testing_agent_labels_server_side_criteria_api #07-12-2026 
 processa.patches.v1_0.testing_agent_explicit_labels_and_needs_model #07-12-2026 a criterion can set its own label ([ui], [api]...) and one that needs a real model answer is marked needs_model
 processa.patches.v1_0.add_testing_agent_server_method_tools #07-12-2026 the Testing Agent can call a whitelisted server method and read field values on the test site
 processa.patches.v1_0.add_testing_agent_model_mode_tool #07-12-2026 the Testing Agent can switch the sandbox to a live model for a criterion that needs one
+processa.patches.v1_0.add_testing_agent_load_process_map_tool #07-12-2026 the Testing Agent can load a process map from the BA site into the sandbox (read-only ba_site connector)
