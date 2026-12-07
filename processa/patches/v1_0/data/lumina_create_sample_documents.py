@@ -5,6 +5,7 @@ submit = frappe.utils.sbool(task_data.get("submit"))
 direct = frappe.utils.sbool(task_data.get("direct"))
 attachment_url = task_data.get("attachment_url")
 attach_fields = task_data.get("attach_fields") or []
+defaults = task_data.get("defaults") or {}
 max_documents = 25
 allowed_instance_types = ("Local", "Staging", "BA")
 layout_fields = ("Section Break", "Column Break", "Tab Break", "HTML", "Button", "Heading", "Image", "Fold")
@@ -40,6 +41,7 @@ else:
 	created = []
 	errors = []
 	for index, values in enumerate(documents):
+		values = {**{field: value for field, value in defaults.items() if meta.has_field(field)}, **values}
 		missing_fields = []
 		missing_links = []
 		if direct:

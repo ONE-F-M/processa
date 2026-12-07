@@ -489,3 +489,4 @@ processa.patches.v1_0.add_lumina_sample_data_tool #07-12-2026 General Chat gets 
 processa.patches.v1_0.lumina_sample_data_only_off_production #07-12-2026 the sample data tool reads Processa Settings Instance Type and runs only on Local, Staging and BA, and General Chat relays the refusal as written
 processa.patches.v1_0.lumina_sample_data_direct_insert #07-12-2026 the sample data tool can insert directly without workflow validation, General Chat gets the rules for it, and max_tool_recursion is 15
 processa.patches.v1_0.lumina_sample_data_dummy_attachments #07-12-2026 the sample data tool fills mandatory attachment fields with a generated PDF or the user's file, and General Chat gets the rules for it
+processa.patches.v1_0.lumina_sample_data_modes_and_defaults #07-12-2026 the sample data tool applies user-specified values to every document that has the field, and General Chat gets the auto and manual mode rules

@@ -186,6 +186,25 @@ class TestLuminaSampleDataTool(FrappeTestCase):
 		name = output["created"][0]
 		self.assertTrue(frappe.db.get_value(ATTACH_DOCTYPE, name, "review_copy"))
 
+	def test_defaults_apply_to_every_document_that_has_the_field(self):
+		_set_instance_type("Local")
+		titles = [frappe.generate_hash(length=10) for _ in range(2)]
+		output = _run(
+			doctype="Note",
+			documents=[{"title": titles[0]}, {"title": titles[1], "content": "own"}],
+			defaults={"content": "from defaults", "no_such_field": 1},
+		)
+		self.assertEqual(output["errors"], [])
+		contents = {frappe.db.get_value("Note", n, "title"): frappe.db.get_value("Note", n, "content") for n in output["created"]}
+		self.assertEqual(contents[titles[0]], "from defaults")
+		self.assertEqual(contents[titles[1]], "own")
+
+	def test_defaults_fill_a_mandatory_field_so_it_is_not_reported_missing(self):
+		_set_instance_type("Local")
+		output = _run(doctype="Note", documents=[{"content": "sample"}], defaults={"title": "from defaults"}, direct=True)
+		self.assertEqual(output["errors"], [])
+		self.assertEqual(frappe.db.get_value("Note", output["created"][0], "title"), "from defaults")
+
 	def test_requires_create_permission(self):
 		_set_instance_type("Local")
 		with self.set_user("Guest"):
