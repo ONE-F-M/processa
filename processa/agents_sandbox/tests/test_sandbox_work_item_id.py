@@ -113,3 +113,41 @@ class TestWorkItemIdReachesTheSandbox(FrappeTestCase):
 		self.assertTrue(sent["url"].endswith("/run"))
 		self.assertEqual(sent["json"]["work_item_id"], "WI-002322")
 		self.assertEqual(sent["json"]["action"], "run_tests")
+
+	def _open_pull_request_args(self, work_item_type, extra=None):
+		"""The args sent to the sandbox for open_pull_request on a Work Item of the given type."""
+		sent, post = self._post_capture()
+		instance = frappe._dict(name=None, context_doctype="A2A Task", context_docname="A2A-x")
+		params = {"target_app": "processa", "git_branch": "staging", "work_item_description": "Fix it.", **(extra or {})}
+		real_get_value = frappe.db.get_value
+
+		def get_value(doctype, *args, **kwargs):
+			if doctype == "Work Item":
+				return frappe._dict(title="Stop the report crashing", work_item_type=work_item_type)
+			return real_get_value(doctype, *args, **kwargs)
+
+		with patch.object(ops, "mint_identity_token", return_value="t"), patch.object(
+			ops, "work_item_id_for", return_value="work-item-1"
+		), patch.object(ops, "requires_reproduction", return_value=False), patch.object(
+			ops, "repeat_open_pull_request_without_progress_error", return_value=None
+		), patch("processa.agents_sandbox.criteria.evidence_gap_error", return_value=None), patch.object(
+			frappe.db, "get_value", side_effect=get_value
+		), patch("requests.post", side_effect=post):
+			ops._dispatch_single_action(params, {"instance": instance, "task": None}, "open_pull_request")
+		self.assertEqual(sent["json"]["action"], "open_pull_request")
+		return sent["json"]["args"]
+
+	def test_open_pull_request_for_a_bug_sends_the_work_item_title_and_fix(self):
+		args = self._open_pull_request_args("Bug")
+		self.assertEqual(args["title"], "Stop the report crashing")
+		self.assertEqual(args["type"], "fix")
+
+	def test_open_pull_request_for_a_user_story_sends_feat(self):
+		args = self._open_pull_request_args("User Story")
+		self.assertEqual(args["title"], "Stop the report crashing")
+		self.assertEqual(args["type"], "feat")
+
+	def test_open_pull_request_keeps_a_title_and_type_the_caller_gave(self):
+		args = self._open_pull_request_args("User Story", {"title": "Add the export", "type": "fix"})
+		self.assertEqual(args["title"], "Add the export")
+		self.assertEqual(args["type"], "fix")
