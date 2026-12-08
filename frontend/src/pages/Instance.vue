@@ -833,6 +833,7 @@ async function refresh() {
 
 async function handleRealtimeUpdate(data) {
 	if (data?.instance_name && data.instance_name !== instanceId.value) return
+	refreshCount.value++
 	await loadDetails()
 	logs.value = []
 	limitStart.value = 0
