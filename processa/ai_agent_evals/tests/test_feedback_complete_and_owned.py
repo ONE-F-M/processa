@@ -268,3 +268,44 @@ class TestResolutionDetailsPatch(OwnedFeedbackFixture):
 		before = self._script()
 		resolution_patch.execute()
 		self.assertEqual(self._script(), before)
+
+
+RATER = "wi_feedback_rater@example.com"
+
+
+class TestTheRaterReadsTheirOwnFeedback(OwnedFeedbackFixture):
+	def setUp(self):
+		super().setUp()
+		if not frappe.db.exists("User", RATER):
+			frappe.get_doc(
+				{"doctype": "User", "email": RATER, "first_name": "Rater", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+		self.own = self._feedback_by(RATER, "First answer.")
+		self.other = self._feedback_by(OWNER, "Second answer.")
+
+	def _feedback_by(self, user, text):
+		reply = self._message("Bot", text)
+		frappe.set_user(user)
+		doc = frappe.get_doc(
+			{
+				"doctype": "AI Response Feedback",
+				"message": reply.name,
+				"conversation": self.conversation.name,
+				"rated_by": user,
+				"rating": "Negative",
+				"output": text,
+				"user_message": "Draw me a process.",
+				"dedup_key": f"{reply.name}|{user}",
+			}
+		).insert(ignore_permissions=True)
+		frappe.set_user("Administrator")
+		return doc.name
+
+	def test_a_rater_can_read_their_own_feedback(self):
+		self.assertTrue(frappe.has_permission("AI Response Feedback", "read", doc=self.own, user=RATER))
+
+	def test_a_rater_cannot_read_feedback_raised_by_someone_else(self):
+		self.assertFalse(frappe.has_permission("AI Response Feedback", "read", doc=self.other, user=RATER))
+
+	def test_a_rater_cannot_change_their_feedback(self):
+		self.assertFalse(frappe.has_permission("AI Response Feedback", "write", doc=self.own, user=RATER))
