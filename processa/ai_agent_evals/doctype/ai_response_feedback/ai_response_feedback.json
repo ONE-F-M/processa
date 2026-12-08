@@ -210,7 +210,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-20 15:00:00.000000",
+ "modified": "2026-12-08 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Evals",
  "name": "AI Response Feedback",
@@ -237,6 +237,11 @@
    "report": 1,
    "role": "Process Owner",
    "write": 1
+  },
+  {
+   "if_owner": 1,
+   "read": 1,
+   "role": "All"
   }
  ],
  "sort_field": "creation",
