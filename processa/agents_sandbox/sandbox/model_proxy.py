@@ -55,14 +55,15 @@ def check(session, body: dict) -> dict:
 def _adapter(model: str):
 	from processa.processa_engine.agent_runtime import llm_factory
 
-	row = frappe.db.get_value("AI Model", model, ["provider", "enable_model"], as_dict=True)
+	row = frappe.db.get_value("AI Model", model, ["provider", "enable_model", "model_api_name"], as_dict=True)
 	if not row or not row.enable_model:
 		raise ProxyRefused("The sandbox model is missing or switched off.")
 	kind = llm_factory.adapter_for_provider(row.provider)
 	key = llm_factory.model_api_key(model)
 	if not kind or not key:
 		raise ProxyRefused("The sandbox model has no provider adapter or no key.")
-	return llm_factory.get_llm_adapter(kind, model, key)
+	# The provider is asked for the model's API name, as the engine does; the record's own name is only a label.
+	return llm_factory.get_llm_adapter(kind, row.model_api_name or model, key)
 
 
 def step(session, body: dict) -> dict:
