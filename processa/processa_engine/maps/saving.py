@@ -184,7 +184,7 @@ def import_model(
 		doc.flags.skip_process_id_regeneration = True
 		# Set before insert (and before the compile below) so the deployed message has a link to follow.
 		resolved = resolve_process_implementation(extracted_process_id, doc.process_name, effective_title)
-		if resolved:
+		if False and resolved:
 			doc.process_implementation = resolved
 		doc.insert()
 		action = "created"
