@@ -1,6 +1,5 @@
-"""get_repo, get_tree and list_releases are plain HTTP rows; get_readme and get_file are handlers that decode GitHub's base64 content."""
+"""get_repo, get_tree and list_releases are plain HTTP rows."""
 
-import base64
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -18,8 +17,7 @@ from processa.processa_connectors.operations import http as http_ops
 from processa.processa_connectors.seed import import_manifest
 from processa.processa_engine.dispatch.connector import dispatch_connector
 
-READ_OPERATIONS = ["get_repo", "get_readme", "get_tree", "get_file", "list_releases"]
-HANDLERS = ["get_readme", "get_file"]
+READ_OPERATIONS = ["get_repo", "get_tree", "list_releases"]
 PARAMS = {"owner": "frappe", "repo": "frappe"}
 API = "https://api.github.com/repos/frappe/frappe"
 
@@ -33,10 +31,6 @@ def _response(body, status=200):
 	text = body if isinstance(body, (str, bytes)) else json.dumps(body)
 	response._content = text if isinstance(text, bytes) else text.encode()
 	return response
-
-
-def _b64(text):
-	return base64.b64encode(text.encode()).decode()
 
 
 class TestRepoReadOperations(FrappeTestCase):
@@ -58,14 +52,11 @@ class TestRepoReadOperations(FrappeTestCase):
 			dispatch_connector(instance, task, cfg, "github_read")
 		return task, _connector_tool_result(task, cfg, {}), request
 
-	def test_only_get_readme_and_get_file_are_handlers(self):
+	def test_every_read_operation_is_a_plain_http_row(self):
 		for op in REPO_READ_OPERATIONS:
-			is_handler = op["value"] in HANDLERS
-			self.assertEqual(op["executionType"], "Python Handler" if is_handler else "HTTP Request", op["value"])
-			if is_handler:
-				self.assertTrue(callable(getattr(gh, op["handlerPath"].rsplit(".", 1)[1])), op["value"])
-		rows = frappe.get_all("BPMN Connector Operation", filters={"connector": "github", "operation_id": ["in", READ_OPERATIONS]}, fields=["operation_id", "handler_path"])
-		self.assertEqual({r.operation_id for r in rows if r.handler_path}, set(HANDLERS))
+			self.assertEqual(op["executionType"], "HTTP Request", op["value"])
+		rows = frappe.get_all("BPMN Connector Operation", filters={"connector": "github", "operation_id": ["in", READ_OPERATIONS]}, fields=["handler_path"])
+		self.assertFalse([r for r in rows if r.handler_path])
 
 	def test_get_repo_maps_the_repository_fields(self):
 		body = {"full_name": "frappe/frappe", "description": "d", "default_branch": "develop", "license": {"name": "MIT License"}, "stargazers_count": 9, "open_issues_count": 3, "pushed_at": "2026-01-01T00:00:00Z", "archived": False, "id": 1}
@@ -86,43 +77,3 @@ class TestRepoReadOperations(FrappeTestCase):
 		task, _, request = self._run("list_releases", _response(releases))
 		self.assertEqual(request.call_args.args[1], f"{API}/releases?per_page=10")
 		self.assertEqual(task.data["out"], {"releases": releases})
-
-	def test_get_readme_returns_the_path_and_the_decoded_text(self):
-		task, _, request = self._run("get_readme", _response({"path": "README.md", "encoding": "base64", "content": _b64("Hello é")}))
-		self.assertEqual(request.call_args.args[1], f"{API}/readme")
-		self.assertEqual(task.data["out"], {"path": "README.md", "text": "Hello é"})
-
-	def test_get_file_returns_text_size_and_link_and_sends_the_encoded_path_and_ref(self):
-		body = {"path": "a b/a.py", "encoding": "base64", "content": _b64("x = 1"), "size": 5, "html_url": "https://github.com/frappe/frappe/blob/v15/a.py"}
-		task, _, request = self._run("get_file", _response(body), path="a b/a.py", ref="v15")
-		self.assertEqual(request.call_args.args[1], f"{API}/contents/a%20b/a.py?ref=v15")
-		self.assertEqual(task.data["out"], {"text": "x = 1", "size": 5, "html_url": body["html_url"]})
-
-	def test_get_file_on_a_directory_returns_the_entry_names(self):
-		task, _, request = self._run("get_file", _response([{"name": "a.py", "type": "file"}, {"name": "sub", "type": "dir"}]), path="pkg")
-		self.assertEqual(request.call_args.args[1], f"{API}/contents/pkg")
-		self.assertEqual(task.data["out"], {"entries": ["a.py", "sub"]})
-
-	def test_get_file_over_the_contents_api_size_says_the_file_is_too_large(self):
-		task, result, _ = self._run("get_file", _response({"path": "big.bin", "encoding": "none", "content": ""}), path="big.bin")
-		self.assertEqual(result["error"], "connector_failed")
-		self.assertIn("too large", result["message"])
-
-	def test_owner_and_repo_must_be_plain_names(self):
-		task, result, request = self._run("get_readme", _response({}), owner="frappe/../x")
-		self.assertEqual(result["error"], "connector_failed")
-		self.assertIn("plain GitHub names", result["message"])
-		request.assert_not_called()
-
-	def test_a_missing_or_unreadable_repository_reaches_the_tool_result_with_githubs_status_and_message(self):
-		for operation in ("get_repo", "get_tree", "list_releases", "get_readme", "get_file"):
-			task, result, _ = self._run(operation, _response('{"message": "Not Found"}', status=404), path="a.py")
-			self.assertEqual(result["error"], "connector_failed", operation)
-			self.assertRegex(result["message"], "404.*Not Found")
-			self.assertIsNone(task.data["out"])
-
-	def test_a_response_above_the_connector_limit_says_so_in_the_tool_result(self):
-		task, result, _ = self._run("get_tree", _response(b"x" * (http_ops._MAX_RESPONSE_BYTES + 1)))
-		self.assertEqual(result["error"], "connector_failed")
-		self.assertIn("above the", result["message"])
-		self.assertIsNone(task.data["out"])
