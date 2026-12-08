@@ -110,6 +110,26 @@ class TestProxyServer(unittest.TestCase):
 		with patch.object(model_proxy, "frappe", fake), self.assertRaisesRegex(model_proxy.ProxyRefused, "switched off"):
 			model_proxy._adapter("Staging Model")
 
+	def adapter_for(self, row):
+		fake = FakeFrappe()
+		fake.db.get_value.return_value = row
+		with (
+			patch.object(model_proxy, "frappe", fake),
+			patch("processa.processa_engine.agent_runtime.llm_factory.adapter_for_provider", return_value="anthropic"),
+			patch("processa.processa_engine.agent_runtime.llm_factory.model_api_key", return_value="k"),
+			patch("processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter") as get_adapter,
+		):
+			model_proxy._adapter("Dev Agent - claude-opus-5-5")
+		return get_adapter.call_args
+
+	def test_the_provider_is_asked_for_the_models_api_name_not_the_records_name(self):
+		call = self.adapter_for(SimpleNamespace(provider="Anthropic", enable_model=1, model_api_name="claude-opus-5-5"))
+		self.assertEqual(call.args, ("anthropic", "claude-opus-5-5", "k"))
+
+	def test_a_model_without_an_api_name_is_asked_for_by_its_record_name(self):
+		call = self.adapter_for(SimpleNamespace(provider="Anthropic", enable_model=1, model_api_name=None))
+		self.assertEqual(call.args, ("anthropic", "Dev Agent - claude-opus-5-5", "k"))
+
 
 class TestProxyAdapter(unittest.TestCase):
 	SETTINGS = {"url": "https://p.example/api/method/x", "session": "sess-1", "key": "k"}
