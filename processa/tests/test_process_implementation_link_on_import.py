@@ -244,9 +244,12 @@ class TestProcessImplementationLinkOnImport(FrappeTestCase):
 		self.assertEqual(inst.status, "Completed")
 
 	def test_tc8_deliver_deployed_message_is_refused_without_the_role(self):
-		try:
-			frappe.set_user("Guest")
-			with self.assertRaises(frappe.PermissionError):
-				deliver_deployed_message(PI_ACTIVE)
-		finally:
-			frappe.set_user("Administrator")
+		# frappe.only_for returns early while tests run, so check the gate is asked for the right roles
+		# and that its refusal stops the method before anything is read or sent.
+		with patch.object(frappe, "only_for", side_effect=frappe.PermissionError) as only_for:
+			with patch("processa.processa_engine.triggers.send_process_model_deployed_message") as send:
+				with self.assertRaises(frappe.PermissionError):
+					deliver_deployed_message(PI_ACTIVE)
+		only_for.assert_called_once_with(["System Manager", "Process Owner"])
+		send.assert_not_called()
+		self.assertTrue(getattr(deliver_deployed_message, "whitelisted", False))
