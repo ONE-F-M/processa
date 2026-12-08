@@ -4,7 +4,7 @@
 frappe.ui.form.on("Processa Legacy Migration", {
 	setup(frm) {
 		// The server refuses maps of other owners on save; this only narrows the pickers.
-		if (frappe.user.has_role("System Manager")) return;
+		if (frappe.user.has_role("System Manager") || frappe.user.has_role("Business Analyst")) return;
 
 		frappe.db
 			.get_list("Process", {
