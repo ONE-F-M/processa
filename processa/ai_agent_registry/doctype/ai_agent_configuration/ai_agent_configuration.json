@@ -41,7 +41,6 @@
   "required_variables",
   "required_variables_html",
   "system_prompt",
-  "include_house_rules",
   "behaviour_section",
   "examples",
   "guardrails",
@@ -349,13 +348,6 @@
    "fieldtype": "Code",
    "label": "System Prompt",
    "options": "Markdown"
-  },
-  {
-   "default": "0",
-   "description": "Adds the house rules from the ai-instructions repository to this agent's system prompt, in full, on every run.",
-   "fieldname": "include_house_rules",
-   "fieldtype": "Check",
-   "label": "Include House Rules"
   },
   {
    "description": "Worked examples and non-negotiable rules. Both are part of the frozen static context layer: examples demonstrate, guard rails constrain, and neither changes between turns of a conversation.",
@@ -957,7 +949,7 @@
    "link_fieldname": "agent_configuration"
   }
  ],
- "modified": "2026-12-05 15:00:00.000000",
+ "modified": "2026-12-08 18:30:00.000000",
  "modified_by": "c.akeru@one-fm.com",
  "module": "AI Agent Registry",
  "name": "AI Agent Configuration",
