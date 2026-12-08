@@ -27,14 +27,14 @@ PLAIN_MAP = """<?xml version="1.0" encoding="UTF-8"?>
 def _compile_plain_model() -> None:
 	name = _model_name("spiff_plain_catch")
 	if frappe.db.exists("BPMN Process Model", name):
-		frappe.delete_doc("BPMN Process Model", name, force=True, ignore_permissions=True)  # old fixture
+		frappe.delete_doc("BPMN Process Model", name, force=True)
 	model = frappe.new_doc("BPMN Process Model")
 	model.name = name
 	model.title = name
 	model.process_id = "spiff_plain_catch"
 	model.bpmn_xml = PLAIN_MAP
 	model.version = 1
-	model.insert(ignore_permissions=True)  # fixture model the test compiles
+	model.insert()
 	compile_process_model(name)
 
 
