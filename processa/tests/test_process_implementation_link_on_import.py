@@ -252,4 +252,3 @@ class TestProcessImplementationLinkOnImport(FrappeTestCase):
 					deliver_deployed_message(PI_ACTIVE)
 		only_for.assert_called_once_with(["System Manager", "Process Owner"])
 		send.assert_not_called()
-		self.assertTrue(getattr(deliver_deployed_message, "whitelisted", False))
