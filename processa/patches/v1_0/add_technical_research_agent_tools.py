@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""The Technical Research Agent's five read-only tools, one API Server Script each.
+"""The Technical Research Agent's two read-only tools, one API Server Script each.
 
 A site that has them already is brought up to date, and a second run changes nothing.
 """
@@ -11,9 +11,6 @@ import frappe
 DATA = Path(__file__).parent / "data"
 TOOLS = {
 	"find_prior_research": "Find Prior Research",
-	"read_page": "Read Page",
-	"search_code": "Search Code",
-	"read_code_file": "Read Code File",
 	"list_platform": "List Platform",
 }
 
