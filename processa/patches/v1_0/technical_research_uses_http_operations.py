@@ -2,13 +2,33 @@
 
 import frappe
 
-from processa.patches.v1_0.seed_github_connector import _OWNER, _REF, _REPO
 from processa.processa_connectors.seed import import_manifest, import_operation
 
 GITHUB_RAW = {"Accept": "application/vnd.github.raw+json"}
 CONTENTS_URL = (
 	"repos/{{ params.owner }}/{{ params.repo }}/contents/{{ (params.path or '') | trim('/') | urlencode }}"
 )
+_OWNER = {
+	"name": "owner",
+	"label": "Owner",
+	"type": "String",
+	"required": True,
+	"help": "The organisation, such as ONE-F-M.",
+}
+_REPO = {
+	"name": "repo",
+	"label": "Repository",
+	"type": "String",
+	"required": True,
+	"help": "The repository name, such as processa.",
+}
+_REF = {
+	"name": "ref",
+	"label": "Ref",
+	"type": "String",
+	"required": False,
+	"help": "A branch, tag or commit. HEAD when empty.",
+}
 _PATH = {"name": "path", "label": "Path", "type": "String", "required": True}
 _TEXT_MAP = {"text": "text"}
 
@@ -154,15 +174,17 @@ def execute():
 
 
 def remove_operation(connector_id, operation_id):
-	name = frappe.db.get_value(
-		"BPMN Connector Operation", {"connector": connector_id, "operation_id": operation_id}
-	)
-	if name:
-		frappe.delete_doc("BPMN Connector Operation", name, ignore_permissions=True, force=True)
+	filters = {"connector": connector_id, "operation_id": operation_id}
+	for name in frappe.get_all("BPMN Connector Operation", filters=filters, pluck="name"):
+		delete_record("BPMN Connector Operation", name)
 
 
 def remove_connector(connector_id):
 	for name in frappe.get_all("BPMN Connector Operation", filters={"connector": connector_id}, pluck="name"):
-		frappe.delete_doc("BPMN Connector Operation", name, ignore_permissions=True, force=True)
+		delete_record("BPMN Connector Operation", name)
 	if frappe.db.exists("BPMN Connector", connector_id):
-		frappe.delete_doc("BPMN Connector", connector_id, ignore_permissions=True, force=True)
+		delete_record("BPMN Connector", connector_id)
+
+
+def delete_record(doctype, name):
+	frappe.delete_doc(doctype, name, ignore_permissions=True, force=True)  # patch removes stale records
