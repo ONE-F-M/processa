@@ -99,14 +99,14 @@ def _compile_models() -> None:
 	for process_id, xml in MODELS.items():
 		name = _model_name(process_id)
 		if frappe.db.exists("BPMN Process Model", name):
-			frappe.delete_doc("BPMN Process Model", name, force=True, ignore_permissions=True)  # old fixture
+			frappe.delete_doc("BPMN Process Model", name, force=True)
 		model = frappe.new_doc("BPMN Process Model")
 		model.name = name
 		model.title = name
 		model.process_id = process_id
 		model.bpmn_xml = xml
 		model.version = 1
-		model.insert(ignore_permissions=True)  # fixture model the test compiles
+		model.insert()
 		compile_process_model(name)
 
 
@@ -116,7 +116,7 @@ def _instance(process_id: str):
 	inst.context_doctype = "Process Implementation"
 	inst.context_docname = f"SPIFF-MIGRATION-{process_id}"
 	inst.flags.ignore_links = True
-	inst.insert(ignore_permissions=True)  # fixture instance driven by the test
+	inst.insert()
 	inst.start()
 	inst.reload()
 	return inst
@@ -273,6 +273,15 @@ class TestMigratedStatesResume(FrappeTestCase):
 		self.assertTrue(wf.completed)
 		self.assertEqual(_turns(wf), 2)
 
+	def test_a_state_saved_without_a_version_is_migrated(self):
+		inst = _instance("spiff_todo_gate")
+		_park_as_alpha(inst)
+		_rewrite(inst, lambda state: {k: v for k, v in state.items() if k != "serializer_version"})
+		_migrate(inst)
+		self.assertEqual(json.loads(inst.workflow_state)["serializer_version"], "1.5")
+		inst.receive_message("ToDo_Edit_Action")
+		self.assertIn("Validate ToDo (Update)", _names(_workflow(inst), engine.TaskState.COMPLETED))
+
 	def test_a_state_already_at_1_5_is_left_alone(self):
 		state = json.loads(_instance("spiff_todo_gate").workflow_state)
 		again = copy.deepcopy(state)
@@ -292,6 +301,10 @@ class TestMigrationPatch(FrappeTestCase):
 		self.instances = {
 			status: self._instance(status) for status in ("Active", "Suspended", "Completed", "Cancelled")
 		}
+		# keep the patch's per-batch commits out of the test database
+		commit = patch.object(frappe.db, "commit")
+		self.commit = commit.start()
+		self.addCleanup(commit.stop)
 
 	def tearDown(self):
 		frappe.db.rollback()
@@ -303,7 +316,7 @@ class TestMigrationPatch(FrappeTestCase):
 		inst.context_doctype = "Process Implementation"
 		inst.context_docname = f"SPIFF-MIGRATION-{status}"
 		inst.flags.ignore_links = True
-		inst.insert(ignore_permissions=True)  # fixture instance with a saved state the patch reads
+		inst.insert()
 		frappe.db.set_value(
 			"BPMN Process Instance",
 			inst.name,
@@ -319,10 +332,13 @@ class TestMigrationPatch(FrappeTestCase):
 
 		self.assertEqual(self._version("BPMN Process Model", self.model, "serialized_spec"), "1.5")
 		for status in ("Active", "Suspended"):
-			for fieldname in ("workflow_state", "serialized_spec"):
-				self.assertEqual(
-					self._version("BPMN Process Instance", self.instances[status], fieldname), "1.5"
-				)
+			self.assertEqual(
+				self._version("BPMN Process Instance", self.instances[status], "workflow_state"), "1.5"
+			)
+			self.assertEqual(
+				frappe.db.get_value("BPMN Process Instance", self.instances[status], "serialized_spec"),
+				self.parked,
+			)
 		for status in ("Completed", "Cancelled"):
 			self.assertEqual(
 				frappe.db.get_value("BPMN Process Instance", self.instances[status], "workflow_state"),
@@ -347,6 +363,15 @@ class TestMigrationPatch(FrappeTestCase):
 			order_by="name asc",
 		)
 		self.assertEqual(after, before)
+
+	def test_each_batch_is_committed(self):
+		with patch.object(migration, "BATCH_SIZE", 1):
+			migration.execute()
+		models = frappe.db.count("BPMN Process Model")
+		instances = frappe.db.count(
+			"BPMN Process Instance", {"status": ["in", migration.UNFINISHED_STATUSES]}
+		)
+		self.assertEqual(self.commit.call_count, models + instances)
 
 	def test_it_refuses_to_run_on_an_engine_older_than_3_2(self):
 		with patch.object(migration, "version", return_value="3.1.3a1782504856"):

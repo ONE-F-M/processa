@@ -1,7 +1,8 @@
 """Move saved SpiffWorkflow specs and states from serializer format 1.4 to 1.5, the format SpiffWorkflow 3.2.0 reads.
 
 In 1.5 an event-based gateway holds its branches' events and is the only task that waits; its branches stay MAYBE
-until a message picks one. Only dicts still at 1.4 change, so a second run finds nothing to do.
+until a message picks one. A state saved before the version key was written counts as 1.4. Only dicts still at
+1.4 change, and each batch is committed, so a run that stops partway resumes where it stopped.
 """
 
 import json
@@ -22,8 +23,8 @@ NONE_EVENT_DEFINITION = {"description": "Default", "name": None, "typename": "No
 
 
 def migrate_state(state: dict) -> bool:
-	"""Rewrite one serialized workflow from 1.4 to 1.5 in place; return False when it is not at 1.4."""
-	if state.get("serializer_version") != FROM_VERSION:
+	"""Rewrite one serialized workflow from 1.4 to 1.5 in place; return False when it is already past 1.4."""
+	if state.get("serializer_version", FROM_VERSION) != FROM_VERSION:
 		return False
 	subprocess_specs = state.get("subprocess_specs") or {}
 	for spec in [state["spec"], *subprocess_specs.values()]:
@@ -62,12 +63,12 @@ def _migrate_field(doctype: str, name: str, fieldname: str, value: str | None) -
 		frappe.db.set_value(doctype, name, fieldname, json.dumps(state), update_modified=False)
 
 
-def _migrate_doctype(doctype: str, filters: dict, fieldnames: list[str]) -> None:
+def _migrate_doctype(doctype: str, filters: dict, fieldname: str) -> None:
 	names = frappe.get_all(doctype, filters=filters, pluck="name", order_by="name asc")
 	for batch in create_batch(names, BATCH_SIZE):
-		for row in frappe.get_all(doctype, filters={"name": ["in", batch]}, fields=["name", *fieldnames]):
-			for fieldname in fieldnames:
-				_migrate_field(doctype, row.name, fieldname, row.get(fieldname))
+		for row in frappe.get_all(doctype, filters={"name": ["in", batch]}, fields=["name", fieldname]):
+			_migrate_field(doctype, row.name, fieldname, row.get(fieldname))
+		frappe.db.commit()  # commit each batch so a run over every instance never holds one transaction
 
 
 def execute():
@@ -79,9 +80,5 @@ def execute():
 				"Run bench setup requirements processa first."
 			).format(installed)
 		)
-	_migrate_doctype("BPMN Process Model", {}, ["serialized_spec"])
-	_migrate_doctype(
-		"BPMN Process Instance",
-		{"status": ["in", UNFINISHED_STATUSES]},
-		["serialized_spec", "workflow_state"],
-	)
+	_migrate_doctype("BPMN Process Model", {}, "serialized_spec")
+	_migrate_doctype("BPMN Process Instance", {"status": ["in", UNFINISHED_STATUSES]}, "workflow_state")
