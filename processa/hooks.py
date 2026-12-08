@@ -71,10 +71,8 @@ permission_query_conditions = {
 	# A conversation with an agent is private to the person who had it. Enforced
 	# here so it holds for the list, the Desk, any report and /api/resource alike.
 	"Chat Message": "processa.ai_agent_conversations.permissions.chat_message_query_conditions",
-	"Doctype Change Request": "processa.ai_agent_guardrails.doctype.doctype_change_request.doctype_change_request.get_permission_query_conditions",
 	"Script Approval Request": "processa.ai_agent_security.doctype.script_approval_request.script_approval_request.get_permission_query_conditions",
 	"AI Skill": "processa.ai_agent_skills.permissions.ai_skill_query_conditions",
-	"DocType": "processa.utils.doctype_permissions.doctype_query_conditions",
 }
 
 has_permission = {
@@ -83,10 +81,8 @@ has_permission = {
 	"AI Eval Run": "processa.ai_agent_evals.eval_permissions.eval_run_has_permission",
 	"AI Memory": "processa.ai_agent_memory.permissions.ai_memory_has_permission",
 	"Chat Message": "processa.ai_agent_conversations.permissions.chat_message_has_permission",
-	"Doctype Change Request": "processa.ai_agent_guardrails.doctype.doctype_change_request.doctype_change_request.has_permission",
 	"Script Approval Request": "processa.ai_agent_security.doctype.script_approval_request.script_approval_request.has_permission",
 	"AI Skill": "processa.ai_agent_skills.permissions.ai_skill_has_permission",
-	"DocType": "processa.utils.doctype_permissions.doctype_has_permission",
 }
 
 # DocType Class
@@ -99,13 +95,12 @@ override_doctype_class = {
 	"Server Script": "processa.overrides.server_script.ProcessaServerScript",
 }
 
-# Helpdesk's built ticket page still calls the first two by their one_bpmn paths until it is rebuilt; the Docu three add seed records.
+# Helpdesk's built ticket page still calls the first two by their one_bpmn paths until it is rebuilt; the Docu two add seed records.
 override_whitelisted_methods = {
 	"one_bpmn.api.instance_api.get_active_bpmn_tasks": "processa.api.instances.get_active_bpmn_tasks",
 	"one_bpmn.api.instance_api.complete_task": "processa.api.instances.complete_task",
 	"processa.api.docu.preview_doctype": "processa.api.docu_seed.preview_doctype",
 	"processa.api.docu.apply_doctype": "processa.api.docu_seed.apply_doctype",
-	"processa.api.docu.approve_doctype_change": "processa.api.docu_seed.approve_doctype_change",
 }
 
 # Document Events
