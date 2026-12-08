@@ -44,11 +44,14 @@ def execute():
 
 
 def _fill_empty_links() -> tuple[int, int]:
-	models = frappe.get_all(
-		"BPMN Process Model",
-		filters=[["process_implementation", "in", ["", None]]],
-		fields=["name", "title", "process_id", "process_name"],
-	)
+	models = [
+		row
+		for row in frappe.get_all(
+			"BPMN Process Model",
+			fields=["name", "title", "process_id", "process_name", "process_implementation"],
+		)
+		if not row.process_implementation
+	]
 	filled = 0
 	stats: dict = {}
 	failures_in_a_row = 0
