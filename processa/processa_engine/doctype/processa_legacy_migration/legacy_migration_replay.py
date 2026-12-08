@@ -16,6 +16,7 @@ from processa.processa_engine.engine import (
 	BpmnWorkflow,
 	CallActivityMixin,
 	CatchingEvent,
+	EventBasedGateway,
 	FrappeScriptEngine,
 	MultiInstanceTask,
 	SubWorkflowTask,
@@ -522,13 +523,15 @@ def state_field(doctype: str) -> str | None:
 
 
 def wait_ids(wf: BpmnWorkflow) -> set[str]:
-	"""Element ids of the user tasks and catch events a workflow waits at."""
+	"""Element ids of the user tasks and catch events a workflow waits at; a waiting gateway adds its catch events."""
 	user_tasks = {task_bpmn_id(t) for t in bpmn_engine.get_ready_user_tasks(wf)}
-	catches = {
-		task_bpmn_id(t)
-		for t in wf.get_tasks(state=TaskState.WAITING)
-		if isinstance(t.task_spec, CatchingEvent)
-	}
+	catches = set()
+	for t in wf.get_tasks(state=TaskState.WAITING):
+		if not isinstance(t.task_spec, CatchingEvent):
+			continue
+		catches.add(task_bpmn_id(t))
+		if isinstance(t.task_spec, EventBasedGateway):
+			catches.update(output.bpmn_id for output in t.task_spec.outputs)
 	return user_tasks | catches
 
 
