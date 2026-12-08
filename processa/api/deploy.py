@@ -44,6 +44,42 @@ def disable_process_model(model_name: str, cancel_running: int = 0) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
+def deliver_deployed_message(process_implementation: str) -> dict:
+	"""Send the deployed message to a Process Implementation whose model is already deployed.
+
+	Finds the deployed model linked to the implementation and returns the instances that caught the
+	message. For a Process Owner or System Manager, after reviewing that the implementation should conclude.
+	"""
+	frappe.only_for(["System Manager", "Process Owner"])
+	if not process_implementation:
+		frappe.throw(_("Process Implementation is required"))
+
+	models = frappe.get_all(
+		"BPMN Process Model",
+		filters={
+			"process_implementation": process_implementation,
+			"is_active": 1,
+			"deployed_at": ["is", "set"],
+		},
+		pluck="name",
+		order_by="deployed_at desc",
+		limit_page_length=1,
+	)
+	if not models:
+		frappe.throw(_("No deployed process model is linked to {0}").format(process_implementation))
+
+	from processa.processa_engine.triggers import send_process_model_deployed_message
+
+	model = frappe.get_doc("BPMN Process Model", models[0])
+	delivered = send_process_model_deployed_message(model)
+	return {
+		"process_implementation": process_implementation,
+		"model": model.name,
+		"delivered": delivered,
+	}
+
+
+@frappe.whitelist(methods=["POST"])
 def activate_non_executable_model(model_name: str) -> dict:
 	"""Mark a non-executable process model Active; saving it deactivates its siblings."""
 	model = frappe.get_doc("BPMN Process Model", model_name)

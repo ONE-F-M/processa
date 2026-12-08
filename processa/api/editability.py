@@ -138,6 +138,22 @@ def _production_creds() -> tuple[str, str, str]:
 	return url, frappe.conf.get("production_api_key"), frappe.conf.get("production_api_secret")
 
 
+def _ba_creds() -> tuple[str, str, str]:
+	"""Return (url, key, secret) for the BA site, or three empty strings.
+
+	Processa Settings → Enable BA Sync must be on and the BA URL, API key and API secret all filled.
+	"""
+	settings = frappe.get_single("Processa Settings")
+	if not settings.enable_ba_sync:
+		return "", "", ""
+	url = (settings.ba_site_url or "").rstrip("/")
+	key = settings.get_password("ba_api_key", raise_exception=False)
+	secret = settings.get_password("ba_api_secret", raise_exception=False)
+	if url and key and secret:
+		return url, key, secret
+	return "", "", ""
+
+
 def _is_local_dev_mode() -> bool:
 	"""Return True when production API credentials are NOT configured.
 
