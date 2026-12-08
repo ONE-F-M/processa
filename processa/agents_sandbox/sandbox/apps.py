@@ -55,6 +55,12 @@ def app_names() -> list[str]:
 	return [entry["app"] for entry in reported()]
 
 
+@frappe.whitelist()
+def probe_info() -> dict:
+	"""Name this app and confirm the server answers, for the sandbox's server-method tool."""
+	return {"app": "processa", "ok": True}
+
+
 def repository_names() -> list[str]:
 	"""The repository names (the part after owner/) that a Work Item may carry for a reported app."""
 	return [entry["repository"].split("/")[-1] for entry in reported() if entry["repository"]]

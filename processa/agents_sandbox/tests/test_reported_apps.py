@@ -38,6 +38,11 @@ class TestCleanReport(FrappeTestCase):
 		many = [{"app": f"app_{i}", "repository": ""} for i in range(apps.MAX_APPS + 20)]
 		self.assertEqual(len(apps.clean(many)), apps.MAX_APPS)
 
+	def test_probe_info_reports_the_app(self):
+		info = apps.probe_info()
+		self.assertEqual(info["app"], "processa")
+		self.assertIs(info["ok"], True)
+
 
 class TestRecordAndRead(FrappeTestCase):
 	def test_a_report_is_stored_with_the_time_it_arrived(self):
