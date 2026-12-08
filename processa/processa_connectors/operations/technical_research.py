@@ -31,7 +31,12 @@ def read_page(params, ctx):
 	if "html" in str(page.get("content_type") or "").lower():
 		body = unescape_html(re.sub(r"<[^>]*>", " ", _NON_TEXT.sub(" ", body)))
 	text = re.sub(r"\s+", " ", body).strip()
-	return {"url": page["url"], "status": page["status"], "text": text[:PAGE_CHARS], "trimmed": len(text) > PAGE_CHARS}
+	return {
+		"url": page["url"],
+		"status": page["status"],
+		"text": text[:PAGE_CHARS],
+		"trimmed": len(text) > PAGE_CHARS,
+	}
 
 
 def read_code_file(params, ctx):
