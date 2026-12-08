@@ -507,3 +507,4 @@ processa.patches.v1_0.testing_agent_checks_criteria_about_the_diff #07-12-2026 a
 processa.patches.v1_0.testing_agent_runs_the_prs_unit_tests #07-12-2026 the Testing Agent checks a unit-test criterion with the pull request's own tests (run_pr_tests)
 processa.patches.v1_0.error_logs_hide_request_credentials #07-12-2026 Error Logs already stored hide Authorization header values and GitHub tokens
 processa.patches.v1_0.technical_research_uses_http_operations #08-12-2026 Technical Research reads files, searches code and fetches pages through HTTP operations and the technical_research connector is removed
+processa.patches.v1_0.drop_include_house_rules #08-12-2026 WI-005024 the rules are part of each coding agent's system prompt, so the Include House Rules check and its column go
