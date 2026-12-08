@@ -137,7 +137,6 @@ const autosave = useDocuAutosave({
 	baseModified: ir.baseModified,
 	loadIr: ir.loadIr,
 	isRestoring: history.isRestoring,
-	getProcessContext: () => props.processContext,
 	emit,
 });
 const chat = useDocuChat({

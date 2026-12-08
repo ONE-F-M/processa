@@ -19,7 +19,6 @@ function make(overrides = {}) {
 		baseModified: ref(""),
 		loadIr: vi.fn(),
 		isRestoring: () => false,
-		getProcessContext: () => ({ process: "Fleet Check" }),
 		emit: vi.fn(),
 		...overrides,
 	};
@@ -96,7 +95,7 @@ describe("debounce", () => {
 });
 
 describe("saving", () => {
-	it("sends the design with confirm and the process", async () => {
+	it("sends the design with confirm and no process routing", async () => {
 		const { autosave } = make();
 		autosave.scheduleAutosave();
 		await vi.advanceTimersByTimeAsync(1500);
@@ -106,8 +105,6 @@ describe("saving", () => {
 			params: {
 				ir: JSON.stringify(IR),
 				confirm: 1,
-				process: "Fleet Check",
-				list_in_process: undefined,
 			},
 		});
 	});
@@ -122,54 +119,6 @@ describe("saving", () => {
 		expect(emit).toHaveBeenCalledWith("applied", "Vehicle");
 		expect(autosave.saveNotes.value).toBe("Added a field.");
 		expect(store.has("docu-unsaved:Vehicle")).toBe(false);
-	});
-
-	it("asks whether to list the doctype and saves again with the answer", async () => {
-		frappeRequest.mockResolvedValueOnce({
-			status: "needs_listing_decision",
-			message: "List it?",
-		});
-		const { autosave } = make();
-		autosave.scheduleAutosave();
-		await vi.advanceTimersByTimeAsync(1500);
-		expect(autosave.saveState.value).toBe("question");
-		expect(autosave.listingQuestion.value).toBe("List it?");
-		autosave.answerListing(true);
-		await vi.advanceTimersByTimeAsync(0);
-		expect(saves()[1][0].params.list_in_process).toBe(1);
-		expect(autosave.listingQuestion.value).toBe("");
-		autosave.answerListing(false);
-		await vi.advanceTimersByTimeAsync(0);
-		expect(saves()[2][0].params.list_in_process).toBe(0);
-	});
-
-	it("shows a pending approval with a link to the change request", async () => {
-		frappeRequest.mockResolvedValueOnce({
-			status: "pending_approval",
-			message: "Waiting on DCR-001 for review.",
-			request: "DCR-001",
-		});
-		const { autosave } = make();
-		autosave.scheduleAutosave();
-		await vi.advanceTimersByTimeAsync(1500);
-		expect(autosave.saveState.value).toBe("pending");
-		expect(autosave.pendingParts.value).toEqual({
-			before: "Waiting on ",
-			after: " for review.",
-		});
-		expect(autosave.pendingUrl.value).toBe("/app/doctype-change-request/DCR-001");
-	});
-
-	it("has no pending link when the request is not in the notice", async () => {
-		frappeRequest.mockResolvedValueOnce({
-			status: "pending_approval",
-			message: "Waiting.",
-			request: "DCR-002",
-		});
-		const { autosave } = make();
-		autosave.scheduleAutosave();
-		await vi.advanceTimersByTimeAsync(1500);
-		expect(autosave.pendingParts.value).toBeNull();
 	});
 
 	it("keeps the design in this browser when the save fails", async () => {

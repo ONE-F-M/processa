@@ -6,16 +6,3 @@
 	overflow-wrap: anywhere;
 	white-space: normal;
 }
-.dc-pending-banner a,
-.dc-save-status a {
-	color: inherit;
-	font-weight: 600;
-	text-decoration: underline;
-}
-.dc-pending-banner {
-	padding: 10px 16px;
-	font-size: 13px;
-	background: var(--md-warning-container);
-	color: var(--md-on-warning-container);
-	border-top: 1px solid var(--md-outline-variant);
-}

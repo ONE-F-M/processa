@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 """Seed records for Docu: the checks, the preview counts and the apply-time creation.
 
-hooks.py routes processa.api.docu.preview_doctype, apply_doctype and approve_doctype_change here. Each call
+hooks.py routes processa.api.docu.preview_doctype and apply_doctype here. Each call
 runs the Docu function first, so its gates and permission checks decide before any record is created.
 """
 
@@ -136,23 +136,11 @@ def preview_doctype(ir: str) -> dict:
 
 
 @frappe.whitelist()
-def apply_doctype(ir: str, confirm: int = 0, process: str | None = None, list_in_process: str | int | None = None,
-                  base_modified: str | None = None) -> dict:
+def apply_doctype(ir: str, confirm: int = 0, base_modified: str | None = None) -> dict:
 	"""Apply a Docu IR, then create the seed records that are not there yet."""
 	ir_dict = parse_json_or_passthrough(ir)
 	_refuse_bad_seeds(ir_dict)
-	result = docu.apply_doctype(ir, confirm, process, list_in_process, base_modified)
-	if result.get("status") == "applied":
-		result["seeded"] = seed_records(ir_dict)
-	return result
-
-
-@frappe.whitelist()
-def approve_doctype_change(request: str, confirm: int = 0) -> dict:
-	"""Approve a pending change, then create the seed records of the approved IR."""
-	ir_dict = parse_json_or_passthrough(frappe.db.get_value("Doctype Change Request", request, "requested_ir"))
-	_refuse_bad_seeds(ir_dict)
-	result = docu.approve_doctype_change(request, confirm)
+	result = docu.apply_doctype(ir, confirm, base_modified)
 	if result.get("status") == "applied":
 		result["seeded"] = seed_records(ir_dict)
 	return result
