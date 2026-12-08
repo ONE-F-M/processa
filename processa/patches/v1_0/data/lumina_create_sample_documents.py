@@ -44,7 +44,8 @@ def _create_sample_documents(frappe, _, task_data, result):
 		ignored_fields = []
 		direct_fallbacks = []
 		queue = [(index, document, direct) for index, document in enumerate(documents)]
-		for index, document, use_direct in queue:
+		while queue:
+			index, document, use_direct = queue.pop(0)
 			values = {**{field: value for field, value in defaults.items() if meta.has_field(field)}, **document}
 			missing_fields = []
 			missing_links = []
