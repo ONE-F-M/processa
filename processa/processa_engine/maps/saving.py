@@ -7,6 +7,12 @@ from lxml import etree as ET
 import frappe
 from frappe import _
 
+from processa.processa_engine.maps.implementation_link import (
+	_implementation_exists,
+	_is_active_implementation,
+	resolve_process_implementation,
+)
+
 
 def save_model(
 	model_name: str, xml_content: str, process: str = None, description: str = None
@@ -144,6 +150,13 @@ def import_model(
 			doc.title = effective_title
 		# Import is allowed on a Production site too.
 		doc.flags.skip_editability_check = True
+		# The link must be in place before the compile below, which deploys and sends the deployed message.
+		# An Active link is never overwritten; an empty one, or one to a PI that is no longer Active, is.
+		current_link = doc.process_implementation
+		if not current_link or not _is_active_implementation(current_link):
+			resolved = resolve_process_implementation(extracted_process_id, doc.process_name, effective_title)
+			if resolved and resolved != current_link and (not current_link or _is_active_implementation(resolved)):
+				doc.process_implementation = resolved
 		doc.save()
 
 		if effective_title and effective_title != doc.name:
@@ -170,6 +183,10 @@ def import_model(
 		doc.check_permission("create")
 		doc.flags.skip_editability_check = True
 		doc.flags.skip_process_id_regeneration = True
+		# Set before insert (and before the compile below) so the deployed message has a link to follow.
+		resolved = resolve_process_implementation(extracted_process_id, doc.process_name, effective_title)
+		if resolved:
+			doc.process_implementation = resolved
 		doc.insert()
 		action = "created"
 
@@ -190,6 +207,7 @@ def import_model(
 		"model_name": doc.title,
 		"process_id": doc.process_id,
 		"action": action,
+		"process_implementation": doc.process_implementation,
 		"compiled": bool(compile_result.get("success")),
 		"warnings": compile_result.get("warnings") or [],
 	}

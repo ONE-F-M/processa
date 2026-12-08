@@ -98,13 +98,19 @@ def export_bpmn_config(xml_content: str, model_name: str | None = None) -> dict:
 
 	script_approval_requests = _script_approval_requests(xml_content, model_name)
 
+	export_metadata = {
+		"source_site": frappe.local.site,
+		"export_date": now(),
+		"exported_by": frappe.session.user,
+		"version": "1.0",
+	}
+	if model_name:
+		export_metadata["process_implementation"] = (
+			frappe.db.get_value("BPMN Process Model", model_name, "process_implementation") or None
+		)
+
 	return {
-		"export_metadata": {
-			"source_site": frappe.local.site,
-			"export_date": now(),
-			"exported_by": frappe.session.user,
-			"version": "1.0",
-		},
+		"export_metadata": export_metadata,
 		"server_scripts": server_scripts,
 		"workflow_states": workflow_states,
 		"workflow_action_masters": workflow_action_masters,
@@ -339,6 +345,8 @@ def import_bpmn_config(config_json: str, model_name: str | None = None) -> dict:
 			failed,
 		)
 
+	_link_imported_implementation(config, model_name)
+
 	frappe.db.commit()
 
 	return {
@@ -347,6 +355,33 @@ def import_bpmn_config(config_json: str, model_name: str | None = None) -> dict:
 		"needs_confirmation": needs_confirmation,
 		"failed": failed,
 	}
+
+
+def _link_imported_implementation(config: dict, model_name: str | None):
+	"""Give the target model the Process Implementation named in the export when it has none.
+
+	If the model is already deployed, tell the implementation, so it still moves when the config
+	is imported after the XML. Never fails the config import.
+	"""
+	if not model_name or not frappe.db.exists("BPMN Process Model", model_name):
+		return
+	implementation = ((config.get("export_metadata") or {}).get("process_implementation") or "").strip()
+	if not implementation:
+		return
+	try:
+		model = frappe.get_doc("BPMN Process Model", model_name)
+		if model.process_implementation or not frappe.db.exists("Process Implementation", implementation):
+			return
+		model.db_set("process_implementation", implementation, update_modified=False)
+		if model.is_active and model.deployed_at:
+			from processa.processa_engine.triggers import send_process_model_deployed_message
+
+			send_process_model_deployed_message(model)
+	except Exception:
+		frappe.log_error(
+			title=f"BPMN config import: could not link Process Implementation for {model_name}"[:140],
+			message=frappe.get_traceback(),
+		)
 
 
 def _import_script_approval(
