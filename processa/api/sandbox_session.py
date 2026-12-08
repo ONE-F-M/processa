@@ -50,7 +50,7 @@ def post_result() -> dict:
 	return {"accepted": sessions.accept_result(session, body["seq"], body["status"], result)}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method -- the sandbox has no login; _signed_session() refuses anything not signed with the run secret
 def model_step() -> dict:
 	"""One live model call for the sandbox site, made with Processa's own key. Signed with the session key like the rest."""
 	session = _signed_session()

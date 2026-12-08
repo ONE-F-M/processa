@@ -25,7 +25,7 @@ def load(payload: dict) -> dict:
 	saved = import_bpmn(payload["xml"], payload.get("title"), baseline.PROCESS) or {}
 	name = saved.get("name") or saved.get("model_name")
 	imported = import_bpmn_config(json.dumps(repoint(payload["config"])), name) or {}
-	frappe.db.commit()  # the tool is one request; what it loaded must outlive it
+	frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit -- the tool is one request; what it loaded must outlive it
 	return {
 		"model": name,
 		"created": imported.get("created", []),
