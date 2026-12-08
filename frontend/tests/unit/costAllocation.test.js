@@ -88,11 +88,10 @@ test("month columns appear only for two to six months", () => {
 	assert.deepEqual(monthColumns(["1", "2", "3", "4", "5", "6", "7"]), [])
 })
 
-test("a folded tail reads as its user count and a chat department counts users and agents", () => {
-	assert.equal(nameOf({ kind: "more", count: 4, label: "4 more" }), "4 more users")
+test("a person reads as their name and a chat department counts users and agents", () => {
 	assert.equal(nameOf({ kind: "owner", name: "Owner A", label: "owner-a@example.com" }), "Owner A")
 	assert.equal(subtitleOf({ kind: "department", users: 9, agents: 3 }, "chat_user"), "9 users · 3 agents")
-	assert.equal(chipOf({ depth: 1, node: { kind: "more", count: 4 } }, "chat_user"), "")
+	assert.equal(chipOf({ depth: 1, node: { kind: "user", department: "Ops" } }, "chat_user"), "")
 })
 
 test("an agent row carries no department; a top-level process does", () => {
