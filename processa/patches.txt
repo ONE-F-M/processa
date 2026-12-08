@@ -36,6 +36,7 @@ processa.patches.v1_0.migrate_dmn_xml_to_child_table
 processa.patches.v1_0.seed_ai_providers
 processa.patches.v1_0.seed_agent_prompts #20-07-2026-v4
 processa.patches.v1_0.cleanup_onefm_mcp_ai_model_pricing
+processa.patches.v1_0.delete_onefm_mcp_process_tasks
 processa.patches.v1_0.seed_ai_model_pricing #1
 processa.patches.v1_0.backfill_ai_run_label_and_model
 processa.patches.v1_0.remove_ai_agent_tool_registry
