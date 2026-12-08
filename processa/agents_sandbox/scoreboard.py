@@ -23,6 +23,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 
 import frappe
+from frappe.utils import cint, flt
 
 CAUSES = ("passed", "real_failure", "environment", "not_testable_here", "agent_error", "container_lost")
 OWN_FAULT = ("agent_error", "container_lost")  # a "could not test" that is the run's own fault
@@ -111,21 +112,51 @@ def build(tasks: list, lost_instances: set, top: int = 10) -> dict:
 			for (cause, reason), v in common]}
 
 
+def cost_by_group(tasks: list, runs: list) -> dict:
+	"""(repository, week) -> {"cost", "tokens"}: the AI Agent Runs of each task's process instance, summed."""
+	group_of = {t["instance"]: (_repository(_json(t.get("request_payload"))), _week(t["creation"])) for t in tasks if t.get("instance")}
+	totals = defaultdict(lambda: {"cost": 0.0, "tokens": 0})
+	for run in runs:
+		group = group_of.get(run.get("instance"))
+		if group:
+			totals[group]["cost"] += flt(run.get("estimated_cost"))
+			totals[group]["tokens"] += cint(run.get("total_tokens"))
+	return dict(totals)
+
+
+def _tasks(days: int) -> list:
+	since = frappe.utils.add_days(frappe.utils.nowdate(), -int(days))
+	return frappe.get_all(
+		"A2A Task", filters={"agent_configuration": ["like", AGENT_LIKE], "creation": [">=", since]},
+		fields=["name", "creation", "instance", "request_payload", "result"],
+	)
+
+
+def _scoreboard(days: int, top: int) -> tuple:
+	tasks = _tasks(days)
+	instances = [t["instance"] for t in tasks if t.get("instance")]
+	lost, runs = set(), []
+	if instances:
+		lost = set(frappe.get_all("Agent Sandbox Run", filters={"caller_instance": ["in", instances], "state": ["in", LOST_STATES]},
+			pluck="caller_instance"))
+		runs = frappe.get_all("AI Agent Run", filters={"instance": ["in", instances]}, fields=["instance", "estimated_cost", "total_tokens"])
+	return build(tasks, lost, int(top)), cost_by_group(tasks, runs)
+
+
 @frappe.whitelist()
 def get_scoreboard(days: int = 90, top: int = 10) -> dict:
 	"""The scoreboard for Testing Agent tasks created in the last `days` days."""
 	frappe.only_for("System Manager")
-	since = frappe.utils.add_days(frappe.utils.nowdate(), -int(days))
-	tasks = frappe.get_all(
-		"A2A Task", filters={"agent_configuration": ["like", AGENT_LIKE], "creation": [">=", since]},
-		fields=["name", "creation", "instance", "request_payload", "result"],
-	)
-	instances = [t["instance"] for t in tasks if t.get("instance")]
-	lost = set()
-	if instances:
-		lost = set(frappe.get_all("Agent Sandbox Run", filters={"caller_instance": ["in", instances], "state": ["in", LOST_STATES]},
-			pluck="caller_instance"))
-	return build(tasks, lost, int(top))
+	return _scoreboard(days, top)[0]
+
+
+def scoreboard_with_cost(days: int = 90, top: int = 10) -> dict:
+	"""The scoreboard with each row's cost and tokens added."""
+	frappe.only_for("System Manager")
+	data, costs = _scoreboard(days, top)
+	for row in data["rows"]:
+		row.update(costs.get((row["repository"], row["week"]), {"cost": 0.0, "tokens": 0}))
+	return data
 
 
 def print_report(days: int = 90):
