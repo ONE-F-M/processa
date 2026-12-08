@@ -13,6 +13,7 @@ Run with:
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from unittest.mock import patch
 
 import frappe
@@ -168,6 +169,58 @@ class TestCaptureAndReRating(FeedbackFixture):
 	def test_a_bad_rating_value_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
 			feedback.rate_response(self.reply.name, "Meh")
+
+
+class TestTheTopLevelRunIsNamed(FeedbackFixture):
+	"""With sub agents, the newest run on the instance is a sub agent's. Feedback
+	must name the top-level run, not whichever sub agent happened to finish last."""
+
+	def test_a_sub_agent_run_is_never_taken_for_the_reply(self):
+		instance = frappe.db.get_value(
+			"BPMN Process Instance",
+			{"context_doctype": "Chat Conversation", "context_docname": self.conversation.name},
+			"name",
+		)
+		if not instance:
+			doc = frappe.get_doc(
+				{
+					"doctype": "BPMN Process Instance",
+					"context_doctype": "Chat Conversation",
+					"context_docname": self.conversation.name,
+				}
+			)
+			doc.name = frappe.generate_hash(length=10)
+			doc.db_insert()
+			instance = doc.name
+			self.addCleanup(lambda: frappe.db.delete("BPMN Process Instance", {"name": instance}))
+
+		parent = self._run("parent")
+		child = self._run("child")
+		now = frappe.utils.now_datetime()
+		frappe.db.set_value(
+			"AI Agent Run",
+			parent,
+			{
+				"instance": instance,
+				"agent_configuration": "Top Agent",
+				"creation": now - timedelta(seconds=2),
+			},
+			update_modified=False,
+		)
+		frappe.db.set_value(
+			"AI Agent Run",
+			child,
+			{
+				"instance": instance,
+				"parent_run": parent,
+				"agent_configuration": "Sub Agent",
+				"creation": now - timedelta(seconds=1),
+			},
+			update_modified=False,
+		)
+
+		reply = self._message("Bot", "Written by the sub agent")
+		self.assertEqual(feedback._resolve_run_and_agent(reply), (parent, "Top Agent"))
 
 
 class TestWhatMayBeRated(FeedbackFixture):

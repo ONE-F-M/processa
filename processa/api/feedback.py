@@ -106,7 +106,11 @@ def _resolve_run_and_agent(msg) -> tuple[str | None, str | None]:
 		if instance:
 			rows = frappe.get_all(
 				"AI Agent Run",
-				filters={"instance": instance, "creation": ["<=", msg.creation]},
+				filters={
+					"instance": instance,
+					"parent_run": ["is", "not set"],
+					"creation": ["<=", msg.creation],
+				},
 				fields=["name"],
 				order_by="creation desc",
 				limit=1,
