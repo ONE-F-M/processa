@@ -293,6 +293,7 @@ class TestTheRaterReadsTheirOwnFeedback(OwnedFeedbackFixture):
 				"conversation": self.conversation.name,
 				"rated_by": user,
 				"rating": "Negative",
+				"comment": "Ignored my request.",
 				"output": text,
 				"user_message": "Draw me a process.",
 				"dedup_key": f"{reply.name}|{user}",
