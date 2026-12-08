@@ -53,7 +53,7 @@ class TestOrchestratorProgress(FrappeTestCase):
 		progress = listing.orchestrator_progress(orchestrator)
 		self.assertEqual(
 			set(progress),
-			{"agent", "state", "last_call", "seconds_since_last_call", "branch", "possibly_stuck"},
+			{"instance_status", "agent", "state", "last_call", "seconds_since_last_call", "branch", "possibly_stuck"},
 		)
 		self.assertEqual(progress["agent"], task.agent_configuration)
 		self.assertEqual(progress["state"], "working")
@@ -102,6 +102,19 @@ class TestOrchestratorProgress(FrappeTestCase):
 		progress = listing.orchestrator_progress(orchestrator)
 		self.assertTrue(progress["possibly_stuck"])
 		self.assertIsNone(progress["last_call"])
+
+	def test_the_instance_status_is_returned(self):
+		orchestrator, worker, _task_doc = self._run()
+		_call(worker, 5)
+		self.assertEqual(listing.orchestrator_progress(orchestrator)["instance_status"], "Active")
+
+	def test_a_run_that_ended_is_never_stuck(self):
+		orchestrator, worker, _task_doc = self._run("working")
+		_call(worker, 120)
+		frappe.db.set_value("BPMN Process Instance", orchestrator, "status", "Completed")
+		progress = listing.orchestrator_progress(orchestrator)
+		self.assertEqual(progress["instance_status"], "Completed")
+		self.assertFalse(progress["possibly_stuck"])
 
 	def test_endpoint_returns_the_progress(self):
 		orchestrator, _worker, task = self._run()
