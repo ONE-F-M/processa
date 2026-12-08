@@ -228,7 +228,6 @@ def preview_doctype(ir: str) -> dict:
 			"changed": [c["fieldname"] for c in d["changed"]],
 		}
 		out["destructive"] = bool(d["removed"])
-		out["warnings"] = [_("Removing “{0}” will delete its stored data.").format(_fld_label(r)) for r in d["removed"]]
 		parts = []
 		if d["added"]:
 			parts.append(_("{0} added").format(len(d["added"])))
@@ -256,6 +255,10 @@ def preview_doctype(ir: str) -> dict:
 		name, fields, {c["table"]: c["diff"] for c in changes}
 	)
 	out["destructive"] = out["destructive"] or any(c["diff"]["removed"] for c in changes)
+	# One line however many fields go (main DocType, child table or both), so a
+	# DocType with dozens of removals does not bury the form preview.
+	if out["destructive"]:
+		out["warnings"].append(_("Warning: The removal of an existing field will delete all its stored data"))
 	out["warnings"] += verdict["warnings"]
 	return out
 

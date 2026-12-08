@@ -326,6 +326,74 @@ def get_instance_tasks(instance_name: str) -> dict:
 	}
 
 
+STUCK_AFTER_MINUTES = 30
+STUCK_CHECKED_STATES = ("submitted", "working")
+
+
+def orchestrator_progress(instance_name: str) -> dict:
+	"""What an Orchestrator run is doing now: the agent it delegated to, the A2A state, the last sandbox call and the branch.
+	Empty when the instance has delegated nothing. possibly_stuck is true when a submitted or working task has seen no
+	sandbox call (or, with no call yet, no task creation) for STUCK_AFTER_MINUTES."""
+	if not instance_name:
+		frappe.throw(_("instance_name is required"))
+
+	instance = frappe.get_doc("BPMN Process Instance", instance_name)
+	instance.check_permission("read")
+
+	tasks = frappe.get_list(
+		"A2A Task",
+		filters={"caller_instance": instance_name},
+		fields=["name", "agent_configuration", "state", "instance", "creation"],
+		order_by="creation desc",
+		limit_page_length=1,
+	)
+	if not tasks:
+		return {}
+	task = tasks[0]
+
+	last_call = None
+	branch = None
+	if task.instance:
+		# The caller already passed the instance read check; the sandbox rows are read on its behalf.
+		calls = frappe.get_all(
+			"Agent Sandbox Run",
+			filters={"caller_instance": task.instance, "started_at": ["is", "set"]},
+			fields=["started_at"],
+			order_by="started_at desc",
+			limit_page_length=1,
+		)
+		last_call = calls[0].started_at if calls else None
+		pushed = frappe.get_all(
+			"Agent Sandbox Run",
+			filters={"caller_instance": task.instance, "commit_sha": ["is", "set"]},
+			fields=["work_item"],
+			order_by="started_at desc, creation desc",
+			limit_page_length=1,
+		)
+		branch = (pushed[0].work_item or None) if pushed else None
+
+	seconds_since_last_call = None
+	if last_call:
+		seconds_since_last_call = int(
+			frappe.utils.time_diff_in_seconds(frappe.utils.now_datetime(), frappe.utils.get_datetime(last_call))
+		)
+
+	possibly_stuck = False
+	if task.state in STUCK_CHECKED_STATES:
+		since = frappe.utils.get_datetime(last_call or task.creation)
+		idle = frappe.utils.time_diff_in_seconds(frappe.utils.now_datetime(), since)
+		possibly_stuck = idle > STUCK_AFTER_MINUTES * 60
+
+	return {
+		"agent": task.agent_configuration,
+		"state": task.state,
+		"last_call": str(last_call) if last_call else None,
+		"seconds_since_last_call": seconds_since_last_call,
+		"branch": branch,
+		"possibly_stuck": possibly_stuck,
+	}
+
+
 def get_processa_controlled_doctypes() -> list:
 	"""DocTypes an active BPMN Process Model starts on (DocType Event start trigger) or targets (BPMN Process DocType).
 	bpmn_form_actions.js hides the native controls Processa owns on them; cached until clear_processa_doctype_cache."""

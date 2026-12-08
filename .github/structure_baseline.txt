@@ -82,7 +82,7 @@ size processa/a2a/delegation.py 1114
 size processa/ai_agent_registry/provisioning/agent_config_resolver.py 1199
 size processa/ai_agent_memory/tools.py 1126
 size processa/ai_agent_observability/observability.py 1319
-size processa/agents_sandbox/sandbox/ops.py 1217
+size processa/agents_sandbox/sandbox/ops.py 1363
 size processa/api/a2a.py 1241
 size processa/api/docu.py 1494
 size processa/api/production_review.py 866
@@ -92,7 +92,7 @@ size processa/patches/v1_0/inline_logix_tool_scripts.py 835
 size processa/patches/v1_0/inline_prosally_tool_scripts.py 1419
 size processa/patches/v1_0/seed_google_connectors.py 844
 size processa/processa_connectors/tests/test_connector_configuration.py 919
-size processa/processa_engine/dispatch/ai_agent.py 980
+size processa/processa_engine/dispatch/ai_agent.py 987
 size processa/a2a/tests/test_agent_delegation.py 1426
 size processa/ai_agent_security/tests/test_ai_security_event.py 856
 size processa/ai_agent_security/tests/test_rate_limit_and_lock.py 1359

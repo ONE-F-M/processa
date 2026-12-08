@@ -177,17 +177,23 @@ def classify_failure(status: str, payload: dict) -> str:
 
 
 # The status the sandbox reports when each test-site command worked. Neither opens a pull request.
-TEST_SITE_SUCCESS = {"prepare_site": "prepared", "checkout_pr_head": "ready", "run_specs": "specs_run", "run_specs_on_base": "specs_run", "upload_videos": "videos_uploaded"}
+TEST_SITE_SUCCESS = {"prepare_site": "prepared", "checkout_pr_head": "ready", "run_specs": "specs_run", "run_specs_on_base": "specs_run", "run_pr_tests": "pr_tests_run", "upload_videos": "videos_uploaded"}
 
 
 def _settled_fields(action: str, status: str, pr_url: str, payload: dict) -> dict:
 	"""The state a finished run settles to. TEST_SITE_SUCCESS actions complete on their success status and
-	run_tests on tests_passed, with no PR; every other action needs a pr_url."""
+	run_tests on tests_passed, with no PR; run_command completes on command_passed and fails as code; every other action
+	needs a pr_url."""
 	if action in TEST_SITE_SUCCESS:
 		if status == TEST_SITE_SUCCESS[action]:
 			return {"state": "completed"}
 		error = payload.get("error") or status or "sandbox run failed"
 		return {"state": "failed", "failure_class": "env", "error_message": bounded_error(error)}
+	if action == "run_command":
+		if status == "command_passed":
+			return {"state": "completed"}
+		error = payload.get("error") or payload.get("message") or f"exit code {payload.get('exit_code')}"
+		return {"state": "failed", "failure_class": "code", "error_message": bounded_error(error)}
 	if status == "tests_passed":
 		if action == "run_tests":
 			return {"state": "completed"}
@@ -468,6 +474,10 @@ def _sandbox_run_answer(run) -> str:
 	prefix = _retry_prefix(run)
 	if _run_action(run) in TEST_SITE_SUCCESS:
 		return prefix + _test_site_answer(run)
+	if _run_action(run) == "run_command":
+		result = {k: v for k, v in (frappe.parse_json(run.result or "{}") or {}).items() if k != "timings_ms"}
+		verdict = "run_command passed: " if run.state == "completed" else "run_command failed: "
+		return prefix + verdict + frappe.as_json(result)
 	if _run_action(run) == "run_tests":
 		verdict = "Tests passed." if run.state == "completed" else f"Tests failed ({run.error_message or 'no reason given'})."
 		return prefix + verdict + _output_tail(run)

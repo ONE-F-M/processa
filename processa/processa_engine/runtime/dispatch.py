@@ -12,6 +12,7 @@ from processa.processa_engine.dispatch.connector import dispatch_connector
 from processa.processa_engine.dispatch.email import dispatch_email
 from processa.processa_engine.dispatch.google_chat import dispatch_google_chat
 from processa.processa_engine.dispatch.push_notification import dispatch_push_notification
+from processa.processa_engine.dispatch.send_message import dispatch_send_message
 from processa.processa_engine.dispatch.send_notification import dispatch_send_notification
 from processa.processa_engine.dispatch.update_field import dispatch_update_field
 from processa.processa_engine.engine import SubWorkflowTask
@@ -65,6 +66,9 @@ def dispatch_service_task(instance, task, task_cfg_override: dict | None = None)
 	elif service_type == "ai_agent":
 		dispatch_ai_agent(instance, task, task_cfg, bpmn_id)
 
+	elif service_type == "send_message":
+		dispatch_send_message(instance, task, task_cfg, bpmn_id)
+
 	return True
 
 
@@ -104,7 +108,6 @@ def _apply_workflow(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 		docname=docname,
 		target_state=target_state,
 		doc_status_hint=doc_status,
-		only_allow_role=task_cfg.get("onlyAllowEdit", ""),
 		triggered_by=triggered_by,
 	)
 
