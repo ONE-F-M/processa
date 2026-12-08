@@ -83,7 +83,7 @@ size processa/ai_agent_memory/tools.py 1126
 size processa/ai_agent_observability/observability.py 1319
 size processa/agents_sandbox/sandbox/ops.py 1363
 size processa/api/a2a.py 1241
-size processa/api/docu.py 1494
+size processa/api/docu.py 1403
 size processa/api/production_review.py 866
 size processa/api/security.py 860
 size processa/api/server_scripts.py 932

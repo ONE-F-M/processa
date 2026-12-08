@@ -24,24 +24,24 @@ class TestDocuIgnoresProcessOwnership(FrappeTestCase):
 		frappe.get_doc({
 			"doctype": "Process", "process_name": self.process, "description": "ownership test",
 			"process_owner": self.owner, "process_doctypes": [{"document_type": self.doctype}],
-		}).insert(ignore_permissions=True)
+		}).insert(ignore_permissions=True)  # test fixture
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		if frappe.db.exists("Process", self.process):
-			frappe.delete_doc("Process", self.process, force=True, ignore_permissions=True)
+			frappe.delete_doc("Process", self.process, force=True, ignore_permissions=True)  # test cleanup
 		if frappe.db.exists("DocType", self.doctype):
-			frappe.delete_doc("DocType", self.doctype, force=True, ignore_permissions=True)
+			frappe.delete_doc("DocType", self.doctype, force=True, ignore_permissions=True)  # test cleanup
 		for email in (self.owner, self.editor, self.outsider):
 			if frappe.db.exists("User", email):
-				frappe.delete_doc("User", email, force=True, ignore_permissions=True)
+				frappe.delete_doc("User", email, force=True, ignore_permissions=True)  # test cleanup
 
 	def _user(self, key, role=None):
 		email = f"zz_own_{key}_{self.tag}@example.com"
 		frappe.get_doc({
 			"doctype": "User", "email": email, "first_name": f"Own {key}", "send_welcome_email": 0,
 			"enabled": 1, "roles": [{"role": role}] if role else [],
-		}).insert(ignore_permissions=True)
+		}).insert(ignore_permissions=True)  # test fixture
 		return email
 
 	def _ir(self, extra=False):
@@ -88,13 +88,13 @@ class TestRemoveDoctypeChangeRequest(FrappeTestCase):
 				"istable": int(doctype.endswith("Approver")),
 				"fields": [{"fieldname": "note", "fieldtype": "Data", "label": "Note"}],
 				"permissions": [{"role": "System Manager", "read": 1}],
-			}).insert(ignore_permissions=True)
-		frappe.get_doc({"doctype": "Doctype Change Request", "note": "left over"}).insert(ignore_permissions=True)
+			}).insert(ignore_permissions=True)  # test fixture
+		frappe.get_doc({"doctype": "Doctype Change Request", "note": "left over"}).insert(ignore_permissions=True)  # test fixture
 
 	def tearDown(self):
 		for doctype in DOCTYPES:
 			if frappe.db.exists("DocType", doctype):
-				frappe.delete_doc("DocType", doctype, force=True, ignore_permissions=True)
+				frappe.delete_doc("DocType", doctype, force=True, ignore_permissions=True)  # test cleanup
 
 	def test_the_patch_removes_both_doctypes_with_their_records_and_can_run_again(self):
 		execute()
