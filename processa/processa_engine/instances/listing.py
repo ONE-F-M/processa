@@ -332,7 +332,7 @@ STUCK_CHECKED_STATES = ("submitted", "working")
 
 def orchestrator_progress(instance_name: str) -> dict:
 	"""What an Orchestrator run is doing now: the agent it delegated to, the A2A state, the last sandbox call and the branch.
-	Empty when the instance has delegated nothing. possibly_stuck is true when a submitted or working task has seen no
+	Empty when the instance has delegated nothing. possibly_stuck is true while the instance is Active and a submitted or working task has seen no
 	sandbox call (or, with no call yet, no task creation) for STUCK_AFTER_MINUTES."""
 	if not instance_name:
 		frappe.throw(_("instance_name is required"))
@@ -379,12 +379,13 @@ def orchestrator_progress(instance_name: str) -> dict:
 		)
 
 	possibly_stuck = False
-	if task.state in STUCK_CHECKED_STATES:
+	if instance.status == "Active" and task.state in STUCK_CHECKED_STATES:
 		since = frappe.utils.get_datetime(last_call or task.creation)
 		idle = frappe.utils.time_diff_in_seconds(frappe.utils.now_datetime(), since)
 		possibly_stuck = idle > STUCK_AFTER_MINUTES * 60
 
 	return {
+		"instance_status": instance.status,
 		"agent": task.agent_configuration,
 		"state": task.state,
 		"last_call": str(last_call) if last_call else None,
