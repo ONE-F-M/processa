@@ -16,7 +16,7 @@ from processa.processa_connectors.operations import http as http_ops
 from processa.processa_connectors.seed import import_manifest
 
 ROLE = add_technical_research_agent_role.ROLE
-REPO_OPERATIONS = ["get_repo", "get_readme", "get_tree", "get_file", "list_releases"]
+REPO_OPERATIONS = ["get_repo", "get_tree", "list_releases"]
 
 
 def _snapshot():
@@ -59,10 +59,12 @@ class TestConnectorAndRolePatches(FrappeTestCase):
 		frappe.db.delete("BPMN Connector Operation", {"connector": "github", "operation_id": ["in", REPO_OPERATIONS]})
 		add_github_repo_read_operations.execute()
 		rows = frappe.get_all(
-			"BPMN Connector Operation", filters={"connector": "github"}, fields=["operation_id", "sort_order"], order_by="sort_order"
+			"BPMN Connector Operation", filters={"connector": "github", "operation_id": ["in", REPO_OPERATIONS]},
+			fields=["operation_id", "sort_order"],
+			order_by="sort_order",
 		)
-		self.assertEqual([r.operation_id for r in rows][-5:], REPO_OPERATIONS)
-		self.assertEqual([r.sort_order for r in rows][-5:], [5, 6, 7, 8, 9])
+		self.assertEqual([r.operation_id for r in rows], REPO_OPERATIONS)
+		self.assertEqual([r.sort_order for r in rows], [5, 6, 7])
 
 	def test_the_role_reads_the_seven_doctypes_and_nothing_else(self):
 		add_technical_research_agent_role.execute()

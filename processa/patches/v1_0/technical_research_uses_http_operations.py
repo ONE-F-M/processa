@@ -1,4 +1,4 @@
-"""Technical Research reads files, searches code and fetches pages through HTTP operations; the technical_research connector is removed."""
+"""Technical Research reads files, searches code and fetches pages through HTTP operations; the technical_research connector and the get_readme and get_file handlers are removed."""
 
 import frappe
 
@@ -148,7 +148,17 @@ def execute():
 	if frappe.db.exists("BPMN Connector", "claude_web_search"):
 		count = frappe.db.count("BPMN Connector Operation", {"connector": "claude_web_search"})
 		import_operation("claude_web_search", FETCH_PAGE, count + 1)
+	for operation in ("get_readme", "get_file"):
+		remove_operation("github", operation)
 	remove_connector("technical_research")
+
+
+def remove_operation(connector_id, operation_id):
+	name = frappe.db.get_value(
+		"BPMN Connector Operation", {"connector": connector_id, "operation_id": operation_id}
+	)
+	if name:
+		frappe.delete_doc("BPMN Connector Operation", name, ignore_permissions=True, force=True)
 
 
 def remove_connector(connector_id):

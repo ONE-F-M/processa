@@ -98,7 +98,7 @@ _REF = {"name": "ref", "label": "Ref", "type": "String", "required": False, "hel
 _REPO_URL = "repos/{{ params.owner }}/{{ params.repo }}"
 _HANDLERS = "processa.processa_connectors.operations.github."
 
-# Read-only repository operations. get_readme and get_file are handlers because GitHub returns file content base64 encoded and the response map cannot decode it.
+# Read-only repository operations.
 REPO_READ_OPERATIONS = [
 	{
 		"value": "get_repo",
@@ -116,15 +116,6 @@ REPO_READ_OPERATIONS = [
 		"fields": [_OWNER, _REPO],
 	},
 	{
-		"value": "get_readme",
-		"label": "Read a repository's README",
-		"description": "The README's path and its decoded text.",
-		"executionType": "Python Handler",
-		"handlerPath": _HANDLERS + "get_readme",
-		"output": {"path": "The README's path", "text": "Its decoded text"},
-		"fields": [_OWNER, _REPO],
-	},
-	{
 		"value": "get_tree",
 		"label": "List a repository's files",
 		"description": "Every entry of the tree at a ref, with its path and type, and whether GitHub cut the tree short.",
@@ -136,15 +127,6 @@ REPO_READ_OPERATIONS = [
 			"responseMap": {"tree": "tree", "truncated": "truncated"},
 		},
 		"fields": [_OWNER, _REPO, _REF],
-	},
-	{
-		"value": "get_file",
-		"label": "Read a file",
-		"description": "The file's decoded text, size and link. For a directory, the names of its entries.",
-		"executionType": "Python Handler",
-		"handlerPath": _HANDLERS + "get_file",
-		"output": {"text": "The decoded text", "size": "Size in bytes", "html_url": "Link", "entries": "Names in a directory"},
-		"fields": [_OWNER, _REPO, {"name": "path", "label": "Path", "type": "String", "required": True}, _REF],
 	},
 	{
 		"value": "list_releases",

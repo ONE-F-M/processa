@@ -162,13 +162,13 @@ class TestGitHubConnectorRecords(FrappeTestCase):
 		prompt = open(os.path.join(os.path.dirname(root), "patches", "v1_0", "seed_connector_agent_config.py")).read()
 		self.assertIn("GitHub App JSON", prompt)
 
-	def test_the_github_connector_signs_in_as_the_app_and_has_its_nine_operations(self):
+	def test_the_github_connector_signs_in_as_the_app_and_has_its_seven_operations(self):
 		manifest = seed.GITHUB_CONNECTOR
 		self.assertEqual(manifest["execution"]["auth"]["type"], "GitHub App JSON")
 		self.assertEqual(manifest["execution"]["baseUrl"], "https://api.github.com")
 		self.assertEqual([o["value"] for o in manifest["operations"]], [
 			"post_pr_comment", "get_pull_request", "list_pr_files", "request_reviewers",
-			"get_repo", "get_readme", "get_tree", "get_file", "list_releases",
+			"get_repo", "get_tree", "list_releases",
 		])
 
 	def test_the_http_operations_use_the_documented_paths(self):

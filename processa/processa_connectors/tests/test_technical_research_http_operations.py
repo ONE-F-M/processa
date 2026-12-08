@@ -8,6 +8,7 @@ from frappe.tests.utils import FrappeTestCase
 from processa.patches.v1_0.technical_research_uses_http_operations import execute
 from processa.processa_connectors.manifest import clear_manifest_cache, get_execution_spec
 from processa.processa_connectors.operations import http
+from processa.processa_connectors.seed import import_operation
 
 REQUESTS = "requests.request"
 
@@ -46,6 +47,17 @@ class TestTechnicalResearchHttpOperations(FrappeTestCase):
 		self.assertEqual(frappe.db.count("BPMN Connector Operation", {"connector": "github"}), count)
 		self.assertFalse(frappe.db.exists("BPMN Connector", "technical_research"))
 		self.assertFalse(frappe.db.exists("BPMN Connector Operation", {"connector": "technical_research"}))
+
+	def test_the_old_handler_operations_are_removed(self):
+		for operation in ("get_readme", "get_file"):
+			import_operation("github", {"value": operation, "executionType": "Python Handler"}, 99)
+		execute()
+		for operation in ("get_readme", "get_file"):
+			self.assertFalse(
+				frappe.db.exists(
+					"BPMN Connector Operation", {"connector": "github", "operation_id": operation}
+				)
+			)
 
 	def test_get_file_text_asks_for_the_raw_file_and_returns_its_text(self):
 		params = {"owner": "ONE-F-M", "repo": "processa", "path": "/processa/a b.py/", "ref": "main"}
