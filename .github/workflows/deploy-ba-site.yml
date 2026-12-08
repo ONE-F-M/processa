@@ -2,9 +2,6 @@ name: Deploy CI/CD to BA site
 
 on:
   workflow_dispatch:
-  push: # tells github to run this on any push to the repository
-    branches:
-      - staging
 
 concurrency:
   group: deploy-ba-site
