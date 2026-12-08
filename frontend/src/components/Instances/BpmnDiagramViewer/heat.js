@@ -19,3 +19,13 @@ export function heatFor(count) {
 	const level = Math.min(MAX_HEAT_LEVEL, Math.floor(count))
 	return { level, badgeClass: `heatmap-badge heat-${level}` }
 }
+
+// Heat for a sequence flow between two shapes. The engine counts how often
+// each shape ran, not each flow, so a flow can have run at most as often as
+// the less-run of its two ends: that lower count picks the colour, on the
+// same scale as the shapes. Returns null (plain "Completed" green) when
+// either end ran once or not at all.
+export function flowHeatFor(srcCount, tgtCount) {
+	if (!(srcCount > 1 && tgtCount > 1)) return null
+	return heatFor(Math.min(srcCount, tgtCount))
+}

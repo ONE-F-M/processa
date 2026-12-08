@@ -71,13 +71,15 @@
 					<path d="M 1 5 L 11 10 L 1 15 Z" fill="#16a34a" stroke="#16a34a" />
 				</marker>
 				<marker
-					id="sequenceflow-arrow-hot"
+					v-for="(colour, level) in FLOW_HEAT_COLOURS"
+					:id="`sequenceflow-arrow-heat-${level}`"
+					:key="level"
 					viewBox="0 0 20 20"
 					refX="11" refY="10"
 					markerWidth="10" markerHeight="10"
 					orient="auto"
 				>
-					<path d="M 1 5 L 11 10 L 1 15 Z" fill="#ea580c" stroke="#ea580c" />
+					<path d="M 1 5 L 11 10 L 1 15 Z" :fill="colour" :stroke="colour" />
 				</marker>
 			</defs>
 		</svg>
@@ -104,7 +106,10 @@ import aiTaskSelectorRendererModule from "@/bpmn/aiTaskSelectorRenderer"
 // on. The renderer primes the connector manifest cache itself and redraws
 // once it arrives, so adding the module is all it needs.
 import { serviceTaskIconModule } from "@/bpmn/renderers"
-import { heatFor } from "./heat.js"
+import { heatFor, flowHeatFor } from "./heat.js"
+
+// Arrowhead colour per heat level, matching the .highlight-flow-heat-N strokes.
+const FLOW_HEAT_COLOURS = { 2: "#ca8a04", 3: "#ea580c", 4: "#dc2626" }
 
 // ── Viewer-side moddle extension ──
 // The BPMN XML produced by the editor uses custom spiffworkflow:* attributes
@@ -558,9 +563,8 @@ function applyHighlights() {
 							// Color a flow only when BOTH source and target were reached,
 							// preventing false-positive coloring of untouched merge-gateway inflows.
 							if ((sourceReached && targetReached) || (sourceReached && element.target?.type?.includes("EndEvent"))) {
-								const srcFreq = frequencyMap[sourceId] || 0
-								const tgtFreq = frequencyMap[targetId] || 0
-								canvas.addMarker(element.id, srcFreq > 1 && tgtFreq > 1 ? "highlight-flow-hot" : "highlight-flow-done")
+								const heat = flowHeatFor(frequencyMap[sourceId] || 0, frequencyMap[targetId] || 0)
+								canvas.addMarker(element.id, heat ? `highlight-flow-heat-${heat.level}` : "highlight-flow-done")
 							}
 						}
 					} catch { /* ignore */ }
@@ -681,12 +685,19 @@ function applyHighlights() {
 	stroke: #16a34a !important; stroke-width: 2px !important;
 	marker-end: url(#sequenceflow-arrow-green) !important;
 }
-/* A repeatedly traversed flow is drawn in the heatmap's orange, so its
-   arrowhead must be that orange too — the green head was left over from the
-   single-colour days and made a hot flow look like a completed one. */
-.highlight-flow-hot.djs-connection .djs-visual > path {
+/* A repeatedly traversed flow takes the heat colour of the less-run of its
+   two ends (see flowHeatFor), with an arrowhead of the same colour. */
+.highlight-flow-heat-2.djs-connection .djs-visual > path {
+	stroke: #ca8a04 !important; stroke-width: 3px !important;
+	marker-end: url(#sequenceflow-arrow-heat-2) !important;
+}
+.highlight-flow-heat-3.djs-connection .djs-visual > path {
 	stroke: #ea580c !important; stroke-width: 3px !important;
-	marker-end: url(#sequenceflow-arrow-hot) !important;
+	marker-end: url(#sequenceflow-arrow-heat-3) !important;
+}
+.highlight-flow-heat-4.djs-connection .djs-visual > path {
+	stroke: #dc2626 !important; stroke-width: 3px !important;
+	marker-end: url(#sequenceflow-arrow-heat-4) !important;
 }
 
 /* Heatmap levels — absolute counts: 2 = yellow, 3 = orange, 4+ = red.
