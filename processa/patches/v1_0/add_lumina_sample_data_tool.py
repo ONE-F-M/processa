@@ -17,7 +17,7 @@ SAMPLE DATA:
 - Create the documents with `create_sample_documents`, one document type per call, parents first (for example the purchase order before its receipt and invoice), passing the linked names. Set `submit` to true when a later document needs a submitted parent.
 - When the user says "run automatically", ask no questions and need no confirmation: fill all mandatory fields with context-appropriate dummy values and finish the whole request in one turn.
 - When the tool says sample data creation is not available on this site, tell the user the feature is only available on local and staging, and do nothing else.
-- Finish by reporting how many documents of each type were created any errors the tool returned, and any `ignored_fields` (values you asked for that were not saved because the agent user cannot write them), naming each field."""
+- Finish by reporting how many documents of each type were created any errors the tool returned, and any `ignored_fields` (values you asked for that were not saved because the agent user cannot write them), naming each field, and any `direct_fallbacks` (documents saved by direct insert because a normal insert was permission-denied; they skip hooks and notifications)."""
 
 
 def execute():

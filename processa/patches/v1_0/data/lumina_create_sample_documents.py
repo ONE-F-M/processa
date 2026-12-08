@@ -42,11 +42,14 @@ def _create_sample_documents(frappe, _, task_data, result):
 		created = []
 		errors = []
 		ignored_fields = []
-		for index, values in enumerate(documents):
-			values = {**{field: value for field, value in defaults.items() if meta.has_field(field)}, **values}
+		direct_fallbacks = []
+		queue = [(index, document, direct) for index, document in enumerate(documents)]
+		while queue:
+			index, document, use_direct = queue.pop(0)
+			values = {**{field: value for field, value in defaults.items() if meta.has_field(field)}, **document}
 			missing_fields = []
 			missing_links = []
-			if direct:
+			if use_direct:
 				for df in meta.fields:
 					value = values.get(df.fieldname)
 					if df.reqd and df.fieldtype not in layout_fields and df.fieldtype != "Attach" and not df.default and not df.fetch_from and value in (None, "", []):
@@ -77,7 +80,7 @@ def _create_sample_documents(frappe, _, task_data, result):
 							pending_files.append({"file": file_doc, "field": df.fieldname})
 						values = {**values, df.fieldname: file_url}
 				new_doc = frappe.get_doc({**values, "doctype": doctype})
-				if direct:
+				if use_direct:
 					new_doc._set_defaults()
 					new_doc.set_new_name()
 					new_doc.set_parent_in_children()
@@ -96,16 +99,21 @@ def _create_sample_documents(frappe, _, task_data, result):
 						ignored_fields.append({"name": new_doc.name, "fields": ignored})
 					if submit:
 						new_doc.submit()
-				for pending in pending_files if direct else []:
+				for pending in pending_files if use_direct else []:
 					file_doc = pending["file"]
 					file_doc.attached_to_doctype = doctype
 					file_doc.attached_to_name = new_doc.name
 					file_doc.attached_to_field = pending["field"]
 					file_doc.save()
 				created.append(new_doc.name)
+				if use_direct and not direct:
+					direct_fallbacks.append(new_doc.name)
 			except Exception as e:
 				frappe.db.rollback(save_point=savepoint)
-				errors.append({"index": index, "error": str(e)})
-		result["output"] = {"doctype": doctype, "created": created, "errors": errors, "ignored_fields": ignored_fields}
+				if isinstance(e, frappe.PermissionError) and not use_direct:
+					queue.append((index, document, True))
+				else:
+					errors.append({"index": index, "error": str(e) or type(e).__name__})
+		result["output"] = {"doctype": doctype, "created": created, "errors": errors, "ignored_fields": ignored_fields, "direct_fallbacks": direct_fallbacks}
 
 _create_sample_documents(frappe, _, task_data, result)
