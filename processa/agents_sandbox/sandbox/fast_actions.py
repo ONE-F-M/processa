@@ -4,6 +4,7 @@
 # up to 60 seconds in the sandbox, so its answer is waited for longer than the 60 seconds every other fast tool gets.
 SPEC_TOOL_ACTIONS = frozenset({
 	"write_spec", "browser_snapshot", "trigger_job", "seed_docs", "seed_context", "call_method", "get_value", "model_mode",
+	"load_process_map", "run_patch",
 })
 
 # The fast actions a map can call as a connector operation: what each takes besides the shared fields. A list or object may
