@@ -211,3 +211,16 @@ class TestLuminaSampleDataTool(FrappeTestCase):
 			output = _run(doctype="Email Account", documents=[{"email_account_name": "Sample Account"}])
 		self.assertIn("error", output)
 		self.assertFalse(frappe.db.exists("Email Account", "Sample Account"))
+
+	def test_a_field_the_user_cannot_write_is_reported_as_ignored(self):
+		_set_instance_type("Local")
+		email = "sample_data_tester@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc(
+				{"doctype": "User", "email": email, "first_name": "Tester", "send_welcome_email": 0, "user_type": "System User"}
+			).insert().add_roles("Desk User")
+		with self.set_user(email):
+			output = _run(doctype="Note", documents=[{"title": frappe.generate_hash(length=10), "public": 1}])
+		name = output["created"][0]
+		self.assertEqual(frappe.db.get_value("Note", name, "public"), 0)
+		self.assertEqual(output["ignored_fields"], [{"name": name, "fields": ["public"]}])
