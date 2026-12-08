@@ -7,6 +7,7 @@
  "engine": "InnoDB",
  "field_order": [
   "enable_model",
+  "allow_in_sandbox",
   "provider",
   "model_name",
   "api_details_section",
@@ -107,6 +108,13 @@
    "fieldname": "enable_model",
    "fieldtype": "Check",
    "label": "Enable Model"
+  },
+  {
+   "default": "0",
+   "description": "A sandbox run may ask Processa to call this model with its key. Off keeps it out of every sandbox call.",
+   "fieldname": "allow_in_sandbox",
+   "fieldtype": "Check",
+   "label": "Allow In Sandbox"
   },
   {
    "fieldname": "currency",
@@ -314,7 +322,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-04 18:00:00.000000",
+ "modified": "2026-12-08 18:00:36.824418",
  "modified_by": "Administrator",
  "module": "AI Agent Registry",
  "name": "AI Model",
