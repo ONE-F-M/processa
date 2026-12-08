@@ -1,4 +1,7 @@
+from unittest.mock import patch
+
 import frappe
+from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase
 
 from processa.ai_agent_security.code_checks.script_validator import validate_script
@@ -224,3 +227,24 @@ class TestLuminaSampleDataTool(FrappeTestCase):
 		name = output["created"][0]
 		self.assertEqual(frappe.db.get_value("Note", name, "public"), 0)
 		self.assertEqual(output["ignored_fields"], [{"name": name, "fields": ["public"]}])
+
+	def test_a_permission_denied_insert_falls_back_to_a_direct_insert(self):
+		_set_instance_type("Local")
+		email = "sample_data_tester@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc(
+				{"doctype": "User", "email": email, "first_name": "Tester", "send_welcome_email": 0, "user_type": "System User"}
+			).insert().add_roles("Desk User")
+		documents = [{"description": "fallback todo", "allocated_to": "Administrator"}]
+		with self.set_user(email):
+			output = _run(doctype="ToDo", documents=documents)
+		self.assertEqual(output["errors"], [])
+		self.assertEqual(output["direct_fallbacks"], output["created"])
+		self.assertEqual(frappe.db.get_value("ToDo", output["created"][0], "allocated_to"), "Administrator")
+
+	def test_an_error_without_a_message_is_reported_by_its_type(self):
+		_set_instance_type("Local")
+		with patch.object(Document, "insert", side_effect=frappe.ValidationError):
+			output = _run(doctype="Note", documents=[_note("empty error")])
+		self.assertEqual(output["errors"], [{"index": 0, "error": "ValidationError"}])
+		self.assertEqual(output["direct_fallbacks"], [])
