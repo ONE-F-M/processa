@@ -137,7 +137,6 @@ def _prompts(task_cfg: dict, sample_variables, sample_message: str) -> tuple:
 		examples=behaviour.get("examples"),
 		guardrails=behaviour.get("guardrails"),
 		skills=behaviour.get("enabled_skills"),
-		house_rules=behaviour.get("house_rules", ""),
 	)
 	user_prompt = _render(task_cfg.get("aiUserPrompt"), jinja_ctx, _("User Prompt"))
 	if sample_message:

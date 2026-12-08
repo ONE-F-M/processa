@@ -5,13 +5,6 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-HOUSE_RULES_REPO = "ONE-F-M/ai-instructions"
-HOUSE_RULES_REF = "main"
-HOUSE_RULES_DIR = "one-fm-standards/rules"
-HOUSE_RULES_FILES = ("RULES.md", "house-style.md", "python-frappe.md", "vue-js.md", "mobile.md")
-HOUSE_RULES_CACHE_KEY = "processa:house_rules"
-HOUSE_RULES_CACHE_SECONDS = 600
-
 
 class AIAgentConfiguration(Document):
 	# begin: auto-generated types
@@ -70,7 +63,6 @@ class AIAgentConfiguration(Document):
 		greeting: DF.SmallText | None
 		guardrails: DF.Table[AIAgentGuardRail]
 		icon: DF.Data | None
-		include_house_rules: DF.Check
 		injection_action: DF.Literal["Log", "Flag", "Block"]
 		injection_screening: DF.Literal["Enabled", "Disabled"]
 		langsmith_project: DF.Data | None
@@ -683,33 +675,7 @@ def get_agent_config(agent_id: str) -> dict | None:
 			for d in doc.enabled_skills
 			if d.skill in active_skills
 		],
-		"house_rules": house_rules_text() if doc.get("include_house_rules") else "",
 	}
-
-
-def house_rules_text() -> str:
-	"""The ai-instructions house rules files, joined and cached for HOUSE_RULES_CACHE_SECONDS."""
-	cached = frappe.cache.get_value(HOUSE_RULES_CACHE_KEY, expires=True)
-	if cached:
-		return cached
-
-	from processa.agents_sandbox.customization.github_sync import read_file
-
-	token = frappe.get_cached_doc("Processa Settings").get_password("github_token", raise_exception=False)
-	if not token:
-		frappe.throw(_("Processa Settings has no GitHub token, so the house rules cannot be read."))
-
-	texts = []
-	for name in HOUSE_RULES_FILES:
-		path = f"{HOUSE_RULES_DIR}/{name}"
-		text = read_file(token=token, repo=HOUSE_RULES_REPO, path=path, ref=HOUSE_RULES_REF)
-		if text is None:
-			frappe.throw(_("House rules file {0} is missing from {1}.").format(path, HOUSE_RULES_REPO))
-		texts.append(text.strip())
-
-	rules = "\n\n".join(texts)
-	frappe.cache.set_value(HOUSE_RULES_CACHE_KEY, rules, expires_in_sec=HOUSE_RULES_CACHE_SECONDS)
-	return rules
 
 
 def agent_config_name(agent_config) -> str | None:
