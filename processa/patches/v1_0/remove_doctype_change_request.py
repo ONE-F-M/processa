@@ -9,3 +9,4 @@ def execute():
 		if frappe.db.exists("DocType", doctype):
 			frappe.db.delete(doctype)
 			frappe.delete_doc("DocType", doctype, force=True, ignore_missing=True)
+		frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
