@@ -7,11 +7,8 @@ from lxml import etree as ET
 import frappe
 from frappe import _
 
-from processa.processa_engine.maps.implementation_link import (
-	_implementation_exists,
-	_is_active_implementation,
-	resolve_process_implementation,
-)
+from processa.processa_engine.maps import implementation_link
+from processa.processa_engine.maps.implementation_link import resolve_process_implementation
 
 
 def save_model(
@@ -153,9 +150,11 @@ def import_model(
 		# The link must be in place before the compile below, which deploys and sends the deployed message.
 		# An Active link is never overwritten; an empty one, or one to a PI that is no longer Active, is.
 		current_link = doc.process_implementation
-		if not current_link or not _is_active_implementation(current_link):
+		if not current_link or not implementation_link._is_active_implementation(current_link):
 			resolved = resolve_process_implementation(extracted_process_id, doc.process_name, effective_title)
-			if resolved and resolved != current_link and (not current_link or _is_active_implementation(resolved)):
+			if resolved and resolved != current_link and (
+				not current_link or implementation_link._is_active_implementation(resolved)
+			):
 				doc.process_implementation = resolved
 		doc.save()
 
