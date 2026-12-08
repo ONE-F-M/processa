@@ -14,6 +14,19 @@
 
 		<!-- Toolbar / Filters -->
 		<div class="bg-white px-6 py-3 border-b flex flex-wrap gap-4 items-center">
+			<Button
+				v-if="processModel"
+				variant="subtle"
+				class="max-w-xs"
+				:title="`Showing only ${processModel}. Click to clear.`"
+				aria-label="Clear process model filter"
+				@click="clearProcessModel"
+			>
+				<span class="truncate">Process Model: {{ processModel }}</span>
+				<template #suffix>
+					<FeatherIcon name="x" class="w-3 h-3" />
+				</template>
+			</Button>
 			<FormControl
 				type="text"
 				v-model="filters.search"
@@ -290,7 +303,7 @@
 
 <script setup>
 import { ref, onMounted, computed, watch } from "vue"
-import { useRouter } from "vue-router"
+import { useRoute, useRouter } from "vue-router"
 import { 
 	frappeRequest, 
 	Button, 
@@ -306,14 +319,19 @@ import { Icon } from "@iconify/vue"
 import { dayjs } from "@/dayjs"
 import { useWindowSize } from "@/composables/useWindowSize"
 import UserFilter from "@/components/Controls/UserFilter/UserFilter.vue"
-import { loadInstanceListState, saveInstanceListState } from "@/stores/instanceList"
+import {
+	initialInstanceListState,
+	loadInstanceListState,
+	saveInstanceListState,
+} from "@/stores/instanceList"
 
 const { isMobile } = useWindowSize()
 
 const router = useRouter()
+const route = useRoute()
 const instances = ref([])
 const loading = ref(true)
-const saved = loadInstanceListState()
+const saved = initialInstanceListState(loadInstanceListState(), route.query)
 
 // Pagination state
 const limitStart = ref(saved.limitStart ?? 0)
@@ -334,6 +352,9 @@ const filters = ref({
 // the active task rows on the backend, so it travels as its own parameter.
 const initiatedBy = ref(saved.initiatedBy ?? null)
 const pendingActionBy = ref(saved.pendingActionBy ?? null)
+
+// The BPMN Process Model the list is narrowed to, set by the editor's "View Process Instances".
+const processModel = ref(saved.processModel ?? null)
 
 // Unified Context State
 const activeContext = ref(saved.activeContext ?? { doctype: null, docname: null })
@@ -366,9 +387,10 @@ const columns = computed(() => [
 ])
 
 watch(
-	[filters, initiatedBy, pendingActionBy, activeContext, limitStart, limitPageLength],
+	[filters, initiatedBy, pendingActionBy, activeContext, processModel, limitStart, limitPageLength],
 	() => {
 		saveInstanceListState({
+			processModel: processModel.value,
 			filters: filters.value,
 			initiatedBy: initiatedBy.value,
 			pendingActionBy: pendingActionBy.value,
@@ -379,6 +401,41 @@ watch(
 	},
 	{ deep: true },
 )
+
+// The URL carries the process model filter, so a reload or a shared link keeps it.
+watch(
+	processModel,
+	(model) => {
+		if ((route.query.process_model || null) === model) return
+		router.replace({ query: model ? { process_model: model } : {} })
+	},
+	{ immediate: true },
+)
+
+// Another "View Process Instances" click while the list is open starts it over for that model.
+watch(
+	() => route.query.process_model,
+	(model) => {
+		if (!model || model === processModel.value) return
+		resetFilters()
+		processModel.value = model
+		loadInstances()
+	},
+)
+
+function resetFilters() {
+	filters.value = { search: "", status: "" }
+	initiatedBy.value = null
+	pendingActionBy.value = null
+	activeContext.value = { doctype: null, docname: null }
+	contextQuery.value = ""
+	limitStart.value = 0
+}
+
+function clearProcessModel() {
+	processModel.value = null
+	applyFilters()
+}
 
 onMounted(async () => {
 	await loadInstances()
@@ -486,6 +543,9 @@ async function loadInstances() {
 		}
 		if (activeContext.value.docname) {
 			apiFilters.context_docname = activeContext.value.docname.value
+		}
+		if (processModel.value) {
+			apiFilters.process_model = processModel.value
 		}
 		if (initiatedBy.value?.value) {
 			apiFilters.initiated_by = initiatedBy.value.value
