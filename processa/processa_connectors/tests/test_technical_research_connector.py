@@ -35,7 +35,9 @@ class TestTechnicalResearchConnector(FrappeTestCase):
 		}
 		with patch(f"{MODULE}.fetch_url", return_value=page):
 			result = ops.read_page({"url": "https://example.com"}, {})
-		self.assertEqual((result["url"], result["status"], result["trimmed"]), ("https://example.com/final", 200, True))
+		self.assertEqual(
+			(result["url"], result["status"], result["trimmed"]), ("https://example.com/final", 200, True)
+		)
 		self.assertEqual(len(result["text"]), 12000)
 		self.assertTrue(result["text"].startswith("Hello & welcome w"))
 		self.assertNotIn("bad()", result["text"])
@@ -49,7 +51,9 @@ class TestTechnicalResearchConnector(FrappeTestCase):
 
 	def test_search_code_matches_ignoring_case_and_names_the_limit(self):
 		files = ["processa/processa/a.py", "processa/processa/b.py"]
-		contents = {path: {"ok": True, "path": path, "content": "x\nHas Memory_Search here\n" * 40} for path in files}
+		contents = {
+			path: {"ok": True, "path": path, "content": "x\nHas Memory_Search here\n" * 40} for path in files
+		}
 		with (
 			patch(f"{MODULE}.list_files", return_value=files),
 			patch(f"{MODULE}.read_text", side_effect=lambda path: contents[path]),
@@ -57,7 +61,9 @@ class TestTechnicalResearchConnector(FrappeTestCase):
 			result = ops.search_code({"text": "memory_search", "apps": "processa"}, {})
 		self.assertEqual(len(result["matches"]), 50)
 		self.assertEqual(result["stopped_by"], "matches")
-		self.assertEqual(result["matches"][0], {"path": files[0], "line": 2, "text": "Has Memory_Search here"})
+		self.assertEqual(
+			result["matches"][0], {"path": files[0], "line": 2, "text": "Has Memory_Search here"}
+		)
 
 	def test_search_code_stops_at_the_time_limit(self):
 		with (
@@ -71,7 +77,9 @@ class TestTechnicalResearchConnector(FrappeTestCase):
 		result = ops.search_code({"text": "def search_code(", "apps": "processa, frappe_agile"}, {})
 		self.assertIn(THIS_FILE, [match["path"] for match in result["matches"]])
 		for apps in ("frappe", "processa,erpnext", ""):
-			self.assertIn("processa, one_fm, frappe_agile", ops.search_code({"text": "x", "apps": apps}, {})["error"])
+			self.assertIn(
+				"processa, one_fm, frappe_agile", ops.search_code({"text": "x", "apps": apps}, {})["error"]
+			)
 
 	def test_read_code_file_trims_and_refuses_paths_outside_apps(self):
 		self.assertIn("def read_page(", ops.read_code_file({"path": THIS_FILE}, {})["content"])

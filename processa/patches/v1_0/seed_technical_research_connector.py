@@ -14,8 +14,21 @@ TECHNICAL_RESEARCH_CONNECTOR = {
 			"description": "A public web page as plain text. Internal addresses are refused.",
 			"executionType": "Python Handler",
 			"handlerPath": f"{HANDLER}.read_page",
-			"output": {"url": "The page URL", "status": "HTTP status", "text": "The page text", "trimmed": "True when the text was cut"},
-			"fields": [{"name": "url", "label": "URL", "type": "String", "required": True, "help": "The full URL of the page."}],
+			"output": {
+				"url": "The page URL",
+				"status": "HTTP status",
+				"text": "The page text",
+				"trimmed": "True when the text was cut",
+			},
+			"fields": [
+				{
+					"name": "url",
+					"label": "URL",
+					"type": "String",
+					"required": True,
+					"help": "The full URL of the page.",
+				}
+			],
 		},
 		{
 			"value": "search_code",
@@ -23,10 +36,25 @@ TECHNICAL_RESEARCH_CONNECTOR = {
 			"description": "Case-insensitive plain-text matches in processa, one_fm or frappe_agile: file path, line number and line.",
 			"executionType": "Python Handler",
 			"handlerPath": f"{HANDLER}.search_code",
-			"output": {"matches": "Path, line and text of each match", "stopped_by": "matches or time when the search was cut short"},
+			"output": {
+				"matches": "Path, line and text of each match",
+				"stopped_by": "matches or time when the search was cut short",
+			},
 			"fields": [
-				{"name": "text", "label": "Text", "type": "String", "required": True, "help": "The text to search for."},
-				{"name": "apps", "label": "Apps", "type": "String", "required": True, "help": "Comma-separated: processa, one_fm, frappe_agile."},
+				{
+					"name": "text",
+					"label": "Text",
+					"type": "String",
+					"required": True,
+					"help": "The text to search for.",
+				},
+				{
+					"name": "apps",
+					"label": "Apps",
+					"type": "String",
+					"required": True,
+					"help": "Comma-separated: processa, one_fm, frappe_agile.",
+				},
 			],
 		},
 		{
@@ -35,8 +63,20 @@ TECHNICAL_RESEARCH_CONNECTOR = {
 			"description": "The text of one file under apps/, from this site's checkout.",
 			"executionType": "Python Handler",
 			"handlerPath": f"{HANDLER}.read_code_file",
-			"output": {"path": "The file path", "content": "The file text", "trimmed": "True when the text was cut"},
-			"fields": [{"name": "path", "label": "Path", "type": "String", "required": True, "help": "Relative to the apps folder, as search_code returned it."}],
+			"output": {
+				"path": "The file path",
+				"content": "The file text",
+				"trimmed": "True when the text was cut",
+			},
+			"fields": [
+				{
+					"name": "path",
+					"label": "Path",
+					"type": "String",
+					"required": True,
+					"help": "Relative to the apps folder, as search_code returned it.",
+				}
+			],
 		},
 	],
 }
