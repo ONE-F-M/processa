@@ -330,7 +330,6 @@ processa.patches.v1_0.docu_settings_are_bounded #27-10-2026 Docu has one retry r
 processa.patches.v1_0.seed_docu_help_text_and_child_table_cases #27-10-2026 Docu Baseline gains a help text in description case and an edit to an existing child table case
 processa.patches.v1_0.docu_list_script_remembers_its_question #27-10-2026 Docu remembers the question it asked about a list script so the answer goes back to the list script stage instead of the generic clarifier, never asks which DocType when one is selected, and knows how to remove the Add button from a list
 processa.patches.v1_0.docu_list_script_offers_buttons #27-10-2026 Docu shows Yes, apply it and No, cancel buttons under a drafted list script: the stage reports an intent the chat renders options for
-processa.patches.v1_0.fill_doctype_change_approvers #27-10-2026 Pending Doctype Change Requests get the approvers table, resolved from the Process Doctypes tables
 processa.patches.v1_0.prosally_confirms_executable_or_not #29-10-2026 ProsAlly names whether a process is executable in its confirmation, draws a non-executable one with executable false, and reads the OneFM BPM approach reference skill
 processa.patches.v1_0.prosally_reads_dms_documents #29-10-2026 ProsAlly gets a read-only search_dms_documents tool over the Document Register, and its generate and modify stages read what it finds
 processa.patches.v1_0.prosally_asks_executable_or_not #01-11-2026 ProsAlly asks whether to draw a new or redrawn process as executable or non-executable, and confirms the kind the person chose
@@ -507,3 +506,4 @@ processa.patches.v1_0.testing_agent_checks_criteria_about_the_diff #07-12-2026 a
 processa.patches.v1_0.testing_agent_runs_the_prs_unit_tests #07-12-2026 the Testing Agent checks a unit-test criterion with the pull request's own tests (run_pr_tests)
 processa.patches.v1_0.error_logs_hide_request_credentials #07-12-2026 Error Logs already stored hide Authorization header values and GitHub tokens
 processa.patches.v1_0.technical_research_uses_http_operations #08-12-2026 Technical Research reads files, searches code and fetches pages through HTTP operations and the technical_research connector is removed
+processa.patches.v1_0.remove_doctype_change_request #08-12-2026 the Doctype Change Request doctype, its approvers table and their records are removed
