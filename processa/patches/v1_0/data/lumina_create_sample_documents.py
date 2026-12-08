@@ -41,6 +41,7 @@ def _create_sample_documents(frappe, _, task_data, result):
 		).encode()
 		created = []
 		errors = []
+		ignored_fields = []
 		for index, values in enumerate(documents):
 			values = {**{field: value for field, value in defaults.items() if meta.has_field(field)}, **values}
 			missing_fields = []
@@ -86,6 +87,13 @@ def _create_sample_documents(frappe, _, task_data, result):
 						child.db_insert()
 				else:
 					new_doc.insert()
+					ignored = [
+						df.fieldname
+						for df in meta.fields
+						if df.permlevel and df.fieldname in values and frappe.utils.cstr(new_doc.get(df.fieldname)) != frappe.utils.cstr(values[df.fieldname])
+					]
+					if ignored:
+						ignored_fields.append({"name": new_doc.name, "fields": ignored})
 					if submit:
 						new_doc.submit()
 				for pending in pending_files if direct else []:
@@ -98,6 +106,6 @@ def _create_sample_documents(frappe, _, task_data, result):
 			except Exception as e:
 				frappe.db.rollback(save_point=savepoint)
 				errors.append({"index": index, "error": str(e)})
-		result["output"] = {"doctype": doctype, "created": created, "errors": errors}
+		result["output"] = {"doctype": doctype, "created": created, "errors": errors, "ignored_fields": ignored_fields}
 
 _create_sample_documents(frappe, _, task_data, result)
