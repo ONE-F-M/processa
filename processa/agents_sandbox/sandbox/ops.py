@@ -54,6 +54,7 @@ from frappe.utils import cint
 from processa.ai_agent_observability.observability import SUB_CALL_TURN_FLAG
 from processa.ai_agent_skills.tools.shape_tools import BudgetExceeded
 from processa.agents_sandbox.sandbox import session as sessions
+from processa.agents_sandbox.sandbox.fast_actions import FAST_ACTION_ARGS, JSON_ARGS, NEEDS_RUN_ID, OPTIONAL_ARGS, SPEC_TOOL_ACTIONS
 from processa.agents_sandbox.sandbox import supervisor
 from processa.agents_sandbox.doctype.agent_sandbox_run.agent_sandbox_run import bounded_error
 
@@ -915,9 +916,6 @@ def test_password_for(run_id: str) -> str:
 	digest = hmac.new(secret, f"testing-agent-test-password:{run_id}".encode(), hashlib.sha256).digest()
 	return base64.urlsafe_b64encode(digest).decode().rstrip("=")[:24]
 NO_AUTO_RETRY_ACTIONS = frozenset({"prepare_site", "checkout_pr_head", "run_specs", "run_specs_on_base", "upload_videos", "run_command"})
-# Fast spec tools exist only in a sandbox Job session (the HTTP /tool_call path does not know them). A page capture can take
-# up to 60 seconds in the sandbox, so its answer is waited for longer than the 60 seconds every other fast tool gets.
-SPEC_TOOL_ACTIONS = frozenset({"write_spec", "browser_snapshot", "trigger_job", "seed_docs", "seed_context"})
 SPEC_WAIT_SECONDS = {"browser_snapshot": 90}
 
 
@@ -934,19 +932,6 @@ def _slow_action_in_session(run, action: str, payload: dict, args: dict, needs_b
 	)
 
 
-# The fast Testing Agent actions a map can call as a connector operation: what each takes besides the shared fields. A list or
-# object may arrive as JSON text, since a map field is text.
-FAST_ACTION_ARGS = {
-	"write_spec": ("file", "content"),
-	"browser_snapshot": ("url", "role"),
-	"trigger_job": ("method",),
-	"seed_docs": ("docs",),
-	"seed_context": ("doctypes",),
-}
-_NEEDS_RUN_ID = frozenset(FAST_ACTION_ARGS) - {"trigger_job"}
-_JSON_ARGS = frozenset({"docs", "doctypes"})
-
-
 def _dispatch_fast_action(params: dict, ctx: dict, action: str) -> dict | None:
 	"""A fast action called from a map: one round trip to the Job session, answered within the fast wait, and returned as the
 	step's output (nothing parks). An eval gets dry-run text, like the slow operations. The run id comes from the map."""
@@ -960,15 +945,17 @@ def _dispatch_fast_action(params: dict, ctx: dict, action: str) -> dict | None:
 	args = {}
 	for name in FAST_ACTION_ARGS[action]:
 		value = params.get(name)
-		if name in _JSON_ARGS and isinstance(value, str):
+		if name in JSON_ARGS and isinstance(value, str) and value.strip():
 			try:
 				value = json.loads(value)
 			except ValueError:
-				raise AgentSandboxError(f"{name} must be a JSON list.") from None
+				raise AgentSandboxError(f"{name} must be valid JSON.") from None
 		if value in (None, "", []):
+			if name in OPTIONAL_ARGS.get(action, ()):
+				continue
 			raise AgentSandboxError(f"{action} needs {name}.")
 		args[name] = value
-	if action in _NEEDS_RUN_ID:
+	if action in NEEDS_RUN_ID:
 		run_id = (params.get("run_id") or "").strip()
 		if not run_id:
 			raise AgentSandboxError(f"{action} needs run_id.")
