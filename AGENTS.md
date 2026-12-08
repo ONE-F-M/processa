@@ -104,6 +104,6 @@ bench --site <site> run-tests --app processa --failfast
 ## Branches and commits
 
 - One branch per work item, named after it (for example `WI-000768`). The PR targets the branch the work item names.
-- Conventional commit subjects with the work item id: `feat(WI-000768): ...`, `fix(WI-000771): ...`. The "Check commit titles" step in `.github/workflows/linter.yml` runs commitlint with `commitlint.config.js`, which only checks for a known lower-case type and a non-empty subject. The work item id in the scope is team convention; no check enforces it.
+- Conventional commit subjects and pull request titles with no work item id: `feat: ...`, `fix: ...`. The branch name and the pull request body carry the id. The "Check commit titles" step in `.github/workflows/linter.yml` runs commitlint with `commitlint.config.js`, which only checks for a known lower-case type and a non-empty subject.
 - Keep a branch to its work item. A documentation change touches no CI or runtime file.
 - Open PRs only through `.claude/open-pr-via-github-app.sh`; see `CLAUDE.md`.
