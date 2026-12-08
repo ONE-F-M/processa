@@ -507,3 +507,4 @@ processa.patches.v1_0.testing_agent_checks_criteria_about_the_diff #07-12-2026 a
 processa.patches.v1_0.testing_agent_runs_the_prs_unit_tests #07-12-2026 the Testing Agent checks a unit-test criterion with the pull request's own tests (run_pr_tests)
 processa.patches.v1_0.error_logs_hide_request_credentials #07-12-2026 Error Logs already stored hide Authorization header values and GitHub tokens
 processa.patches.v1_0.technical_research_uses_http_operations #08-12-2026 Technical Research reads files, searches code and fetches pages through HTTP operations and the technical_research connector is removed
+processa.patches.v1_0.add_feedback_review_next_run_time #08-12-2026 the AI Feedback Review - Next Run Time Server Script for the feedback handling map's review timer
