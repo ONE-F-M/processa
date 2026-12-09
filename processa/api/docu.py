@@ -45,6 +45,7 @@ from processa.ai_agent_security.code_checks.client_script_validator import (
 	validate_form_script,
 	validate_list_view_script,
 )
+from processa.api import docu_placement
 from processa.api.common import parse_json_or_passthrough, shape_reply
 from processa.utils.session import as_user
 
@@ -246,6 +247,9 @@ def preview_doctype(ir: str) -> dict:
 			"Adds {0} new field(s) to the standard DocType “{1}” as Custom Fields. "
 			"Existing fields are untouched.{2}").format(len(new_fields), name, child_note)
 
+	if exists:
+		docu_placement.note_preview(out, name, fields, list(frappe.get_meta(name).fields), _reconciles_in_place(name))
+
 	changes = _child_table_changes(name, fields)
 	out["child_changes"] = [{"table": c["table"], "lines": _describe_child_change(c["diff"])} for c in changes]
 	out["child_tables_preview"] = _child_table_previews(
@@ -386,6 +390,7 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 	if customizes:
 		recreate = _refused_type_changes(name, fields)
 
+	live_before = list(frappe.get_meta(name).fields) if frappe.db.exists("DocType", name) else []
 	child_tables: list[str] = []
 	skipped: list[dict] = []
 	try:
@@ -414,6 +419,7 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 		frappe.log_error(title=f"Docu apply_doctype failed ({name})", message=frappe.get_traceback())
 		frappe.throw(_("Could not apply the form: {0}").format(frappe.get_traceback().splitlines()[-1]))
 
+	placements = docu_placement.applied_placements(name, fields, live_before, _reconciles_in_place(name)) if live_before else []
 	return {
 		"name": name,
 		"action": action,
@@ -421,6 +427,7 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 		"child_tables": child_tables,
 		"url": f"/app/{frappe.scrub(name).replace('_', '-')}",
 		"notes": warnings
+		+ placements
 		+ [
 			_("{0} was not added: {1} already has a field labelled {0} ({2}). Use that field instead.").format(
 				d["label"], name, d["existing"]
@@ -998,6 +1005,7 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 				index_changes[fieldname] = want_index
 				changed = True
 
+	docu_placement.place_new_fields(new_fields, fields, live_meta.fields)
 	if not changed:
 		return "unchanged"
 
@@ -1044,11 +1052,6 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 	new_fields: list = []
 	# (fieldname, prop) → desired value, for edits to already-present fields.
 	desired: dict = {}
-	# The most recent already-present field seen while walking the IR in order.
-	# A brand-new field is positioned right after it (Custom Field ``insert_after``)
-	# so IR order is honoured — e.g. a field inserted "before footer" lands after
-	# whatever precedes footer, rather than being appended at the end.
-	last_existing: str | None = None
 	index_changes: dict = {}
 
 	for field in fields:
@@ -1059,12 +1062,8 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 			continue
 		df = existing.get(fieldname)
 		if df is None:
-			payload = _docfield_dict(field, len(new_fields) + 1)
-			if last_existing:
-				payload["insert_after"] = last_existing
-			new_fields.append(payload)
+			new_fields.append(_docfield_dict(field, len(new_fields) + 1))
 		else:
-			last_existing = fieldname
 			for prop in docfield_properties:
 				if prop == "idx" or prop not in field:
 					continue
@@ -1076,6 +1075,7 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 			if want_index is not None:
 				index_changes[fieldname] = want_index
 
+	docu_placement.place_new_fields(new_fields, fields, meta.fields)  # IR order is honoured
 	if not new_fields and not desired and not index_changes:
 		return "unchanged"
 
