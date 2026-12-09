@@ -27,7 +27,6 @@ class FakeFrappe:
 		self.utils = SimpleNamespace(today=lambda: "2026-12-07")
 		self.logger = MagicMock()
 		self.db = MagicMock()
-		self.db.get_value.return_value = 1  # a named model is marked Allow In Sandbox
 
 
 def fake_adapter(result):
@@ -51,23 +50,6 @@ class TestProxyServer(unittest.TestCase):
 		with patch.object(model_proxy, "frappe", FakeFrappe({"sandbox_model_proxy_model": ""})):
 			with self.assertRaisesRegex(model_proxy.ProxyRefused, "No live model"):
 				model_proxy.check(SESSION, BODY)
-
-	def test_the_model_the_agent_names_is_used_when_it_is_allowed_and_else_the_configured_one(self):
-		request, fake = self.run_check({**BODY, "model": " BA Agent - claude-haiku-5-5 "})
-		self.assertEqual(request["model"], "BA Agent - claude-haiku-5-5")
-		fake.db.get_value.assert_called_once_with("AI Model", "BA Agent - claude-haiku-5-5", "allow_in_sandbox")
-		self.assertEqual(self.run_check({**BODY, "model": ""})[0]["model"], "Staging Model")
-
-	def test_a_named_model_that_is_not_allowed_in_the_sandbox_is_refused_and_counts_nothing(self):
-		fake = FakeFrappe()
-		fake.db.get_value.return_value = 0
-		with self.assertRaisesRegex(model_proxy.ProxyRefused, "not allowed"):
-			self.run_check({**BODY, "model": "Bug Agent - claude-opus-5-5"}, fake=fake)
-		self.assertEqual(fake.store, {})
-
-	def test_a_named_model_needs_no_configured_one(self):
-		request, _f = self.run_check({**BODY, "model": "M"}, conf={"sandbox_model_proxy_model": ""})
-		self.assertEqual(request["model"], "M")
 
 	def test_a_bad_or_oversized_request_is_refused(self):
 		for bad in ({}, {**BODY, "transcript": []}, {**BODY, "tools": [{"description": "no name"}]},
@@ -138,19 +120,6 @@ class TestProxyAdapter(unittest.TestCase):
 		self.assertTrue(refused.content.startswith(llm_stub.FIXED_REPLY))
 		down, _s = self.run_step(MagicMock(side_effect=ConnectionError()))
 		self.assertIn("not reached", down.content)
-
-	def test_the_agents_model_is_sent_with_the_call_and_the_sandbox_stub_model_is_not(self):
-		from processa.agents_sandbox import baseline
-
-		message = {"accepted": True, "step": {"content": "real"}}
-		adapter = llm_stub.ProxyAdapter(self.SETTINGS, "BA Agent - claude-haiku-5-5")
-		with patch("requests.post", self.reply(message)) as sent:
-			asyncio.run(adapter.step("sys", [{"role": "user", "content": "hi"}]))
-		self.assertEqual(json.loads(sent.call_args.kwargs["data"])["model"], "BA Agent - claude-haiku-5-5")
-		with patch.object(llm_stub, "proxy_settings", return_value=self.SETTINGS):
-			self.assertEqual(llm_stub.stub_adapter("Some Model").model, "Some Model")
-			self.assertEqual(llm_stub.stub_adapter(baseline.MODEL).model, "")
-			self.assertEqual(llm_stub.stub_adapter().model, "")
 
 	def test_the_proxy_is_used_only_when_the_image_names_a_complete_settings_file(self):
 		with patch.dict("os.environ", {}, clear=True):

@@ -1,5 +1,5 @@
-"""Load a process map fetched from the BA site into this (sandbox) site: save the map, import the records it references, and keep each
-agent's own model name, as a switched-off AI Model of the sandbox's stub provider, so nothing refers to a provider or key the sandbox lacks."""
+"""Load a process map fetched from the BA site into this (sandbox) site: save the map, import the records it references, and point every
+agent at the sandbox's own stub model so nothing refers to a provider or key the sandbox lacks."""
 
 import json
 
@@ -9,16 +9,10 @@ from processa.agents_sandbox import baseline
 
 
 def repoint(config: dict) -> dict:
-	"""The config with each agent configuration on the stub provider, in Draft, keeping its model name (the sandbox model if it names none)."""
+	"""The config with each agent configuration set to the sandbox model, in Draft, so no provider credential is needed."""
 	for record in config.get("agent_configurations") or []:
-		record.update({"ai_provider": baseline.PROVIDER, "ai_model": record.get("ai_model") or baseline.MODEL, "lifecycle_status": "Draft"})
+		record.update({"ai_provider": baseline.PROVIDER, "ai_model": baseline.MODEL, "lifecycle_status": "Draft"})
 	return config
-
-
-def ensure_models(config: dict) -> int:
-	"""Create each model name the agents use that this site lacks, switched off, on the stub provider and with no key; how many were made."""
-	names = {r.get("ai_model") for r in config.get("agent_configurations") or [] if r.get("ai_model")}
-	return sum(baseline._make("AI Model", name, {"model_name": name, "provider": baseline.PROVIDER, "enable_model": 0}) for name in sorted(names))
 
 
 def load(payload: dict) -> dict:
@@ -30,9 +24,7 @@ def load(payload: dict) -> dict:
 		return {"error": "xml and config are required."}
 	saved = import_bpmn(payload["xml"], payload.get("title"), baseline.PROCESS) or {}
 	name = saved.get("name") or saved.get("model_name")
-	config = repoint(payload["config"])
-	ensure_models(config)
-	imported = import_bpmn_config(json.dumps(config), name) or {}
+	imported = import_bpmn_config(json.dumps(repoint(payload["config"])), name) or {}
 	frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit -- the tool is one request; what it loaded must outlive it
 	return {
 		"model": name,

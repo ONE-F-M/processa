@@ -57,35 +57,23 @@ class TestFetch(unittest.TestCase):
 
 
 class TestLoader(unittest.TestCase):
-	def test_every_agent_goes_to_the_stub_provider_in_draft_and_keeps_its_own_model_name(self):
+	def test_every_agent_is_pointed_at_the_sandbox_model_in_draft(self):
 		config = map_loader.repoint({"agent_configurations": [{"name": "A", "ai_model": "Claude Opus", "ai_provider": "Anthropic",
-			"lifecycle_status": "Active"}, {"name": "B", "lifecycle_status": "Active"}], "server_scripts": [{"name": "S"}]})
-		self.assertEqual(config["agent_configurations"][0], {"name": "A", "ai_model": "Claude Opus", "ai_provider": baseline.PROVIDER,
+			"lifecycle_status": "Active"}], "server_scripts": [{"name": "S"}]})
+		self.assertEqual(config["agent_configurations"][0], {"name": "A", "ai_model": baseline.MODEL, "ai_provider": baseline.PROVIDER,
 			"lifecycle_status": "Draft"})
-		self.assertEqual(config["agent_configurations"][1]["ai_model"], baseline.MODEL)  # no model named: the sandbox's own
 		self.assertEqual(config["server_scripts"], [{"name": "S"}])
 		self.assertEqual(map_loader.repoint({}), {})
-
-	def test_each_model_name_is_made_once_switched_off_on_the_stub_provider(self):
-		made = MagicMock(return_value=1)
-		config = {"agent_configurations": [{"ai_model": "M1"}, {"ai_model": "M2"}, {"ai_model": "M1"}, {"name": "no model"}]}
-		with patch.object(baseline, "_make", made):
-			self.assertEqual(map_loader.ensure_models(config), 2)
-		self.assertEqual([c.args[1] for c in made.call_args_list], ["M1", "M2"])
-		self.assertEqual(made.call_args_list[0].args[2], {"model_name": "M1", "provider": baseline.PROVIDER, "enable_model": 0})
-		with patch.object(baseline, "_make", made):
-			self.assertEqual(map_loader.ensure_models({}), 0)
 
 	def test_load_saves_the_map_under_the_test_process_imports_the_repointed_records_and_reports(self):
 		save = MagicMock(return_value={"name": "MAP-9"})
 		imp = MagicMock(return_value={"created": [{"name": "A"}], "skipped": [], "failed": [{"name": "B", "reason": "x"}],
 			"needs_confirmation": [{"name": "C", "type": "Server Script", "incoming_data": {"big": 1}}]})
 		with patch("processa.api.process_maps.import_bpmn", save), patch("processa.api.config_export_import.import_bpmn_config", imp), \
-				patch.object(map_loader, "frappe", MagicMock()), patch.object(baseline, "_make", MagicMock(return_value=1)) as made:
+				patch.object(map_loader, "frappe", MagicMock()):
 			out = map_loader.load({"xml": "<x/>", "title": "Leave", "config": {"agent_configurations": [{"name": "A", "ai_model": "M"}]}})
 		save.assert_called_once_with("<x/>", "Leave", baseline.PROCESS)
-		made.assert_called_once()
-		self.assertIn('"ai_model": "M"', imp.call_args.args[0])
+		self.assertIn(baseline.MODEL, imp.call_args.args[0])
 		self.assertEqual(imp.call_args.args[1], "MAP-9")
 		self.assertEqual(out["model"], "MAP-9")
 		self.assertEqual(out["failed"][0]["name"], "B")
