@@ -419,6 +419,15 @@ GOOGLE_CONNECTORS = \
                                       '"title_ar": …, "intro": …, "sections": {"Purpose": …, '
                                       '"الغرض": …}, "items": [{"en": …, "ar": …}]}. Rows are '
                                       'added to the numbered table to fit the items.'},
+                             {'name': 'screenshots',
+                              'label': 'Step screenshots (JSON)',
+                              'type': 'Text',
+                              'required': False,
+                              'help': 'Leave blank for no screenshots. To put one under each step that '
+                                      'names a route: {"target_app": "", "git_branch": "", "run_id": "", '
+                                      '"role": "", "session": ""}, the same values the sandbox step '
+                                      '"Prepare the test site" used. Each picture is taken on the sandbox '
+                                      'test site, with the element the step names boxed and numbered.'},
                              {'name': 'failIfUnmatched',
                               'label': 'Fail if a target is not found',
                               'type': 'Boolean',

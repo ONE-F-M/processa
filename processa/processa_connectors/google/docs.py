@@ -99,6 +99,12 @@ _APPROVAL_ANCHOR = re.compile(r"development\s*&\s*approval\s+authority", re.I)
 _ARABIC = re.compile(r"[؀-ۿ]")
 
 
+# What a Manual's screenshot row says until a screenshot replaces it.
+SCREENSHOT_PLACEHOLDER = "Add annotated screenshot here"
+# The width of the Manual's merged row inside the page margins.
+SCREENSHOT_WIDTH_PT = 520
+
+
 def _arabic_indic(number: int) -> str:
 	"""1 -> '١'. Every row is numbered in both scripts."""
 	return "".join(chr(0x0660 + int(digit)) for digit in str(number))
@@ -446,7 +452,66 @@ def fill_branded_template(document_id: str, content: dict) -> dict:
 
 	if requests:
 		batch_update(document_id, requests)
+	if layout and any("screenshot" in item or "screenshot_error" in item for item in items):
+		_fill_screenshot_rows(document_id, items, report)
 	return report
+
+
+def _fill_screenshot_rows(document_id, items, report):
+	"""Put each step's screenshot in the merged row under it, replacing what the row held.
+
+	A step with no screenshot, or one Docs cannot fetch, gets the placeholder and is listed in unmatched.
+	"""
+	from googleapiclient.errors import HttpError
+
+	# The text writes moved every index, so the rows are read again.
+	layout = _find_item_table(get_document(document_id))
+	rows = _rows(layout["table"])
+	segment = layout.get("segment") or ""
+	placed = 0
+	# Bottom-up: a write only moves the indices after it.
+	for offset in range(len(items) - 1, -1, -1):
+		item = items[offset]
+		wanted = "screenshot" in item or "screenshot_error" in item
+		row_index = layout["start_row"] + offset * layout["stride"] + 1
+		if layout["stride"] < 2 or row_index >= len(rows):
+			if wanted:
+				report["unmatched"].append(f"screenshot:{offset + 1}:no screenshot row in this template")
+			continue
+		cell = _cells(rows[row_index])[0]
+		span = _cell_text_range(cell)
+		# A step that asks for no screenshot is left alone unless its row still shows an earlier step's picture.
+		if not wanted and not (span and not _cell_text(cell)):
+			continue
+		index = span[0] if span else _cell_insert_index(cell)
+		clear = []
+		if span:
+			clear = [
+				{"deleteContentRange": {"range": {"startIndex": index, "endIndex": span[1], "segmentId": segment}}}
+			]
+		location = {"index": index, "segmentId": segment}
+		error = str(item.get("screenshot_error") or "no screenshot was captured")
+		if item.get("screenshot"):
+			image = {
+				"insertInlineImage": {
+					"location": location,
+					"uri": str(item["screenshot"]),
+					"objectSize": {"width": {"magnitude": SCREENSHOT_WIDTH_PT, "unit": "PT"}},
+				}
+			}
+			try:
+				batch_update(document_id, [*clear, image])
+				placed += 1
+				if item.get("screenshot_error"):
+					report["unmatched"].append(f"screenshot:{offset + 1}:{item['screenshot_error']}")
+				continue
+			except HttpError as exc:
+				error = f"Google Docs could not place the image: {exc.reason}"
+		if wanted:
+			report["unmatched"].append(f"screenshot:{offset + 1}:{error}")
+		if _cell_text(cell) != SCREENSHOT_PLACEHOLDER:
+			batch_update(document_id, [*clear, {"insertText": {"location": location, "text": SCREENSHOT_PLACEHOLDER}}])
+	report["filled"]["screenshots"] = placed
 
 
 def _reset_row_merges(document_id, layout, stride, table_location, stop):
