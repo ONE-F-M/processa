@@ -87,7 +87,13 @@ def _execution_status(session) -> dict:
 
 
 def _idle_seconds(session) -> float:
-	last = frappe.db.get_value(sessions.COMMAND, {"session": session.name}, "creation", order_by="creation desc")
+	"""Seconds since the session last did anything. It is busy, so 0, while a command still waits for its result: a spec run with video outlasts the idle limit."""
+	if frappe.db.exists(sessions.COMMAND, {"session": session.name, "state": ["in", ["pending", "delivered"]]}):
+		return 0
+	finished = frappe.db.get_value(
+		sessions.COMMAND, {"session": session.name, "done_at": ["is", "set"]}, "done_at", order_by="done_at desc"
+	)
+	last = finished or frappe.db.get_value(sessions.COMMAND, {"session": session.name}, "creation", order_by="creation desc")
 	return _seconds_since(last or session.registered_at or session.started_at)
 
 
