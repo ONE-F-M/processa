@@ -246,6 +246,11 @@ def preview_doctype(ir: str) -> dict:
 			"Adds {0} new field(s) to the standard DocType “{1}” as Custom Fields. "
 			"Existing fields are untouched.{2}").format(len(new_fields), name, child_note)
 
+	if exists:
+		out["placements"] = _preview_placements(name, fields)
+		if out["placements"]:
+			out["summary"] += " " + " ".join(out["placements"])
+
 	changes = _child_table_changes(name, fields)
 	out["child_changes"] = [{"table": c["table"], "lines": _describe_child_change(c["diff"])} for c in changes]
 	out["child_tables_preview"] = _child_table_previews(
@@ -386,6 +391,9 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 	if customizes:
 		recreate = _refused_type_changes(name, fields)
 
+	existed = bool(frappe.db.exists("DocType", name))
+	live_before = list(frappe.get_meta(name).fields) if existed else []
+
 	child_tables: list[str] = []
 	skipped: list[dict] = []
 	try:
@@ -414,13 +422,16 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 		frappe.log_error(title=f"Docu apply_doctype failed ({name})", message=frappe.get_traceback())
 		frappe.throw(_("Could not apply the form: {0}").format(frappe.get_traceback().splitlines()[-1]))
 
+	placements = _applied_placements(name, fields, live_before) if existed else []
 	return {
 		"name": name,
 		"action": action,
+		"placements": placements,
 		"is_child_table": bool(is_child),
 		"child_tables": child_tables,
 		"url": f"/app/{frappe.scrub(name).replace('_', '-')}",
 		"notes": warnings
+		+ placements
 		+ [
 			_("{0} was not added: {1} already has a field labelled {0} ({2}). Use that field instead.").format(
 				d["label"], name, d["existing"]
@@ -920,6 +931,246 @@ def _reconcile_owned_doctype(name: str, fields: list, settings: dict = None, per
 	return "updated"
 
 
+_SECTION_TYPES = ("Section Break", "Tab Break")
+
+
+def _creates(fields: list, live) -> set:
+	"""Fieldnames of the IR's real fields that the DocType does not have yet."""
+	have = {d.fieldname for d in live if d.fieldname}
+	out = set()
+	for f in fields:
+		if not isinstance(f, dict) or f.get("fieldtype") in _LAYOUT_FIELDTYPES:
+			continue
+		fn = (f.get("fieldname") or "").strip()
+		if fn and fn not in RESERVED_FIELDNAMES and fn not in have:
+			out.add(fn)
+	return out
+
+
+def _new_field_anchors(fields: list, live, creates: set) -> dict:
+	"""``{new fieldname: insert_after}`` in IR order; the value is None when nothing precedes the field.
+
+	The anchor is the previous IR field that is already on the form (a live Section Break counts) or is
+	created just before, so a field first in a section lands after that section's own break and not after
+	the last field of the section above it.
+	"""
+	live_names = {d.fieldname for d in live if d.fieldname}
+	anchors: dict = {}
+	prev = None
+	for f in _uniquify_fieldnames(fields, live):
+		fn = f.get("fieldname") or ""
+		if fn in live_names:
+			prev = fn
+		elif fn in creates:
+			anchors[fn] = prev
+			prev = fn
+	return anchors
+
+
+def _set_insert_after(new_fields: list, anchors: dict, live) -> None:
+	"""Set insert_after on each Custom Field payload; with no previous field it goes after the first live field."""
+	first = next((d.fieldname for d in live if d.fieldname), None)
+	for payload in new_fields:
+		after = anchors.get(payload.get("fieldname")) or first
+		if after:
+			payload["insert_after"] = after
+
+
+def _simulate_order(live, fields: list, anchors: dict) -> list:
+	"""The form's rows as ``{fieldname, fieldtype, label}`` once the new fields sit after their anchors."""
+	rows = [{"fieldname": d.fieldname or "", "fieldtype": d.fieldtype or "", "label": d.label or ""} for d in live]
+	first = rows[0]["fieldname"] if rows else None
+	by_name = {f.get("fieldname"): f for f in _uniquify_fieldnames(fields, live)}
+	for fn, anchor in anchors.items():
+		f = by_name.get(fn) or {}
+		new = {"fieldname": fn, "fieldtype": f.get("fieldtype") or "Data", "label": f.get("label") or ""}
+		target = anchor or first
+		at = next((i for i, r in enumerate(rows) if r["fieldname"] == target), -1)
+		rows.insert(at + 1, new)
+	return rows
+
+
+def describe_field_placement(rows: list, fieldname: str) -> str:
+	"""Say where a field sits: its section by label, the field before it and the field after it.
+
+	Computed from the field order. Column breaks are not neighbours; a section or tab break ends the section.
+	"""
+	order = [(r.get("fieldname") or "", r.get("fieldtype") or "", r.get("label") or "") for r in rows]
+	at = next((i for i, r in enumerate(order) if r[0] == fieldname), None)
+	if at is None:
+		return ""
+	label = order[at][2] or fieldname
+	prev = nxt = None
+	section = _("the top section")
+	for name, ftype, flabel in reversed(order[:at]):
+		if ftype in _SECTION_TYPES:
+			section = _("the {0} section").format(flabel) if flabel else _("an unlabelled section")
+			break
+		if prev is None and ftype not in _LAYOUT_FIELDTYPES:
+			prev = flabel or name
+	for name, ftype, flabel in order[at + 1 :]:
+		if ftype in _SECTION_TYPES:
+			break
+		if ftype not in _LAYOUT_FIELDTYPES:
+			nxt = flabel or name
+			break
+	if prev and nxt:
+		return _("Added {0} in {1}, after {2} and before {3}.").format(label, section, prev, nxt)
+	if nxt:
+		return _("Added {0} first in {1}, before {2}.").format(label, section, nxt)
+	if prev:
+		return _("Added {0} last in {1}, after {2}.").format(label, section, prev)
+	return _("Added {0} as the only field in {1}.").format(label, section)
+
+
+def _placement_shortfall(rows: list, fieldname: str, anchor) -> str:
+	"""A sentence saying the field is not where the request put it, or empty when it is."""
+	names = [r.get("fieldname") or "" for r in rows]
+	at = names.index(fieldname)
+	before = names[at - 1] if at else None
+	if before == anchor:
+		return ""
+	if anchor is None:
+		return " " + _("I could not put it first on the form, so this is where it went.")
+	label = next(((r.get("label") or anchor) for r in rows if r.get("fieldname") == anchor), anchor)
+	return " " + _("I could not put it right after {0}, so this is where it went.").format(label)
+
+
+def _placement_lines(rows: list, anchors: dict, in_place: bool) -> list:
+	"""One computed sentence per new field; a DocType rebuilt in place keeps the IR order, so it needs no shortfall note."""
+	lines = []
+	for fieldname, anchor in anchors.items():
+		text = describe_field_placement(rows, fieldname)
+		if text:
+			lines.append(text if in_place else text + _placement_shortfall(rows, fieldname, anchor))
+	return lines
+
+
+def _applied_placements(name: str, fields: list, live_before) -> list:
+	"""Where each field this change added now sits, read from the form's real field order."""
+	try:
+		frappe.clear_cache(doctype=name)
+		rows = list(frappe.get_meta(name).fields)
+		have = {d.fieldname for d in rows}
+		anchors = _new_field_anchors(fields, live_before, _creates(fields, live_before) & have)
+		return _placement_lines(rows, anchors, _reconciles_in_place(name))
+	except Exception:
+		frappe.log_error(title=f"Docu placement text failed ({name})", message=frappe.get_traceback())
+		return []
+
+
+def _preview_placements(name: str, fields: list) -> list:
+	"""Where each new field will sit if the change is applied."""
+	try:
+		live = list(frappe.get_meta(name).fields)
+		anchors = _new_field_anchors(fields, live, _creates(fields, live))
+		if not anchors:
+			return []
+		in_place = _reconciles_in_place(name)
+		rows = _uniquify_fieldnames(fields, live) if in_place else _simulate_order(live, fields, anchors)
+		return _placement_lines(rows, anchors, in_place)
+	except Exception:
+		frappe.log_error(title=f"Docu placement preview failed ({name})", message=frappe.get_traceback())
+		return []
+
+
+_STATUS_WORDS = {0: "Draft", 1: "Submitted", 2: "Cancelled"}
+
+
+def _doctype_named_in(message: str, open_doctype: str) -> str:
+	"""The DocType a message names, or "" when it names none; an unknown quoted name is returned as written."""
+	text = message or ""
+	names = [n for n in frappe.get_all("DocType", pluck="name") if len(n) >= 3 and not n.lower().startswith("workflow")]
+	for flags in (0, _re.IGNORECASE) if not open_doctype else (0,):
+		found = [n for n in names if _re.search(r"(?<!\w)" + _re.escape(n) + r"(?!\w)", text, flags)]
+		if found:
+			return max(found, key=len)
+	quoted = _re.search(r"[\"\u201c']([^\"\u201d']{2,60})[\"\u201d']|(?:called|named)\s+([A-Za-z][\w ]{1,59}?)\s*(?:[?.!,]|$)", text)
+	if quoted:
+		return (quoted.group(1) or quoted.group(2) or "").strip()
+	if not open_doctype:
+		bare = _re.search(r"(?:doctype|form)\s+([A-Za-z][\w ]{1,59}?)\s*(?:[?.!,]|\b(?:have|has|got|use|uses)\b|$)", text, _re.IGNORECASE)
+		if bare:
+			return bare.group(1).strip()
+	return ""
+
+
+def doctype_for_workflow_question(open_doctype: str, message: str) -> str:
+	"""The DocType the question is about: the one named in the message, else the open one."""
+	open_doctype = (open_doctype or "").strip()
+	return _doctype_named_in(message, open_doctype) or open_doctype
+
+
+def read_doctype_workflows(doctype: str) -> dict:
+	"""Read-only: every workflow on a DocType with its states and transitions, for the person asking.
+
+	Throws a permission error without read access to Workflow or to the DocType, and an error naming the
+	DocType when it does not exist. It never creates or changes a workflow.
+	"""
+	doctype = (doctype or "").strip()
+	user = _requesting_user()
+	frappe.has_permission("Workflow", "read", user=user, throw=True)
+	if not doctype:
+		frappe.throw(_("Which DocType do you mean? Open it on the step, or give its name."))
+	if not frappe.db.exists("DocType", doctype):
+		frappe.throw(_("DocType {0} does not exist on this site.").format(doctype))
+	frappe.has_permission(doctype, "read", user=user, throw=True)
+	workflows = []
+	for wf_name in frappe.get_all("Workflow", filters={"document_type": doctype}, pluck="name", order_by="is_active desc, name asc"):
+		wf = frappe.get_doc("Workflow", wf_name)
+		workflows.append(
+			{
+				"name": wf.name,
+				"active": bool(cint(wf.is_active)),
+				"states": [
+					{"state": s.state, "doc_status": cint(s.doc_status), "allow_edit": s.allow_edit} for s in wf.states
+				],
+				"transitions": [
+					{"state": t.state, "action": t.action, "next_state": t.next_state, "allowed": t.allowed}
+					for t in wf.transitions
+				],
+			}
+		)
+	return {"doctype": doctype, "workflows": workflows}
+
+
+def workflow_reply(result: dict) -> str:
+	"""The reply for a read_doctype_workflows result, written from the result alone."""
+	doctype, workflows = result["doctype"], result["workflows"]
+	if not workflows:
+		return _(
+			"I checked this site, and {0} has no workflow. Docu does not create workflows, but Logix can: "
+			"shall I hand this over to Logix to create one for {0}?"
+		).format(doctype)
+	if len(workflows) == 1:
+		lines = [_("{0} has one workflow on this site.").format(doctype)]
+	else:
+		lines = [_("{0} has {1} workflows on this site; the active one is marked.").format(doctype, len(workflows))]
+	for wf in workflows:
+		lines.append("")
+		lines.append("**{0}** ({1})".format(wf["name"], _("active") if wf["active"] else _("not active")))
+		lines.append(_("States:"))
+		for s in wf["states"]:
+			lines.append(
+				"- {0}: {1}; {2}".format(
+					s["state"],
+					_(_STATUS_WORDS.get(s["doc_status"], str(s["doc_status"]))),
+					_("roles that can edit: {0}").format(s["allow_edit"] or _("none")),
+				)
+			)
+		lines.append(_("Transitions:"))
+		for t in wf["transitions"]:
+			lines.append(
+				"- {0} \u2192 {1} \u2192 {2}; {3}".format(
+					t["state"],
+					t["action"],
+					t["next_state"],
+					_("allowed roles: {0}").format(t["allowed"] or _("none")),
+				)
+			)
+	return "\n".join(lines)
+
+
 def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 	"""Apply Docu IR field changes to a STANDARD DocType via Customize Form.
 
@@ -998,6 +1249,10 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 				index_changes[fieldname] = want_index
 				changed = True
 
+	_set_insert_after(
+		new_fields, _new_field_anchors(fields, live_meta.fields, {p.get("fieldname") for p in new_fields}), live_meta.fields
+	)
+
 	if not changed:
 		return "unchanged"
 
@@ -1048,7 +1303,7 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 	# A brand-new field is positioned right after it (Custom Field ``insert_after``)
 	# so IR order is honoured — e.g. a field inserted "before footer" lands after
 	# whatever precedes footer, rather than being appended at the end.
-	last_existing: str | None = None
+	# Positions are set by _new_field_anchors once every new field is known.
 	index_changes: dict = {}
 
 	for field in fields:
@@ -1059,12 +1314,8 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 			continue
 		df = existing.get(fieldname)
 		if df is None:
-			payload = _docfield_dict(field, len(new_fields) + 1)
-			if last_existing:
-				payload["insert_after"] = last_existing
-			new_fields.append(payload)
+			new_fields.append(_docfield_dict(field, len(new_fields) + 1))
 		else:
-			last_existing = fieldname
 			for prop in docfield_properties:
 				if prop == "idx" or prop not in field:
 					continue
@@ -1075,6 +1326,8 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 			want_index = _search_index_change(meta, fieldname, field)
 			if want_index is not None:
 				index_changes[fieldname] = want_index
+
+	_set_insert_after(new_fields, _new_field_anchors(fields, meta.fields, {p.get("fieldname") for p in new_fields}), meta.fields)
 
 	if not new_fields and not desired and not index_changes:
 		return "unchanged"
