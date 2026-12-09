@@ -61,6 +61,7 @@ def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int, atte
 	frappe.db.savepoint("plm_record")
 	try:
 		if old.name:
+			_check_assignees_enabled(old)
 			result = replay(ctx, old)
 			new = _insert_new_instance(ctx, old, result)
 			_copy_history(ctx, old, new)
@@ -244,6 +245,20 @@ def _same_assignee(new: "BPMNProcessInstance", task, old_row, cfg: dict) -> bool
 	if cfg.get("assigneeMode") in ROTATING_MODES:
 		return True
 	return resolve_assignment(new, task) == (old_row.assigned_user or "")
+
+
+def _check_assignees_enabled(old: "BPMNProcessInstance") -> None:
+	"""Refuse a record whose old waiting step is assigned to, or relieved by, a disabled or missing user."""
+	for row in old.active_tasks:
+		if row.status != "Waiting":
+			continue
+		users = [*split_users(row.assigned_user or ""), *split_users(row.reliever_user or "")]
+		reason = _disabled(users)
+		if reason:
+			raise MigrationSkip(
+				"Assigned User Disabled",
+				_("{0} waits at {1}. {2}").format(old.name, row.task_name, reason),
+			)
 
 
 def _check_settled(new: "BPMNProcessInstance", state: str) -> None:
