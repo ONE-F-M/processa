@@ -448,6 +448,52 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		self.assertIn(DISABLED_REVIEWER, row.error_message)
 		self.assertEqual(frappe.db.get_value("BPMN Process Instance", self.waiting_merge, "status"), "Active")
 
+	def _assign_old_waiting_step(self, old, assigned_user, reliever_user=""):
+		"""Set who the old instance's waiting step is assigned to and relieved by."""
+		row = next(
+			r for r in frappe.get_doc("BPMN Process Instance", old).active_tasks if r.status == "Waiting"
+		)
+		frappe.db.set_value(
+			"BPMN Active Task",
+			row.name,
+			{"assigned_user": assigned_user, "reliever_user": reliever_user},
+			update_modified=False,
+		)
+		return row.task_name
+
+	def _assert_refused_for_disabled_user(self, task_name):
+		moved, plm, new = self._migrate(
+			review_assigned_to(REVIEWER), self.waiting_review, [(DRAFT, DRAFT)]
+		)
+		self.assertFalse(moved)
+		self.assertIsNone(new)
+		rows = frappe.get_doc("Processa Legacy Migration", plm).error_logs
+		self.assertEqual(len(rows), 1)
+		self.assertEqual(rows[0].reason, "Assigned User Disabled")
+		self.assertEqual(rows[0].old_instance, self.waiting_review)
+		self.assertIn(task_name, rows[0].error_message)
+		self.assertIn(DISABLED_REVIEWER, rows[0].error_message)
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", self.waiting_review, "status"), "Active")
+
+	def test_a_waiting_step_assigned_to_a_disabled_user_is_refused_and_the_record_stays(self):
+		task_name = self._assign_old_waiting_step(self.waiting_review, DISABLED_REVIEWER)
+		self._assert_refused_for_disabled_user(task_name)
+
+	def test_a_waiting_step_with_a_disabled_reliever_is_refused_and_the_record_stays(self):
+		task_name = self._assign_old_waiting_step(self.waiting_review, REVIEWER, DISABLED_REVIEWER)
+		self._assert_refused_for_disabled_user(task_name)
+
+	def test_a_waiting_step_with_enabled_users_moves_with_no_error_row(self):
+		self._assign_old_waiting_step(self.waiting_review, REVIEWER, REVIEWER)
+		with patch("processa.processa_engine.runtime.active_tasks.notify_task_assignee"):
+			moved, plm, new = self._migrate(
+				review_assigned_to(REVIEWER), self.waiting_review, [(DRAFT, DRAFT)]
+			)
+		self.assertTrue(moved)
+		self.assertTrue(new)
+		self.assertEqual(frappe.get_doc("Processa Legacy Migration", plm).error_logs, [])
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", self.waiting_review, "status"), "Cancelled")
+
 	def test_a_status_that_did_not_follow_the_step_is_needs_attention(self):
 		with patch(
 			"processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move.apply_bpmn_workflow_state"
