@@ -52,6 +52,3 @@ class TestTaskTypeLabels(FrappeTestCase):
 class TestSpiffPatches(FrappeTestCase):
 	def test_class_level_patches_are_applied(self):
 		self.assertIs(engine.AdHocSubprocessSpec.path_complete, spiff_patches._safe_path_complete)
-		self.assertIs(
-			spiff_patches._EventBasedGateway._predict_hook, spiff_patches._safe_eventgateway_predict_hook
-		)

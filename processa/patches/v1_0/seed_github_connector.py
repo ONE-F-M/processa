@@ -94,6 +94,52 @@ HTTP_OPERATIONS = [
 GITHUB_CONNECTOR["operations"].extend(HTTP_OPERATIONS)
 
 
+_REF = {"name": "ref", "label": "Ref", "type": "String", "required": False, "help": "A branch, tag or commit. HEAD when empty."}
+_REPO_URL = "repos/{{ params.owner }}/{{ params.repo }}"
+_HANDLERS = "processa.processa_connectors.operations.github."
+
+# Read-only repository operations.
+REPO_READ_OPERATIONS = [
+	{
+		"value": "get_repo",
+		"label": "Read a repository",
+		"description": "Full name, description, default branch, licence, stars, open issues, last push date and whether it is archived.",
+		"executionType": "HTTP Request",
+		"http": {
+			"method": "GET",
+			"url": _REPO_URL,
+			"responseMap": {
+				"full_name": "full_name", "description": "description", "default_branch": "default_branch", "license": "license.name",
+				"stars": "stargazers_count", "open_issues": "open_issues_count", "pushed_at": "pushed_at", "archived": "archived",
+			},
+		},
+		"fields": [_OWNER, _REPO],
+	},
+	{
+		"value": "get_tree",
+		"label": "List a repository's files",
+		"description": "Every entry of the tree at a ref, with its path and type, and whether GitHub cut the tree short.",
+		"executionType": "HTTP Request",
+		"http": {
+			"method": "GET",
+			"url": _REPO_URL + '/git/trees/{{ (params.ref or "HEAD") | urlencode }}',
+			"query": {"recursive": "1"},
+			"responseMap": {"tree": "tree", "truncated": "truncated"},
+		},
+		"fields": [_OWNER, _REPO, _REF],
+	},
+	{
+		"value": "list_releases",
+		"label": "List a repository's releases",
+		"description": "The latest 10 releases, each with its tag_name, name, published_at and html_url.",
+		"executionType": "HTTP Request",
+		"http": {"method": "GET", "url": _REPO_URL + "/releases", "query": {"per_page": "10"}, "responseMap": {"releases": ""}},
+		"fields": [_OWNER, _REPO],
+	},
+]
+GITHUB_CONNECTOR["operations"].extend(REPO_READ_OPERATIONS)
+
+
 def execute():
 	from processa.processa_connectors.seed import import_manifest
 

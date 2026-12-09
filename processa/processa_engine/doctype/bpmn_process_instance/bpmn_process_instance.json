@@ -19,6 +19,7 @@
   "cb_context",
   "context_doctype",
   "context_docname",
+  "start_event_id",
   "section_break_uyli",
   "active_tasks",
   "section_break_a38t",
@@ -123,6 +124,12 @@
    "options": "context_doctype"
   },
   {
+   "fieldname": "start_event_id",
+   "fieldtype": "Data",
+   "label": "Start Event",
+   "read_only": 1
+  },
+  {
    "fieldname": "active_tasks",
    "fieldtype": "Table",
    "label": "Active Tasks",
@@ -160,7 +167,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-10 16:27:15.973032",
+ "modified": "2026-12-03 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Processa Engine",
  "name": "BPMN Process Instance",

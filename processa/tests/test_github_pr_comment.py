@@ -22,15 +22,15 @@ VERDICT = [
 
 
 class TestRenderComment(FrappeTestCase):
-	def test_layout_is_the_summary_line_routing_a_table_a_video_line_per_criterion_and_the_reasons(self):
+	def test_layout_is_the_summary_line_routing_an_id_and_result_table_and_a_section_per_criterion(self):
 		body = gh.render_comment("Checked on staging.", "Sonnet: small, low-risk change", VERDICT, "ta-1")
 		lines = body.splitlines()
 		self.assertEqual(lines[0], "Acceptance test: 1 of 3 criteria passed")
 		self.assertIn("Routing: Sonnet: small, low-risk change", body)
-		self.assertIn("| Criterion | Result | Evidence |", body)
-		self.assertIn("| AC2 | Fail | expected 1 \\| got 2 |".replace("AC2", "AC2 \\| Given c \\| Then d"), body)
-		self.assertEqual(lines[lines.index("AC1:") + 1], "https://v.example/ac1.webm")  # the URL is alone on its line
-		self.assertIn("- AC3: No spec ran for this criterion.", body)
+		self.assertIn("| Criterion | Result |\n|---|---|\n| AC1 | Pass |\n| AC2 | Fail |\n| AC3 | Could not test |", body)
+		self.assertEqual(body.count("<details>"), 3)
+		self.assertEqual(lines[lines.index("https://v.example/ac1.webm") - 1], "")  # the URL is alone on its line
+		self.assertIn("No spec ran for this criterion.", body)
 		self.assertTrue(lines[-1].startswith("<!-- testing-agent run:ta-1"))
 
 	def test_nothing_in_the_comment_links_a_trace_and_a_long_comment_is_shortened(self):

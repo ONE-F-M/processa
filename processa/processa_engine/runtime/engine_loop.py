@@ -31,6 +31,8 @@ from processa.processa_engine.runtime.dispatch import (
 from processa.processa_engine.runtime.human_tasks import on_ai_agent_suspended
 
 ENGINE_PASS_CAP = 20
+# How many times a run that hit the pass cap is carried on in the background before it is left for a person to check.
+ENGINE_CONTINUATION_CAP = 500
 BUFFERED_MESSAGE_TTL_HOURS = 24
 BUFFERED_MESSAGES_KEPT = 20
 
@@ -86,16 +88,26 @@ def run_engine_inner(instance, wf):
 			_dispatch_and_complete(instance, task)
 
 	if cap_hit:
-		# Not raised: the state serializes and the next advance() carries on from here.
-		pending_adhoc = bpmn_engine.adhoc_pending_head_tasks(wf)
-		frappe.log_error(
-			title="BPMN _run_engine pass cap reached",
-			message=(
-				f"Instance {instance.name}: 20-pass cap hit with work remaining. "
-				f"Parked ad-hoc heads: {[t.task_spec.name for t in pending_adhoc]}. "
-				"Execution resumes on the next advance() call."
-			),
-		)
+		continuation = (frappe.flags.bpmn_engine_continuation or 0) + 1
+		if continuation <= ENGINE_CONTINUATION_CAP:
+			# The state is saved first, so the job carries on from where these passes stopped.
+			frappe.enqueue(
+				"processa.processa_engine.runtime.advance.continue_run",
+				queue="long",
+				enqueue_after_commit=True,
+				instance_name=instance.name,
+				continuation=continuation,
+			)
+		else:
+			pending_adhoc = bpmn_engine.adhoc_pending_head_tasks(wf)
+			frappe.log_error(
+				title="BPMN _run_engine pass cap reached",
+				message=(
+					f"Instance {instance.name}: {ENGINE_CONTINUATION_CAP} background continuations of "
+					f"{ENGINE_PASS_CAP} passes each did not finish the run, so it is left as it is. "
+					f"Parked ad-hoc heads: {[t.task_spec.name for t in pending_adhoc]}."
+				),
+			)
 
 	# Catches conditional events that became true during the passes above.
 	wf.refresh_waiting_tasks()

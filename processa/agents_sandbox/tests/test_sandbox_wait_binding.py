@@ -20,7 +20,7 @@ class TestSandboxWaitBinding(FrappeTestCase):
 	def setUp(self):
 		self.instance = frappe.get_doc(
 			{"doctype": "BPMN Process Instance", "process_model": _a_process_model()}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture, no user session
 		self.agent_run = frappe.get_doc(
 			{
 				"doctype": "AI Agent Run",
@@ -32,7 +32,7 @@ class TestSandboxWaitBinding(FrappeTestCase):
 				"started_at": frappe.utils.now_datetime(),
 				"checkpoint": json.dumps({"wf_task_id": WF_TASK_ID}),
 			}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture, no user session
 		self.jobs = []
 
 	def _run(self, state, *, retry_of=None, action="prepare_site"):
@@ -45,7 +45,7 @@ class TestSandboxWaitBinding(FrappeTestCase):
 				"work_item_description": "a binding test",
 				"retry_of": retry_of,
 			}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture, no user session
 		run.db_set("request_payload", frappe.as_json({"action": action}), update_modified=False)
 		return run
 

@@ -51,8 +51,10 @@ from urllib.parse import quote
 import frappe
 from frappe.utils import cint
 
+from processa.ai_agent_observability.observability import SUB_CALL_TURN_FLAG
 from processa.ai_agent_skills.tools.shape_tools import BudgetExceeded
 from processa.agents_sandbox.sandbox import session as sessions
+from processa.agents_sandbox.sandbox.fast_actions import FAST_ACTION_ARGS, JSON_ARGS, NEEDS_RUN_ID, OPTIONAL_ARGS, SPEC_TOOL_ACTIONS
 from processa.agents_sandbox.sandbox import supervisor
 from processa.agents_sandbox.doctype.agent_sandbox_run.agent_sandbox_run import bounded_error
 
@@ -269,8 +271,9 @@ def _reads_since_last_edit(instance, limit: int) -> int:
 
 def read_budget_exceeded(instance) -> str | None:
 	"""None if there's room for another read_file/list_files call this run;
-	otherwise the error to return instead of dispatching one. The call after
-	that error raises BudgetExceeded, which ends the run.
+	otherwise the error to return instead of dispatching one. A read in a later
+	turn than that error raises BudgetExceeded, which ends the run; reads in the
+	same turn get the same error.
 
 	Confirmed live (2026-09-13/14): once a per-file re-read cap (the read_file
 	Server Script's own dedup-then-refuse logic) forecloses looping on any one
@@ -288,11 +291,15 @@ def read_budget_exceeded(instance) -> str | None:
 		frappe.cache.delete_value(warned_key)
 		return None
 	# A refused read sends nothing to the sandbox, so the count cannot show a second refusal.
-	if frappe.cache.get_value(warned_key, expires=True):
+	# The model sees none of a turn's results until the turn ends, so only a read in a later turn ignored the warning.
+	turn = frappe.flags.get(SUB_CALL_TURN_FLAG)
+	warned_turn = frappe.cache.get_value(warned_key, expires=True)
+	if warned_turn is not None and (turn is None or turn != warned_turn):
 		raise BudgetExceeded(
 			f"the run kept reading after it was told to stop at {_READ_BUDGET} read-only calls without an edit"
 		)
-	frappe.cache.set_value(warned_key, 1, expires_in_sec=_READ_WARNING_TTL_SECONDS)
+	if warned_turn is None:
+		frappe.cache.set_value(warned_key, -1 if turn is None else turn, expires_in_sec=_READ_WARNING_TTL_SECONDS)
 	return (
 		f"You have made {_READ_BUDGET} read-only calls this run without attempting "
 		"a single edit. Stop exploring: either attempt the edit now with what "
@@ -683,7 +690,7 @@ def record_plan(target_app: str, git_branch: str, work_item_description: str, pl
 
 def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_description: str,
                       args: dict, a2a_task: str | None = None, *,
-                      bpmn_id: str | None = None, instance=None) -> dict:
+                      bpmn_id: str | None = None, instance=None, session_key: str | None = None) -> dict:
 	"""The bare primitive the Sandbox Tool Server Scripts (Sandbox Tool:
 	Read File / Write File / Edit File / List Files) call - one fast,
 	synchronous HTTP round trip to the sandbox's own /tool_call endpoint,
@@ -692,9 +699,9 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 	Deliberately as thin as definitions/frontend_agent/tools.py's own functions: this
 	holds no tool policy (that lives in the calling Server Script, visible
 	and editable without a deploy - see that module's own docstring for the
-	same reasoning) - it exists only because Server Scripts cannot import
-	requests/socket/urllib themselves (security/script_validator.py's
-	FORBIDDEN_MODULES). It resolves settings, mints the identity token,
+	same reasoning) - it exists because a Server Script may import
+	requests/socket/urllib only under an approved Script Import Category
+	(ai_agent_security/code_checks). It resolves settings, mints the identity token,
 	makes the one call, and reports what happened.
 
 	NEVER RAISES - every path returns {"ok": True, "response": <the
@@ -731,7 +738,8 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 		return {"ok": False, "error": discipline}
 
 	run = None
-	work_item_id = work_item_id_for(a2a_task)
+	# session_key: a caller with no Work Item, such as a document process, always goes through its own Job session.
+	work_item_id = session_key or work_item_id_for(a2a_task)
 	try:
 		run = frappe.get_doc({
 			"doctype": "Agent Sandbox Run",
@@ -782,8 +790,8 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 	if run:
 		run.db_set("request_payload", frappe.as_json(payload), update_modified=False)
 
-	if work_item_id and sessions.uses_job(payload["agent_name"]):
-		return _tool_call_in_session(run, payload)
+	if work_item_id and (session_key or sessions.uses_job(payload["agent_name"])):
+		return _tool_call_in_session(run, payload, needs_branch=not session_key)
 
 	if action in SPEC_TOOL_ACTIONS:
 		error = f"{action} is only available in a sandbox Job session: turn on the agent's sandbox Job setting and run it for a Work Item."
@@ -835,17 +843,21 @@ def sandbox_dispatch(action: str, target_app: str, git_branch: str, work_item_de
 		return {"ok": False, "error": error}
 
 
-def _tool_call_in_session(run, payload: dict) -> dict:
+def _tool_call_in_session(run, payload: dict, needs_branch: bool = True) -> dict:
 	"""The same call as the HTTP path, carried out by the Work Item's Job session."""
 	began = time.monotonic()
 	try:
 		session = sessions.ensure_session(
 			work_item=payload["work_item_id"], target_app=payload["target_app"], git_branch=payload["git_branch"],
 			agent_name=payload["agent_name"], caller_instance=getattr(run, "caller_instance", None),
+			needs_branch=needs_branch,
 		)
+		timeout = SPEC_WAIT_SECONDS.get(payload["action"])
+		if timeout and session.state != "active":
+			# The container has not polled yet, so its start is waited for on top of the action's own time.
+			timeout += sessions.START_WAIT_SECONDS
 		answer = sessions.wait_for(
-			sessions.enqueue(session, "tool", payload["action"], {"args": payload["args"]}),
-			timeout=SPEC_WAIT_SECONDS.get(payload["action"]),
+			sessions.enqueue(session, "tool", payload["action"], {"args": payload["args"]}), timeout=timeout
 		)
 		error = "The sandbox session gave no answer in time." if answer is None else None
 	except Exception as exc:
@@ -899,37 +911,21 @@ def test_password_for(run_id: str) -> str:
 		raise AgentSandboxError("The site has no encryption_key to derive the test password from.")
 	digest = hmac.new(secret, f"testing-agent-test-password:{run_id}".encode(), hashlib.sha256).digest()
 	return base64.urlsafe_b64encode(digest).decode().rstrip("=")[:24]
-NO_AUTO_RETRY_ACTIONS = frozenset({"prepare_site", "checkout_pr_head", "run_specs", "run_specs_on_base", "upload_videos"})
-# Fast spec tools exist only in a sandbox Job session (the HTTP /tool_call path does not know them). A page capture can take
-# up to 60 seconds in the sandbox, so its answer is waited for longer than the 60 seconds every other fast tool gets.
-SPEC_TOOL_ACTIONS = frozenset({"write_spec", "browser_snapshot", "trigger_job", "seed_docs", "seed_context"})
+NO_AUTO_RETRY_ACTIONS = frozenset({"prepare_site", "checkout_pr_head", "run_specs", "run_specs_on_base", "upload_videos", "run_command"})
 SPEC_WAIT_SECONDS = {"browser_snapshot": 90}
 
 
-def _slow_action_in_session(run, action: str, payload: dict, args: dict) -> None:
+def _slow_action_in_session(run, action: str, payload: dict, args: dict, needs_branch: bool = True) -> None:
 	"""Queue a slow action for the Work Item's Job session. The result settles the run like a callback."""
 	session = sessions.ensure_session(
 		work_item=payload["work_item_id"], target_app=payload["target_app"], git_branch=payload["git_branch"],
-		agent_name=payload["agent_name"], caller_instance=run.caller_instance,
+		agent_name=payload["agent_name"], caller_instance=run.caller_instance, needs_branch=needs_branch,
 	)
 	# Only the pull request is a finalize command: the sandbox runs its PR step for that kind and no other.
 	kind = "finalize" if action == "open_pull_request" else action
 	sessions.enqueue(
 		session, kind, action, {"args": args, "work_item_description": payload["work_item_description"]}, run=run.name
 	)
-
-
-# The fast Testing Agent actions a map can call as a connector operation: what each takes besides the shared fields. A list or
-# object may arrive as JSON text, since a map field is text.
-FAST_ACTION_ARGS = {
-	"write_spec": ("file", "content"),
-	"browser_snapshot": ("url", "role"),
-	"trigger_job": ("method",),
-	"seed_docs": ("docs",),
-	"seed_context": ("doctypes",),
-}
-_NEEDS_RUN_ID = frozenset(FAST_ACTION_ARGS) - {"trigger_job"}
-_JSON_ARGS = frozenset({"docs", "doctypes"})
 
 
 def _dispatch_fast_action(params: dict, ctx: dict, action: str) -> dict | None:
@@ -945,15 +941,17 @@ def _dispatch_fast_action(params: dict, ctx: dict, action: str) -> dict | None:
 	args = {}
 	for name in FAST_ACTION_ARGS[action]:
 		value = params.get(name)
-		if name in _JSON_ARGS and isinstance(value, str):
+		if name in JSON_ARGS and isinstance(value, str) and value.strip():
 			try:
 				value = json.loads(value)
 			except ValueError:
-				raise AgentSandboxError(f"{name} must be a JSON list.") from None
+				raise AgentSandboxError(f"{name} must be valid JSON.") from None
 		if value in (None, "", []):
+			if name in OPTIONAL_ARGS.get(action, ()):
+				continue
 			raise AgentSandboxError(f"{action} needs {name}.")
 		args[name] = value
-	if action in _NEEDS_RUN_ID:
+	if action in NEEDS_RUN_ID:
 		run_id = (params.get("run_id") or "").strip()
 		if not run_id:
 			raise AgentSandboxError(f"{action} needs run_id.")
@@ -981,7 +979,9 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 	tools sandbox_dispatch serves."""
 	instance = ctx.get("instance")
 	task = ctx.get("task")
-	work_item_id = work_item_id_for(a2a_task_of(instance))
+	# A process with no Work Item, such as a document request, names its own Job session.
+	session_key = (params.get("session") or "").strip()
+	work_item_id = session_key or work_item_id_for(a2a_task_of(instance))
 
 	target_app = (params.get("target_app") or "").strip()
 	git_branch = (params.get("git_branch") or "").strip()
@@ -1054,7 +1054,14 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 		params = {**params, "password": test_password_for(run_id)}  # a password a caller passed is replaced, never forwarded
 	if upload_token:
 		params = {**params, "token": upload_token}  # likewise: the connector's token replaces anything a caller passed
-	args = {k: v for k, v in params.items() if k not in ("target_app", "git_branch", "work_item_description")}
+	args = {k: v for k, v in params.items() if k not in ("target_app", "git_branch", "work_item_description", "session")}
+	if action == "open_pull_request" and work_item_id:
+		work_item = frappe.db.get_value("Work Item", work_item_id, ["title", "work_item_type"], as_dict=True)
+		if work_item:
+			if not str(args.get("title") or "").strip():
+				args["title"] = work_item.title
+			if not str(args.get("type") or "").strip():
+				args["type"] = "fix" if work_item.work_item_type == "Bug" else "feat"
 	payload = {
 		"correlation_id": run.name,
 		"action": action,
@@ -1070,9 +1077,9 @@ def _dispatch_single_action(params: dict, ctx: dict, action: str) -> dict | None
 	audit_payload = {**payload, "github_token": "REDACTED", "args": {k: ("REDACTED" if k in SECRET_ARGS else v) for k, v in args.items()}}
 	run.db_set("request_payload", frappe.as_json(audit_payload), update_modified=False)
 
-	if work_item_id and sessions.uses_job(payload["agent_name"]):
+	if work_item_id and (session_key or sessions.uses_job(payload["agent_name"])):
 		try:
-			_slow_action_in_session(run, action, payload, args)
+			_slow_action_in_session(run, action, payload, args, needs_branch=not session_key)
 		except Exception as exc:
 			frappe.log_error(title=f"Dev Agent Sandbox: {action} session dispatch failed ({run.name})", message=frappe.get_traceback())
 			run.db_set(finished({"state": "failed", "failure_class": "infra", "error_message": bounded_error(str(exc))}), update_modified=False)

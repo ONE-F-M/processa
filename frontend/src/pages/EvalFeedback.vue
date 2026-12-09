@@ -1,8 +1,8 @@
 <template>
 	<div class="h-full flex flex-col bg-gray-50">
 		<!-- Header -->
-		<header class="bg-white border-b px-6 py-4 flex items-center justify-between">
-			<div class="flex items-center gap-3">
+		<header class="bg-white border-b px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+			<div class="flex flex-wrap items-center gap-3">
 				<router-link to="/processa/evals" class="text-gray-400 hover:text-gray-600">
 					<Icon icon="lucide:arrow-left" class="w-5 h-5" />
 				</router-link>
@@ -11,7 +11,7 @@
 					What users said about your agents' replies
 				</span>
 			</div>
-			<div class="flex items-center gap-2">
+			<div class="flex flex-wrap items-center gap-2">
 				<FormControl type="date" v-model="fromDate" class="w-36" />
 				<span class="text-sm text-gray-400">to</span>
 				<FormControl type="date" v-model="toDate" class="w-36" />
@@ -36,15 +36,15 @@
 
 			<!-- Filters -->
 			<div class="bg-white rounded-lg shadow-sm p-4 flex flex-wrap items-end gap-3">
-				<div class="w-44">
+				<div class="w-full sm:w-44">
 					<label class="block text-xs text-gray-600 mb-1.5">Rating</label>
 					<FormControl type="select" :options="ratingOptions" v-model="rating" />
 				</div>
-				<div class="w-44">
+				<div class="w-full sm:w-44">
 					<label class="block text-xs text-gray-600 mb-1.5">Status</label>
 					<FormControl type="select" :options="statusOptions" v-model="status" />
 				</div>
-				<div class="w-60">
+				<div class="w-full sm:w-60">
 					<label class="block text-xs text-gray-600 mb-1.5">Agent</label>
 					<FormControl type="select" :options="agentOptions" v-model="agent" />
 				</div>
@@ -54,7 +54,7 @@
 			</div>
 
 			<!-- The queue -->
-			<div class="bg-white rounded-lg shadow-sm overflow-hidden">
+			<div class="bg-white rounded-lg shadow-sm overflow-x-auto">
 				<div class="px-6 py-3 border-b flex items-center justify-between">
 					<h2 class="text-sm font-semibold text-gray-700">
 						{{ listTitle }} <span class="text-gray-400 font-normal">({{ rows.length }})</span>
@@ -145,9 +145,6 @@
 									<Button variant="ghost" :loading="busy[r.name]" @click="setStatus(r, 'Dismissed')">
 										Dismiss
 									</Button>
-									<Button variant="subtle" :loading="busy[r.name]" @click="setStatus(r, 'Reviewed')">
-										Mark reviewed
-									</Button>
 								</template>
 
 								<template v-else-if="r.status === 'Reviewed'">
@@ -191,9 +188,8 @@
 // The triage queue for response feedback.
 //
 // One job: decide which complaints are real regressions, and turn those into
-// tests. Everything on the page serves that decision — which is why the question
-// is shown above the reply, why Dismiss sits beside Mark reviewed rather than
-// hidden behind a menu, and why the counts never become a percentage.
+// tests. The question shows above the reply, New rows offer Dismiss only (Reviewed
+// is set when a Work Item exists), and no satisfaction score is shown.
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Button, Dialog, FormControl, frappeRequest } from "frappe-ui";
@@ -226,8 +222,8 @@ const ratingOptions = [
 const statusOptions = [
 	{ label: "New — awaiting review", value: "New" },
 	{ label: "Reviewed", value: "Reviewed" },
-	{ label: "Converted", value: "Converted" },
 	{ label: "Dismissed", value: "Dismissed" },
+	{ label: "Fixed", value: "Fixed" },
 	{ label: "All statuses", value: "All" },
 ];
 const agentOptions = ref([{ label: "All agents", value: "" }]);
@@ -286,8 +282,8 @@ function statusPill(value) {
 		{
 			New: "bg-amber-50 text-amber-700",
 			Reviewed: "bg-indigo-50 text-indigo-700",
-			Converted: "bg-green-50 text-green-700",
 			Dismissed: "bg-gray-100 text-gray-500",
+			Fixed: "bg-green-50 text-green-700",
 		}[value] || "bg-gray-100 text-gray-600"
 	);
 }

@@ -18,12 +18,12 @@ from processa.processa_engine.runtime.engine_loop import (
 from processa.processa_engine.runtime.failures import fail_runtime
 
 
-def receive_message(instance, message_name: str, payload: dict | None = None) -> list:
-	"""Deliver a named BPMN message, merge its payload into the catching task's data and run on.
-
-	A message nothing waits for is buffered or ignored, never raised; instance.flags.bpmn_message_caught says which.
-	Returns the waiting tasks.
-	"""
+def receive_message(instance, message_name: str, payload: dict | None = None, buffer: bool = False) -> list:
+	"""Deliver a named BPMN message, merge its payload into the catching task's data and run on; returns the waiting tasks.
+	An uncaught message is buffered or ignored: instance.flags.bpmn_message_caught is False and
+	instance.flags.bpmn_message_buffered says whether it is kept. buffer=True hands any declared message
+	to deliver_kept_message, which waits for the instance row lock instead of the caller.
+	Throws on a Completed, Cancelled or Suspended instance, a missing workflow state or an empty message name."""
 	if instance.status in ("Completed", "Cancelled", "Suspended"):
 		frappe.throw(
 			_('Instance "{0}" is already {1} and cannot receive messages.').format(
@@ -46,9 +46,14 @@ def receive_message(instance, message_name: str, payload: dict | None = None) ->
 
 	caught = bpmn_engine.send_message(wf, message_name, payload=payload)
 	instance.flags.bpmn_message_caught = bool(caught)
+	instance.flags.bpmn_message_buffered = False
 
 	if not caught:
-		buffer_message(instance, wf, message_name, payload)
+		instance.flags.bpmn_message_buffered = (
+			queue_kept_message(instance, wf, message_name, payload)
+			if buffer
+			else buffer_message(instance, wf, message_name, payload)
+		)
 		frappe.logger("processa").debug(
 			f'No task in instance "{instance.name}" is waiting for message "{message_name}".'
 		)
@@ -75,16 +80,46 @@ def receive_message(instance, message_name: str, payload: dict | None = None) ->
 	return get_active_tasks_summary(instance)
 
 
-def buffer_message(instance, wf, message_name: str, payload: dict | None):
-	"""Keep a message that arrived with nothing waiting for it, when the diagram declares it and its name is buffered."""
+def buffer_message(instance, wf, message_name: str, payload: dict | None, buffer: bool = False) -> bool:
+	"""Keep an uncaught message the diagram declares, when the caller asks or its name is buffered.
+
+	True when it is kept, also when the same message and payload already are."""
 	if not (
-		message_name.startswith(bpmn_engine.BUFFERED_MESSAGE_PREFIXES)
+		(buffer or message_name.startswith(bpmn_engine.BUFFERED_MESSAGE_PREFIXES))
 		and bpmn_engine.declares_message(wf, message_name)
 	):
-		return
+		return False
 	kept = live_buffered_messages(instance)
 	entry = {"name": message_name, "payload": payload or {}, "received_at": frappe.utils.now()}
 	if any(m["name"] == message_name and m["payload"] == entry["payload"] for m in kept):
-		return
+		return True
 	kept = [*kept, entry][-BUFFERED_MESSAGES_KEPT:]
 	instance.db_set("buffered_messages", json.dumps(kept), update_modified=False)
+	return True
+
+
+def queue_kept_message(instance, wf, message_name: str, payload: dict | None) -> bool:
+	"""Hand a declared message to deliver_kept_message after commit; True when it is handed over.
+
+	A running AI turn holds the instance row lock, so the caller must not write the row itself."""
+	if not bpmn_engine.declares_message(wf, message_name):
+		return False
+	frappe.enqueue(
+		"processa.processa_engine.runtime.messages.deliver_kept_message",
+		queue="short",
+		enqueue_after_commit=True,
+		instance_name=instance.name,
+		message_name=message_name,
+		payload=payload,
+	)
+	return True
+
+
+def deliver_kept_message(instance_name: str, message_name: str, payload: dict | None = None):
+	"""Job, run as the user who queued it: deliver the message with the instance row locked, or keep it."""
+	instance = frappe.get_doc("BPMN Process Instance", instance_name, for_update=True)
+	if instance.status in ("Completed", "Cancelled", "Suspended"):
+		return
+	receive_message(instance, message_name, payload)
+	if not instance.flags.bpmn_message_caught:
+		buffer_message(instance, restore_instance_workflow(instance), message_name, payload, buffer=True)

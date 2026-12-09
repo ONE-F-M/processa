@@ -8,20 +8,9 @@
 				>✓ Saved{{ appliedName ? " “" + appliedName + "”" : "" }}</template
 			>
 			<template v-else-if="saveState === 'error'">⚠ {{ saveError }}</template>
-			<template v-else-if="saveState === 'pending' && pendingParts"
-				>{{ pendingParts.before
-				}}<a :href="pendingUrl" target="_blank" rel="noopener">{{ pendingRequest }}</a
-				>{{ pendingParts.after }}</template
-			>
-			<template v-else-if="saveState === 'pending'">{{ pendingNotice }}</template>
 			<template v-else-if="saveState === 'placement'">
 				{{ placementQuestion }}
 				<button class="dc-option-btn" @click="view = 'settings'">Open Settings</button>
-			</template>
-			<template v-else-if="saveState === 'question'">
-				{{ listingQuestion }}
-				<button class="dc-option-btn" @click="answerListing(true)">Yes</button>
-				<button class="dc-option-btn" @click="answerListing(false)">No</button>
 			</template>
 			<template v-else>Changes save automatically</template>
 		</span>
@@ -42,16 +31,10 @@ const {
 	saveState,
 	canChange,
 	saveError,
-	listingQuestion,
 	placementQuestion,
 	view,
-	pendingNotice,
-	pendingRequest,
-	pendingParts,
-	pendingUrl,
 	saveNotes,
 	unsavedDesign,
-	answerListing,
 	restoreUnsavedDesign,
 } = useDocu();
 </script>

@@ -224,6 +224,15 @@ class TestTheCounts(QueueFixture):
 
 		self.assertEqual(evals.get_feedback_overview(agent=agent[0])["repeated_replies"], before + 1)
 
+	def test_became_tests_counts_rows_with_an_eval_case(self):
+		feedback.rate_response(self.r1.name, "Negative", comment="Wrong answer.")
+		before = evals.get_feedback_overview()["converted"]
+		name = self._rows()[0]["name"]
+		frappe.db.set_value(
+			"AI Response Feedback", name, {"status": "Reviewed", "eval_case": "EVAL-CASE-FIXTURE"}
+		)
+		self.assertEqual(evals.get_feedback_overview()["converted"], before + 1)
+
 	def test_the_queue_count_follows_the_triage(self):
 		feedback.rate_response(self.r1.name, "Negative")
 		before = evals.get_feedback_overview()["awaiting_review"]
@@ -242,20 +251,24 @@ class TestTriageDecisions(QueueFixture):
 		feedback.set_feedback_status(name, "Dismissed")
 		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "status"), "Dismissed")
 
-	def test_converted_cannot_be_typed_by_hand(self):
-		"""Converted means a case exists. Setting it directly would leave rows
-		claiming a test nobody created."""
+	def test_converted_is_no_longer_a_status(self):
+		"""Converted is gone; the eval_case link says a row became a test."""
 		feedback.rate_response(self.r1.name, "Negative")
 		name = self._rows()[0]["name"]
 		with self.assertRaises(frappe.ValidationError):
 			feedback.set_feedback_status(name, "Converted")
 
-	def test_a_converted_row_is_not_reopened(self):
-		feedback.rate_response(self.r1.name, "Negative")
+	def test_a_row_with_an_eval_case_can_be_dismissed_then_fixed(self):
+		feedback.rate_response(self.r1.name, "Negative", comment="Wrong answer.")
 		name = self._rows()[0]["name"]
-		frappe.db.set_value("AI Response Feedback", name, "status", "Converted")
-		with self.assertRaises(frappe.ValidationError):
-			feedback.set_feedback_status(name, "Reviewed")
+		frappe.db.set_value(
+			"AI Response Feedback", name, {"status": "Reviewed", "eval_case": "EVAL-CASE-FIXTURE"}
+		)
+		feedback.set_feedback_status(name, "Dismissed")
+		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "status"), "Dismissed")
+		feedback.set_feedback_status(name, "Fixed", "Corrected the prompt.")
+		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "status"), "Fixed")
+		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "eval_case"), "EVAL-CASE-FIXTURE")
 
 	def test_a_bad_status_is_refused(self):
 		feedback.rate_response(self.r1.name, "Negative")

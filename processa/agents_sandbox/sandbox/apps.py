@@ -58,3 +58,18 @@ def app_names() -> list[str]:
 def repository_names() -> list[str]:
 	"""The repository names (the part after owner/) that a Work Item may carry for a reported app."""
 	return [entry["repository"].split("/")[-1] for entry in reported() if entry["repository"]]
+
+
+def missing_app_error(target_app) -> str | None:
+	"""Why a run for target_app cannot start, or None when it can.
+
+	None also when the sandbox has not reported any apps yet: there is nothing to check against, so the run continues and a warning is logged."""
+	names = app_names()
+	if not names:
+		frappe.logger("processa").warning(
+			f"No sandbox apps report saved yet; not checking that the sandbox has the app '{target_app}'."
+		)
+		return None
+	if target_app in names or target_app in repository_names():
+		return None
+	return f"'{target_app}' is not an app the sandbox has. The sandbox reports: {', '.join(names)}."

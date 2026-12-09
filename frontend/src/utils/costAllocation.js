@@ -1,7 +1,7 @@
 import dayjs from "dayjs"
 import { fmtDateRange } from "./formatters.js"
 
-// Pure helpers for the Cost Allocation tab, unit-tested in costAllocation.test.mjs.
+// Pure helpers for the Cost Allocation tab, unit-tested in tests/unit/costAllocation.test.js.
 
 export const OTHER_KEY = "__other__"
 export const OTHER_COLOR = "#9ca3af"
@@ -151,7 +151,7 @@ export function monthColumns(months) {
 }
 
 export function nameOf(node) {
-	return node.kind === "more" ? `${node.count} more users` : node.name || node.label
+	return node.name || node.label
 }
 
 // Counts on a department row, the department on a top-level person or process row, nothing on an agent.

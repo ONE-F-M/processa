@@ -1,5 +1,5 @@
 """
-Chat persistence helpers for Logix and ProsAlly.
+Chat persistence helpers for agent chats.
 
 Stores conversation history in processa's Chat Conversation / Chat Message DocTypes.
 Each conversation stores the ``agent_mode`` string it was created with.
@@ -16,11 +16,8 @@ from frappe.desk.doctype.tag.tag import DocTags
 # ── Conversation management ────────────────────────────────────────────────────
 
 def create_conversation(agent_mode: str, title: str, user: str, commit: bool = True) -> str:
-	"""Create a new Chat Conversation document and return its name.
-
-	Mirrors the pattern used by Lumina's ``create_conversation()`` but
-	sets ``agent_mode`` to "Logix" or "ProsAlly" for proper isolation.
-	"""
+	"""Create a new Chat Conversation with the given ``agent_mode`` string and return its name.
+	create_agent_conversation passes the agent's chat_mode_label, or its agent_id when there is none."""
 	title = frappe.utils.strip_html_tags(title).strip() or frappe._("New chat")
 	doc = frappe.get_doc({
 		"doctype": "Chat Conversation",

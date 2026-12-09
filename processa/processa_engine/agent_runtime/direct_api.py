@@ -1,6 +1,6 @@
 # Copyright (c) 2026, one-fm and contributors
 # For license information, please see license.txt
-"""Direct API executor backend: one chat call, or the step loop when the task has tools."""
+"""Direct API executor backend: one chat call plus at most one JSON correction call, or the step loop for tools or images."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def supports_temperature(model_name: str) -> bool:
 
 
 class DirectApiExecutor(Executor):
-	"""Single-call HTTP executor supporting OpenAI-compatible and Anthropic APIs."""
+	"""HTTP executor for OpenAI-compatible, Anthropic and Google providers."""
 
 	_DEFAULT_ENDPOINTS = {
 		"OpenAI": "https://api.openai.com/v1",
@@ -73,6 +73,11 @@ class DirectApiExecutor(Executor):
 				error_code=ErrorCode.PROVIDER_NOT_FOUND,
 				error_message=f"AI Provider '{config.provider_name}' not found.",
 			)
+
+		from processa.processa_engine.agent_runtime import llm_stub
+
+		if llm_stub.stub_enabled():  # the sandbox image: the fixed reply, no provider call
+			return ExecutorResult(output=llm_stub.FIXED_REPLY)
 
 		provider_type = self._DIALECTS.get((config.provider_name or "").strip().lower())
 		if not provider_type:

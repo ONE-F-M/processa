@@ -15,7 +15,7 @@ class TestRetryAttemptState(FrappeTestCase):
 		self.process_model = _a_process_model()
 		self.task = frappe.get_doc(
 			{"doctype": "A2A Task", "direction": "Internal", "state": "working"}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture, no user session
 		self.first = self._instance()
 		self.task.db_set("instance", self.first.name, update_modified=False)
 
@@ -31,7 +31,7 @@ class TestRetryAttemptState(FrappeTestCase):
 				"context_doctype": "A2A Task",
 				"context_docname": self.task.name,
 			}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture, no user session
 
 	def _suspended_run(self, instance):
 		return frappe.get_doc(
@@ -45,7 +45,7 @@ class TestRetryAttemptState(FrappeTestCase):
 				"started_at": frappe.utils.now_datetime(),
 				"pending_human_task": "h-first",
 			}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture, no user session
 
 	def _refresh(self):
 		self.task.reload()

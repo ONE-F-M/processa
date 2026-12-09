@@ -66,6 +66,43 @@ class TestWorkItemRefs(FrappeTestCase):
 		self.assertEqual(extra, {})
 
 
+class TestMissingAppRefusal(FrappeTestCase):
+	def setUp(self):
+		self._prev = getattr(frappe.flags, "eval_origin", None)
+		frappe.flags.eval_origin = None
+
+	def tearDown(self):
+		frappe.flags.eval_origin = self._prev
+
+	def _call(self, missing_error):
+		refs = {"work_item": None, "pull_request": None, "target_app": "press", "git_branch": "staging"}
+		with patch.object(ops.local, "delegate", side_effect=RuntimeError("reached")) as delegate, patch.object(
+			ops, "_work_item_refs", return_value=refs
+		), patch.object(ops.sandbox_apps, "missing_app_error", return_value=missing_error), patch.object(
+			ops, "_delegating_agent", return_value=None
+		), patch.object(ops, "_parent_task", return_value=None):
+			try:
+				out = ops.delegate_to_local_agent(
+					{"agent": "Dev Agent", "instruction": "add a validation"}, {"instance": None, "task": None}
+				)
+			except RuntimeError:
+				out = None
+		return out, delegate
+
+	def test_an_app_the_sandbox_lacks_is_refused_before_anything_starts(self):
+		out, delegate = self._call("'press' is not an app the sandbox has.")
+		delegate.assert_not_called()
+		self.assertEqual(out["state"], "not-started")
+		self.assertEqual(out["reason"], "app-not-in-sandbox")
+		self.assertIn("press", out["text"])
+		self.assertIn("Hand the Work Item back", out["text"])
+
+	def test_a_reported_app_goes_ahead(self):
+		out, delegate = self._call(None)
+		delegate.assert_called_once()
+		self.assertIsNone(out)
+
+
 class TestConnectorFieldsPatch(FrappeTestCase):
 	def test_fields_are_added_once_and_the_override_fields_stay_last(self):
 		if not frappe.db.exists("BPMN Connector Operation", fields_patch.OPERATION):
