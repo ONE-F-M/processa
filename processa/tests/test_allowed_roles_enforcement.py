@@ -70,7 +70,7 @@ class TestAllowedRolesEnforcement(FrappeTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
 
-	def _agent(self, roles=(), lifecycle="Live"):
+	def _agent(self, roles=(), lifecycle="Live", agent_roles=()):
 		doc = frappe.get_doc({
 			"doctype": "AI Agent Configuration",
 			"agent_name": AGENT,
@@ -83,6 +83,8 @@ class TestAllowedRolesEnforcement(FrappeTestCase):
 		})
 		for r in roles:
 			doc.append("allowed_roles", {"role": r})
+		for r in agent_roles:
+			doc.append("agent_roles", {"role": r})
 		doc.insert(ignore_permissions=True)
 		frappe.db.commit()
 		return doc.name
@@ -151,6 +153,50 @@ class TestAllowedRolesEnforcement(FrappeTestCase):
 
 		with self.assertRaises(frappe.PermissionError):
 			_authorize(self._config(lifecycle="Draft"))
+
+	# ── The agent's own roles (agent_roles) are not who may use it ──────────
+	def test_agent_roles_do_not_restrict_an_agent_with_empty_allowed_roles(self):
+		"""agent_roles are the roles the agent's own user holds; they must not leak
+		into the who-may-use-it check."""
+		self._agent(roles=[], agent_roles=["System Manager"])
+		frappe.set_user(OUTSIDER)
+
+		self.assertTrue(user_may_use_agent(AGENT))
+		_authorize(self._config())  # must not raise
+
+	def test_allowed_roles_for_ignores_agent_roles_rows(self):
+		self._agent(roles=[ROLE], agent_roles=["System Manager"])
+		self.assertEqual(allowed_roles_for(AGENT), {ROLE})
+
+		frappe.set_user("Administrator")
+		frappe.delete_doc("AI Agent Configuration", AGENT, force=True)
+		self._agent(roles=[], agent_roles=["System Manager"])
+		self.assertEqual(allowed_roles_for(AGENT), set())
+
+	def test_picker_offers_an_agent_with_empty_allowed_roles_despite_agent_roles(self):
+		from unittest.mock import patch
+
+		from processa.api.a2a import list_one_ai_agents
+
+		self._agent(roles=[], agent_roles=["System Manager"])
+		frappe.set_user(OUTSIDER)
+
+		with patch("processa.api.a2a.ONE_AI_AGENT_IDS", ("zz_allowed_roles_test",)):
+			offered = [a["agent_id"] for a in list_one_ai_agents()]
+		self.assertIn("zz_allowed_roles_test", offered)
+
+	def test_picker_still_hides_a_restricted_agent_from_a_user_without_the_role(self):
+		from unittest.mock import patch
+
+		from processa.api.a2a import list_one_ai_agents
+
+		self._agent(roles=[ROLE], agent_roles=["System Manager"])
+
+		with patch("processa.api.a2a.ONE_AI_AGENT_IDS", ("zz_allowed_roles_test",)):
+			frappe.set_user(OUTSIDER)
+			self.assertNotIn("zz_allowed_roles_test", [a["agent_id"] for a in list_one_ai_agents()])
+			frappe.set_user(INSIDER)
+			self.assertIn("zz_allowed_roles_test", [a["agent_id"] for a in list_one_ai_agents()])
 
 	# ── Fails open on a read fault, not closed ───────────────────────────
 	def test_an_unreadable_role_table_does_not_lock_everyone_out(self):
