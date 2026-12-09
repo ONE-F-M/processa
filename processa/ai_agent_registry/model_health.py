@@ -250,6 +250,7 @@ _HEALTH_FIELDS = [
 	# Not a health field, but every caller that asks whether a run may start
 	# needs it, and reading it here saves them a second query.
 	"enable_model",
+	"provider",
 	"health_status",
 	"health_check_source",
 	"health_checked_at",
@@ -398,6 +399,12 @@ def blocked_reason(model: str | None) -> str | None:
 	"""Why a new run on *model* must not start right now, or None."""
 	row = health_row(model)
 	if not row:
+		return None
+	from processa.agents_sandbox import baseline
+
+	if getattr(row, "provider", None) == baseline.PROVIDER:
+		# A sandbox model is made switched off, because an enabled one needs a key and this provider has none. Its calls never reach
+		# a provider: the stub answers them, or the live proxy when the run asked for it. Refusing it would stop every agent turn.
 		return None
 	if not cint(row.enable_model):
 		# Switched off is not a health problem (clear_health says so, and

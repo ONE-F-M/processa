@@ -96,7 +96,8 @@ class AnthropicAdapter(BaseLLMAdapter):
 		if tool_defs:
 			tool_defs[-1]["cache_control"] = {"type": "ephemeral"}
 
-		system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+		# An empty text block cannot carry cache_control (a 400), so an agent with no system prompt sends no system block at all.
+		system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if (system or "").strip() else []
 
 		first_result = next(
 			(i for i, e in enumerate(transcript) if e.get("role") == "tool_results"), len(transcript)
@@ -162,10 +163,11 @@ class AnthropicAdapter(BaseLLMAdapter):
 		max_tokens = max(max_tokens, self.thinking_min_tokens)
 		kwargs: dict = {
 			"model": self._model,
-			"system": system_blocks,
 			"max_tokens": max_tokens,
 			"messages": messages,
 		}
+		if system_blocks:
+			kwargs["system"] = system_blocks
 		if tool_defs:
 			kwargs["tools"] = tool_defs
 			choice = _tool_choice(
