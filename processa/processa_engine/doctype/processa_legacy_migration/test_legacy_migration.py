@@ -462,9 +462,7 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		return row.task_name
 
 	def _assert_refused_for_disabled_user(self, task_name):
-		moved, plm, new = self._migrate(
-			review_assigned_to(REVIEWER), self.waiting_review, [(DRAFT, DRAFT)]
-		)
+		moved, plm, new = self._migrate(review_assigned_to(REVIEWER), self.waiting_review, [(DRAFT, DRAFT)])
 		self.assertFalse(moved)
 		self.assertIsNone(new)
 		rows = frappe.get_doc("Processa Legacy Migration", plm).error_logs
@@ -473,7 +471,9 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		self.assertEqual(rows[0].old_instance, self.waiting_review)
 		self.assertIn(task_name, rows[0].error_message)
 		self.assertIn(DISABLED_REVIEWER, rows[0].error_message)
-		self.assertEqual(frappe.db.get_value("BPMN Process Instance", self.waiting_review, "status"), "Active")
+		self.assertEqual(
+			frappe.db.get_value("BPMN Process Instance", self.waiting_review, "status"), "Active"
+		)
 
 	def test_a_waiting_step_assigned_to_a_disabled_user_is_refused_and_the_record_stays(self):
 		task_name = self._assign_old_waiting_step(self.waiting_review, DISABLED_REVIEWER)
@@ -492,7 +492,9 @@ class TestLegacyMigrationReplay(FrappeTestCase):
 		self.assertTrue(moved)
 		self.assertTrue(new)
 		self.assertEqual(frappe.get_doc("Processa Legacy Migration", plm).error_logs, [])
-		self.assertEqual(frappe.db.get_value("BPMN Process Instance", self.waiting_review, "status"), "Cancelled")
+		self.assertEqual(
+			frappe.db.get_value("BPMN Process Instance", self.waiting_review, "status"), "Cancelled"
+		)
 
 	def test_a_status_that_did_not_follow_the_step_is_needs_attention(self):
 		with patch(
