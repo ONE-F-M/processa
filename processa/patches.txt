@@ -508,3 +508,4 @@ processa.patches.v1_0.error_logs_hide_request_credentials #07-12-2026 Error Logs
 processa.patches.v1_0.technical_research_uses_http_operations #08-12-2026 Technical Research reads files, searches code and fetches pages through HTTP operations and the technical_research connector is removed
 processa.patches.v1_0.drop_include_house_rules #08-12-2026 the rules are part of each coding agent's system prompt, so the Include House Rules check and its column go
 processa.patches.v1_0.remove_doctype_change_request #08-12-2026 the Doctype Change Request doctype, its approvers table and their records are removed
+processa.patches.v1_0.testing_agent_new_tools_are_offered_and_run #09-12-2026 the newer Testing Agent tools get the base_branch fallback and the map is recompiled, so the agents are offered every tool and the tools run
