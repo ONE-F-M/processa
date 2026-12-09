@@ -325,7 +325,6 @@ processa.patches.v1_0.seed_docu_list_script_cases #22-10-2026 Docu Baseline gain
 processa.patches.v1_0.general_chat_answers_from_processes #25-10-2026 General Chat gets the process model find and digest tool scripts and the prompt rules for executable and documented processes
 processa.patches.v1_0.general_chat_answers_from_dms #25-10-2026 General Chat gets the DMS search tool script and the prompt rules for the five document types and their precedence
 processa.patches.v1_0.docu_writes_form_client_scripts #22-10-2026 Docu classifies a request for form behaviour as EDIT_CLIENT_SCRIPT and routes it to a client script stage
-processa.patches.v1_0.docu_reads_workflows #23-10-2026 Docu answers whether a DocType has a workflow (READ_WORKFLOW, read_workflow stage) and lists its states and transitions, read-only, without redesigning the form
 processa.patches.v1_0.dms_tool_reads_as_the_chatting_user #25-10-2026 the DMS tool script passes the conversation so documents are read as the person chatting, because the agent's own user holds no roles
 processa.patches.v1_0.docu_settings_are_bounded #27-10-2026 Docu has one retry rule in its prompt, and its Schema Writer gets max_tokens 16384, top_p 1, the Safety guard rail, two examples and the form design rules in its prompt instead of a load_skill call
 processa.patches.v1_0.seed_docu_help_text_and_child_table_cases #27-10-2026 Docu Baseline gains a help text in description case and an edit to an existing child table case
@@ -510,3 +509,4 @@ processa.patches.v1_0.technical_research_uses_http_operations #08-12-2026 Techni
 processa.patches.v1_0.drop_include_house_rules #08-12-2026 the rules are part of each coding agent's system prompt, so the Include House Rules check and its column go
 processa.patches.v1_0.remove_doctype_change_request #08-12-2026 the Doctype Change Request doctype, its approvers table and their records are removed
 processa.patches.v1_0.testing_agent_new_tools_are_offered_and_run #09-12-2026 the newer Testing Agent tools get the base_branch fallback and the map is recompiled, so the agents are offered every tool and the tools run
+processa.patches.v1_0.docu_reads_workflows #09-12-2026 Docu answers whether a DocType has a workflow (READ_WORKFLOW, read_workflow stage) and lists its states and transitions, read-only, without redesigning the form

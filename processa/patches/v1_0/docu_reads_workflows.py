@@ -8,13 +8,25 @@ Docu agent, its classify script or its map is left alone, and the map is recompi
 
 import frappe
 
-from processa.patches.v1_0.chat_agents_post_failed_turn_error import _edit_script, apply_edit
+from processa.patches.v1_0.chat_agents_post_failed_turn_error import apply_edit
 
 AGENT_ID = "docu_agent"
 MAP = "Docu \u2013 DocType Agent"
 READ_SCRIPT = "Docu \u2013 Tool Read Workflow"
 CLASSIFY_API = "docu_tool_classify_intent"
 STAGE = "read_workflow"
+EDIT_SCRIPT = "Docu \u2013 Tool Edit Field Property"
+# The edit script's add-field reply used to say only "after <field>" or "at the end"; it now carries the section
+# and both neighbours that apply_doctype computes and returns in its notes.
+EDIT_WORDS = (
+	'_lines.append(frappe._("Added {0} ({1}) {2}").format(_label, _kind_text, _where))',
+	'_lines.append(frappe._("Added {0} ({1})").format(_label, _kind_text))',
+)
+EDIT_NOTES = (
+	"                _res = apply_doctype(json.dumps(_ir), confirm=1)\n",
+	"                _res = apply_doctype(json.dumps(_ir), confirm=1)\n"
+	'                _lines = _lines + list(_res.get("notes") or [])\n',
+)
 
 INTENT_ANCHOR = "\n- DISAMBIGUATE "
 INTENT_RULE = (
@@ -29,7 +41,8 @@ ENUM_NEW = "|READ_WORKFLOW|DISAMBIGUATE|"
 SYSTEM_OLD = "(3) If next is clarify: call clarify, then finalize, then stop."
 SYSTEM_MARKER = "If next is read_workflow:"
 SYSTEM_NEW = (
-	SYSTEM_OLD + " If next is read_workflow: call read_workflow, then finalize, then stop. A question about a "
+	SYSTEM_OLD
+	+ " If next is read_workflow: call read_workflow, then finalize, then stop. A question about a "
 	"workflow never redesigns the form: do not call write_schema or clarify for it."
 )
 
@@ -40,8 +53,8 @@ ROUTE_NEW = ', "READ_WORKFLOW": "read_workflow"}.get(intent, "write_schema")'
 
 READ_SCRIPT_BODY = r"""# Docu - Tool Read Workflow (self-contained, FLAT top-level code; no def/lambda under the shape-tool exec).
 # Read-only: lists the workflows on a DocType and replies from what it read. It never creates or edits a workflow.
-from processa.agents.turn_state import get_turn, update_turn
-from processa.api.docu import doctype_for_workflow_question, read_doctype_workflows, workflow_reply
+from processa.processa_engine.agent_runtime.turn_state import get_turn, update_turn
+from processa.api.docu_workflows import doctype_for_workflow_question, read_doctype_workflows, workflow_reply
 
 turn = get_turn(context_docname)
 doctype = doctype_for_workflow_question(turn.get("doctype", ""), turn.get("user_text", ""))
@@ -94,9 +107,15 @@ def execute():
 		frappe.db.set_value("Server Script", READ_SCRIPT, "script", READ_SCRIPT_BODY)
 	else:
 		frappe.get_doc(
-			{"doctype": "Server Script", "name": READ_SCRIPT, "script_type": "API", "script": READ_SCRIPT_BODY}
-		).insert(ignore_permissions=True)
+			{
+				"doctype": "Server Script",
+				"name": READ_SCRIPT,
+				"script_type": "API",
+				"script": READ_SCRIPT_BODY,
+			}
+		).insert(ignore_permissions=True)  # migrate runs as Administrator; no user session
 	_add_shape()
+	_report_placement_in_edit_reply()
 
 
 def _set_config(name):
@@ -106,7 +125,7 @@ def _set_config(name):
 	for row in doc.sub_prompts:
 		if row.sub_agent_id == "intent_classifier" and "READ_WORKFLOW" not in (row.prompt_text or ""):
 			row.prompt_text = _teach_classifier(row.prompt_text or "")
-	doc.save(ignore_permissions=True)
+	doc.save(ignore_permissions=True)  # migrate runs as Administrator; no user session
 	frappe.cache.delete_value(f"agent_config:{AGENT_ID}")
 
 
@@ -125,7 +144,7 @@ def _teach_classifier(text):
 
 def _route_from_classifier():
 	for anchor, replacement in ((ACCEPT_OLD, ACCEPT_NEW), (ROUTE_OLD, ROUTE_NEW)):
-		_edit_script(CLASSIFY_API, anchor, replacement)
+		_edit_classifier(anchor, replacement)
 
 
 def _add_shape():
@@ -142,5 +161,46 @@ def _add_shape():
 		)
 		return
 	xml = xml.replace("</bpmn:adHocSubProcess>", SHAPE + "</bpmn:adHocSubProcess>")
-	frappe.db.set_value("BPMN Process Model", MAP, "bpmn_xml", xml.replace("</bpmndi:BPMNPlane>", SHAPE_DI + "</bpmndi:BPMNPlane>"))
+	frappe.db.set_value(
+		"BPMN Process Model",
+		MAP,
+		"bpmn_xml",
+		xml.replace("</bpmndi:BPMNPlane>", SHAPE_DI + "</bpmndi:BPMNPlane>"),
+	)
 	compile_process_model(MAP)
+
+
+def _edit_classifier(anchor, replacement):
+	name = frappe.db.get_value("Server Script", {"api_method": CLASSIFY_API}, "name")
+	doc = frappe.get_doc("Server Script", name)
+	edited = apply_edit(doc.script or "", anchor, replacement)
+	if edited is None:
+		frappe.log_error(
+			title="docu_reads_workflows: anchor not found",
+			message=f"{name} has no single '{anchor}' line; the script is left as-is.",
+		)
+	elif edited != doc.script:
+		doc.script = edited
+		doc.save(ignore_permissions=True)  # migrate runs as Administrator; no user session
+
+
+def _report_placement_in_edit_reply():
+	"""Let the add-field reply of the edit script say where the field landed. A site whose script has no add-field step is left alone."""
+	if not frappe.db.exists("Server Script", EDIT_SCRIPT):
+		return
+	doc = frappe.get_doc("Server Script", EDIT_SCRIPT)
+	if '"add_field"' not in (doc.script or ""):
+		return
+	script = doc.script
+	for old, new in (EDIT_WORDS, EDIT_NOTES):
+		edited = apply_edit(script, old, new)
+		if edited is None:
+			frappe.log_error(
+				title="docu_reads_workflows: edit script anchor not found",
+				message=f"{EDIT_SCRIPT} has no single '{old.strip()}' line; its add-field reply is left as-is.",
+			)
+			return
+		script = edited
+	if script != doc.script:
+		doc.script = script
+		doc.save(ignore_permissions=True)  # migrate runs as Administrator; no user session
