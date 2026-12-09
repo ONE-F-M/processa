@@ -79,6 +79,8 @@ function connectorProblems(node) {
 	return problems;
 }
 
+const SEND_MESSAGE_REQUIRED = ["messageName", "messageTargetDoctype", "messageTargetName"];
+
 const PROBLEMS_BY_TYPE = {
 	apply_workflow: applyWorkflowProblems,
 	send_email: sendEmailProblems,
@@ -94,6 +96,9 @@ export default function () {
 			return;
 		}
 		const serviceType = attr(node, "serviceType");
+		if (serviceType === "send_message" && !SEND_MESSAGE_REQUIRED.every((name) => has(node, name))) {
+			reporter.report(node.id, "Send Message needs a message, a target DocType and a target name.");
+		}
 		for (const problem of PROBLEMS_BY_TYPE[serviceType]?.(node) || []) {
 			reporter.report(node.id, `Service Task "${label(node)}" (${serviceType}) ${problem}.`);
 		}

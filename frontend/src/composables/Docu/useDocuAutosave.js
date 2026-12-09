@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { serverMessage } from "@/utils/serverMessage.js";
 import { DOCU_API } from "@/utils/docuApi";
@@ -13,29 +13,13 @@ export function useDocuAutosave({
 	baseModified,
 	loadIr,
 	isRestoring,
-	getProcessContext,
 	emit,
 }) {
 	// Auto-save: changes persist to the system automatically (no "Apply" button).
-	const saveState = ref("idle"); // idle | saving | saved | error
+	const saveState = ref("idle"); // idle | saving | saved | error | placement
 	const canChange = ref(false);
 	const saveError = ref("");
-	const listingQuestion = ref("");
 	const placementQuestion = ref("");
-	const listingAnswer = ref(null);
-	const pendingNotice = ref("");
-	const pendingRequest = ref("");
-	const pendingParts = computed(() => {
-		const at = pendingNotice.value.indexOf(pendingRequest.value);
-		if (!pendingRequest.value || at < 0) return null;
-		return {
-			before: pendingNotice.value.slice(0, at),
-			after: pendingNotice.value.slice(at + pendingRequest.value.length),
-		};
-	});
-	const pendingUrl = computed(
-		() => `/app/doctype-change-request/${encodeURIComponent(pendingRequest.value)}`,
-	);
 	const saveNotes = ref("");
 	const childChanges = ref([]);
 	// Each table field's columns from the last preview, marked added, removed or changed.
@@ -96,8 +80,6 @@ export function useDocuAutosave({
 				params: {
 					ir: JSON.stringify(ir),
 					confirm: 1,
-					process: getProcessContext()?.process || undefined,
-					list_in_process: listingAnswer.value ?? undefined,
 					base_modified: baseModified.value || undefined,
 				},
 			});
@@ -105,18 +87,6 @@ export function useDocuAutosave({
 			if (res?.status === "needs_placement") {
 				placementQuestion.value = res.message;
 				saveState.value = "placement";
-				return;
-			}
-			if (res?.status === "needs_listing_decision") {
-				listingQuestion.value = res.message;
-				saveState.value = "question";
-				return;
-			}
-			listingQuestion.value = "";
-			if (res?.status === "pending_approval") {
-				pendingNotice.value = res.message;
-				pendingRequest.value = res.request || "";
-				saveState.value = "pending";
 				return;
 			}
 			if (res?.name) {
@@ -148,10 +118,6 @@ export function useDocuAutosave({
 		}
 	}
 
-	function answerListing(listIt) {
-		listingAnswer.value = listIt ? 1 : 0;
-		runAutosave();
-	}
 	function unsavedKey() {
 		return `docu-unsaved:${dtName.value.trim()}`;
 	}
@@ -188,12 +154,7 @@ export function useDocuAutosave({
 		saveState,
 		canChange,
 		saveError,
-		listingQuestion,
 		placementQuestion,
-		pendingNotice,
-		pendingRequest,
-		pendingParts,
-		pendingUrl,
 		saveNotes,
 		childChanges,
 		childTables,
@@ -201,7 +162,6 @@ export function useDocuAutosave({
 		loadCanChange,
 		scheduleAutosave,
 		flushAutosave,
-		answerListing,
 		restoreUnsavedDesign,
 		readUnsaved,
 		stopTimers,

@@ -103,7 +103,7 @@ class TestDocuSeedRecords(FrappeTestCase):
 
 	def test_the_docu_endpoints_are_routed_to_the_seed_versions(self):
 		routed = frappe.get_hooks("override_whitelisted_methods")
-		for method in ("preview_doctype", "apply_doctype", "approve_doctype_change"):
+		for method in ("preview_doctype", "apply_doctype"):
 			self.assertEqual(routed[f"processa.api.docu.{method}"], [f"processa.api.docu_seed.{method}"])
 
 	def test_the_preview_refuses_a_bad_record_by_name(self):

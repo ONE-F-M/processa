@@ -13,6 +13,7 @@ Run with:
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from unittest.mock import patch
 
 import frappe
@@ -160,12 +161,66 @@ class TestCaptureAndReRating(FeedbackFixture):
 
 	def test_reasons_accept_a_json_string_from_the_wire(self):
 		"""Frappe hands whitelisted args through as strings over HTTP."""
-		out = feedback.rate_response(self.reply.name, "Negative", reasons='["Wrong tone"]')
+		out = feedback.rate_response(
+			self.reply.name, "Negative", reasons='["Wrong tone"]', comment="Wrong tone"
+		)
 		self.assertEqual(out["reasons"], ["Wrong tone"])
 
 	def test_a_bad_rating_value_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
 			feedback.rate_response(self.reply.name, "Meh")
+
+
+class TestTheTopLevelRunIsNamed(FeedbackFixture):
+	"""With sub agents, the newest run on the instance is a sub agent's. Feedback
+	must name the top-level run, not whichever sub agent happened to finish last."""
+
+	def test_a_sub_agent_run_is_never_taken_for_the_reply(self):
+		instance = frappe.db.get_value(
+			"BPMN Process Instance",
+			{"context_doctype": "Chat Conversation", "context_docname": self.conversation.name},
+			"name",
+		)
+		if not instance:
+			doc = frappe.get_doc(
+				{
+					"doctype": "BPMN Process Instance",
+					"context_doctype": "Chat Conversation",
+					"context_docname": self.conversation.name,
+				}
+			)
+			doc.name = frappe.generate_hash(length=10)
+			doc.db_insert()
+			instance = doc.name
+			self.addCleanup(lambda: frappe.db.delete("BPMN Process Instance", {"name": instance}))
+
+		parent = self._run("parent")
+		child = self._run("child")
+		now = frappe.utils.now_datetime()
+		frappe.db.set_value(
+			"AI Agent Run",
+			parent,
+			{
+				"instance": instance,
+				"agent_configuration": "Top Agent",
+				"creation": now - timedelta(seconds=2),
+			},
+			update_modified=False,
+		)
+		frappe.db.set_value(
+			"AI Agent Run",
+			child,
+			{
+				"instance": instance,
+				"parent_run": parent,
+				"agent_configuration": "Sub Agent",
+				"creation": now - timedelta(seconds=1),
+			},
+			update_modified=False,
+		)
+
+		reply = self._message("Bot", "Written by the sub agent")
+		self.assertEqual(feedback._resolve_run_and_agent(reply), (parent, "Top Agent"))
 
 
 class TestWhatMayBeRated(FeedbackFixture):
@@ -279,7 +334,9 @@ class TestReplicationIntoTests(FeedbackFixture):
 	def _negative(self, status="Reviewed", run=True):
 		run = self._run("convert") if run else None
 		reply = self._message("Bot", "Wrong answer", metadata={"agent_run": run} if run else None)
-		name = feedback.rate_response(reply.name, "Negative", reasons=["Inaccurate"])["name"]
+		name = feedback.rate_response(reply.name, "Negative", reasons=["Inaccurate"], comment="Wrong answer.")[
+			"name"
+		]
 		frappe.db.set_value("AI Response Feedback", name, "status", status)
 		return name
 
@@ -319,7 +376,7 @@ class TestReplicationIntoTests(FeedbackFixture):
 		self.assertEqual(factory.call_args.kwargs["suite"], "SUITE-1")
 
 		row = frappe.get_doc("AI Response Feedback", name)
-		self.assertEqual(row.status, "Converted")
+		self.assertEqual(row.status, "Reviewed")
 		self.assertEqual(row.eval_case, "EVAL-CASE-FIXTURE")
 
 	def test_converting_twice_returns_the_same_case(self):
@@ -332,8 +389,29 @@ class TestReplicationIntoTests(FeedbackFixture):
 
 		# The case row does not exist on this site, so the second call falls
 		# through to creating again rather than silently returning a dangling
-		# link — assert on the guard that does hold: status is already Converted.
-		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "status"), "Converted")
+		# link - assert on what does hold: the status stays Reviewed.
+		self.assertEqual(frappe.db.get_value("AI Response Feedback", name, "status"), "Reviewed")
+
+	def test_the_status_field_no_longer_offers_converted(self):
+		options = frappe.get_meta("AI Response Feedback").get_field("status").options.split("\n")
+		self.assertEqual(options, ["New", "Reviewed", "Dismissed", "Fixed"])
+
+	def test_the_patch_turns_converted_into_reviewed_and_keeps_the_eval_case(self):
+		from processa.patches.v1_0 import remove_converted_feedback_status
+
+		name = self._negative()
+		frappe.db.set_value(
+			"AI Response Feedback",
+			name,
+			{"status": "Converted", "eval_case": "EVAL-CASE-FIXTURE"},
+			update_modified=False,
+		)
+
+		remove_converted_feedback_status.execute()
+
+		row = frappe.db.get_value("AI Response Feedback", name, ["status", "eval_case"], as_dict=True)
+		self.assertEqual(row.status, "Reviewed")
+		self.assertEqual(row.eval_case, "EVAL-CASE-FIXTURE")
 
 
 class TestTheReplyCarriesItsOwnId(FrappeTestCase):

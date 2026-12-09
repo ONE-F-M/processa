@@ -39,6 +39,8 @@
 					<Icon icon="lucide:loader" class="w-4 h-4 text-blue-400 animate-spin" />
 				</div>
 
+				<OrchestratorProgress :instance-name="instanceId" :key="refreshCount" />
+
 				<!-- Suspended agent waiting for a person (Durable AI Agent HITL) -->
 				<div v-if="waitingForHuman" class="flex items-center gap-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-2.5 mx-4 mt-2 rounded-lg">
 					<Icon icon="lucide:user-round" class="w-4 h-4 text-amber-600" />
@@ -140,6 +142,7 @@ import BpmnDiagramViewer from "@/components/Instances/BpmnDiagramViewer/BpmnDiag
 import InstanceHistory from "@/components/Instances/InstanceHistory/InstanceHistory.vue"
 import ElementInspector from "@/components/Instances/ElementInspector/ElementInspector.vue"
 import PendingActions from "@/components/Instances/PendingActions/PendingActions.vue"
+import OrchestratorProgress from "@/components/Instances/OrchestratorProgress/OrchestratorProgress.vue"
 import InstancePausedAgentBanner from "@/components/Instances/InstancePausedAgentBanner/InstancePausedAgentBanner.vue"
 
 const route = useRoute()
@@ -149,6 +152,7 @@ const instanceId = computed(() => route.params.instance)
 
 const loading = ref(true)
 const refreshing = ref(false)
+const refreshCount = ref(0)
 const details = ref(null)
 const modelProcessName = ref("")
 const activeTasks = ref([])
@@ -423,7 +427,7 @@ const selectedNode = computed(() => {
 // tasks — fetch them from the observability records (AI Agent Run → Step →
 // Tool Call) so the history and diagram can show what the agent did.
 
-// bpmnId → [ [calls of run 1], [calls of run 2], ... ] in run start order,
+// bpmnId -> [ { runName, startedAt, calls }, ... ] in run start order,
 // one entry per run even when a run made no tool calls — the flattener zips
 // this list to the agent task's visits, so slots must line up 1:1.
 const aiCallRunsByBpmnId = ref({})
@@ -519,8 +523,6 @@ async function loadAiToolCalls() {
 	}
 }
 
-// Diagram highlight: toolbox shapes the agent actually called.
-// bpmnId → "Success" | "Error" (an Error anywhere wins for that shape).
 // Shape ids present in the diagram currently on screen. Used to keep a caller's
 // tool calls off a called process's page and vice versa. Derived from the XML
 // rather than checked at fetch time because the XML and the tool calls load
@@ -826,6 +828,7 @@ async function completeTask(task, detail) {
 async function refresh() {
 	if (refreshing.value) return
 	refreshing.value = true
+	refreshCount.value++
 	try {
 		await loadDetails()
 		logs.value = []
@@ -841,6 +844,7 @@ async function refresh() {
 
 async function handleRealtimeUpdate(data) {
 	if (data?.instance_name && data.instance_name !== instanceId.value) return
+	refreshCount.value++
 	await loadDetails()
 	logs.value = []
 	limitStart.value = 0

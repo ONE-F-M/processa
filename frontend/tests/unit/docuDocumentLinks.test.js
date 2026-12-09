@@ -29,7 +29,6 @@ describe("docuDocumentLinks autosave", () => {
 			baseModified: ref(""),
 			loadIr: vi.fn(),
 			isRestoring: () => false,
-			getProcessContext: () => null,
 			emit: vi.fn(),
 		});
 		autosave.canChange.value = true;

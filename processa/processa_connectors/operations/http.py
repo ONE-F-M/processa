@@ -9,7 +9,7 @@ import ipaddress
 import json
 import socket
 import time
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlencode, urljoin, urlparse
 
 import frappe
 
@@ -54,7 +54,7 @@ def execute(spec, params, ctx):
 
 
 def _request(spec, url, headers, body):
-	"""Perform the call through Frappe's request helper, retrying 429/5xx."""
+	"""Perform the call with requests, retrying 429, 500, 502, 503 and 504."""
 	import requests
 
 	method = (spec.http_method or "POST").upper()
@@ -448,6 +448,7 @@ def _resolve(hostname):
 # An API reference is read into a prompt, so it is capped well below the connector response limit.
 MAX_REFERENCE_BYTES = 512 * 1024
 FETCH_TIMEOUT = 30
+MAX_REDIRECTS = 5
 
 
 def fetch_url(url: str, max_bytes: int = MAX_REFERENCE_BYTES) -> dict:
@@ -464,18 +465,25 @@ def fetch_url(url: str, max_bytes: int = MAX_REFERENCE_BYTES) -> dict:
 		url = "https://" + url
 
 	try:
-		assert_host_allowed(url, allow_internal=False)
-	except Exception as exc:
-		return {"ok": False, "error": str(exc)[:400], "url": url}
-
-	try:
-		resp = requests.get(
-			url,
-			timeout=FETCH_TIMEOUT,
-			headers={"Accept": "application/json, application/yaml, text/html;q=0.8"},
-			stream=True,
-		)
+		for _ in range(MAX_REDIRECTS + 1):
+			assert_host_allowed(url, allow_internal=False)
+			resp = requests.get(
+				url,
+				timeout=FETCH_TIMEOUT,
+				headers={"Accept": "application/json, application/yaml, text/html;q=0.8"},
+				stream=True,
+				allow_redirects=False,
+			)
+			location = resp.headers.get("Location")
+			if not (resp.is_redirect and location):
+				break
+			resp.close()
+			url = urljoin(url, location)
+		else:
+			return {"ok": False, "error": f"Stopped after {MAX_REDIRECTS} redirects.", "url": url}
 		raw = resp.raw.read(max_bytes + 1, decode_content=True) or b""
+	except ConnectorHTTPError as exc:
+		return {"ok": False, "error": str(exc)[:400], "url": url}
 	except Exception as exc:
 		return {"ok": False, "error": f"Could not read {url}: {exc}"[:400], "url": url}
 

@@ -5,7 +5,6 @@ import decimal
 from datetime import date, datetime, time
 
 import frappe
-
 from SpiffWorkflow.bpmn.specs.defaults import (
 	ExclusiveGateway,
 	InclusiveGateway,
@@ -57,8 +56,8 @@ def get_task_display_name(task) -> str:
 	"""
 	Return the human-readable name for a task.
 
-	SpiffWorkflow stores the BPMN 'name' attribute in task_spec.description.
-	Falls back to task_spec.name (which is the BPMN id, e.g. 'Activity_0abc').
+	SpiffWorkflow stores the BPMN 'name' attribute in task_spec.bpmn_name.
+	Falls back to task_spec.description, then task_spec.name (the BPMN id, e.g. 'Activity_0abc').
 	"""
 	return (
 		getattr(task.task_spec, "bpmn_name", None)
@@ -177,13 +176,13 @@ def declares_message(wf: BpmnWorkflow, message_name: str) -> bool:
 	return False
 
 
-def send_message(wf: BpmnWorkflow, message_name: str, payload: dict = None) -> bool:
+def send_message(wf: BpmnWorkflow, message_name: str, payload: dict | None = None) -> bool:
 	"""
 	Deliver an external message to a running workflow instance.
 
 	Uses SpiffWorkflow's native send_event() which:
 	  1. Finds WAITING tasks that catch this message name
-	     (IntermediateCatchEvent, ReceiveTask, or EventBasedGateway children)
+	     (IntermediateCatchEvent, ReceiveTask or EventBasedGateway)
 	  2. Checks message correlation if correlation properties are defined
 	  3. Delivers the payload into the matching task's data
 	  4. Calls refresh_waiting_tasks() to advance the flow
@@ -201,7 +200,6 @@ def send_message(wf: BpmnWorkflow, message_name: str, payload: dict = None) -> b
 	    False - no task is waiting for this message
 	"""
 	from SpiffWorkflow.bpmn.specs.event_definitions import MessageEventDefinition
-	from SpiffWorkflow.bpmn.specs.mixins.events.event_types import CatchingEvent
 	from SpiffWorkflow.bpmn.util.event import BpmnEvent
 	from SpiffWorkflow.exceptions import WorkflowException
 
@@ -220,26 +218,4 @@ def send_message(wf: BpmnWorkflow, message_name: str, payload: dict = None) -> b
 		)
 		raise
 
-	# ── Catch-event successor repair (SpiffWorkflow 3.1.3a) ──────────────────
-	# This SpiffWorkflow build PRUNES a fired catch event's successor when the
-	# event is delivered, and never rebuilds it: prediction stops at WAITING catch
-	# events, and _on_complete only *updates* existing children (it never creates
-	# them). Net effect - an event-based-gateway wait (e.g. the ProsAlly / Logix
-	# "Waiting for User Message" loop) dead-ends right after "Message Received" and
-	# the instance completes with no reply. Re-materialize each fired catch event's
-	# successor(s) as LIKELY and re-predict, so the forward chain is rebuilt and the
-	# engine loop can advance past the catch. Verified end-to-end: without this the
-	# conversation loop produces no reply; with it, the turn runs and re-parks.
-	repaired = False
-	for _t in wf.get_tasks():
-		if (
-			isinstance(_t.task_spec, CatchingEvent)
-			and _t.internal_data.get("event_fired")
-			and _t.task_spec.outputs
-			and not _t.children
-		):
-			_t._sync_children(_t.task_spec.outputs, TaskState.LIKELY)
-			repaired = True
-	if repaired:
-		wf.task_tree.task_spec._predict(wf.task_tree, mask=TaskState.NOT_FINISHED_MASK)
 	return True

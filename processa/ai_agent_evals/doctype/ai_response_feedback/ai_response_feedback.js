@@ -8,7 +8,7 @@
 //
 //   Negative + New       → "Mark Reviewed"      (a person has looked at it)
 //   Negative + Reviewed  → "Create Eval Case"   (this failure becomes a test)
-//   anything + Converted → "Open Eval Case"     (go and write the expectation)
+//   anything + eval_case → "Open Eval Case"     (go and write the expectation)
 //
 // The gap between New and Reviewed is the whole guard. People press thumbs down
 // because a reply was slow, or because they disagreed with a correct answer —

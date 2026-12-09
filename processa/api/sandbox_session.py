@@ -4,6 +4,7 @@ import json
 
 import frappe
 
+from processa.agents_sandbox.sandbox import model_proxy
 from processa.agents_sandbox.sandbox import session as sessions
 
 REFUSED = {"accepted": False}
@@ -47,6 +48,18 @@ def post_result() -> dict:
 	if not (isinstance(result, dict) and isinstance(body.get("seq"), int) and body.get("status") in ("ok", "error")):
 		return REFUSED
 	return {"accepted": sessions.accept_result(session, body["seq"], body["status"], result)}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method -- the sandbox has no login; _signed_session() refuses anything not signed with the run secret
+def model_step() -> dict:
+	"""One live model call for the sandbox site, made with Processa's own key. Signed with the session key like the rest."""
+	session = _signed_session()
+	if not session:
+		return REFUSED
+	try:
+		return {"accepted": True, "step": model_proxy.step(session, _body())}
+	except model_proxy.ProxyRefused as refused:
+		return {"accepted": False, "error": str(refused)}
 
 
 def _body() -> dict:

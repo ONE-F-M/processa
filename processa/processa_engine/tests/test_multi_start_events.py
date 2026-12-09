@@ -1,0 +1,289 @@
+# Copyright (c) 2026, one-fm and contributors
+"""Each start event of a map is matched on its own DocType, event, condition and field filter."""
+
+from unittest.mock import patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from processa.processa_engine.compiler.start_events import parse_bpmn_root, top_level_start_events
+from processa.processa_engine.triggers import _maybe_start_instance
+
+AGENT_EMAIL = "ai_onboarding_officer@agents.processa"
+
+TWO_START_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+    id="Defs_TwoStart" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="PROCESS_ID" isExecutable="true">
+    <bpmn:startEvent id="Start_Chat"
+        spiffworkflow:triggerDoctype="Chat Conversation" spiffworkflow:triggerType="After Insert"
+        spiffworkflow:triggerFieldName="agent_mode" spiffworkflow:triggerFieldValue="AI Onboarding Officer">
+      <bpmn:outgoing>Flow_Chat</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:startEvent id="Start_Comment">
+      <bpmn:outgoing>Flow_Comment</bpmn:outgoing>
+      <bpmn:conditionalEventDefinition
+          spiffworkflow:triggerDoctype="Comment" spiffworkflow:triggerType="After Insert">
+        <bpmn:condition>comment_type == "Comment" and "AGENT" in (content or "")</bpmn:condition>
+      </bpmn:conditionalEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_Chat" sourceRef="Start_Chat" targetRef="End_Chat" />
+    <bpmn:sequenceFlow id="Flow_Comment" sourceRef="Start_Comment" targetRef="End_Comment" />
+    <bpmn:endEvent id="End_Chat"><bpmn:incoming>Flow_Chat</bpmn:incoming></bpmn:endEvent>
+    <bpmn:endEvent id="End_Comment"><bpmn:incoming>Flow_Comment</bpmn:incoming></bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
+""".replace("AGENT", AGENT_EMAIL)
+
+SAME_DOC_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+    id="Defs_SameDoc" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="PROCESS_ID" isExecutable="true">
+    <bpmn:startEvent id="Start_First"
+        spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert">
+      <bpmn:outgoing>Flow_First</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:startEvent id="Start_Second"
+        spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert">
+      <bpmn:outgoing>Flow_Second</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_First" sourceRef="Start_First" targetRef="End_First" />
+    <bpmn:sequenceFlow id="Flow_Second" sourceRef="Start_Second" targetRef="End_Second" />
+    <bpmn:endEvent id="End_First"><bpmn:incoming>Flow_First</bpmn:incoming></bpmn:endEvent>
+    <bpmn:endEvent id="End_Second"><bpmn:incoming>Flow_Second</bpmn:incoming></bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+SUB_PROCESS_FIRST_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+    id="Defs_SubFirst" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="PROCESS_ID" isExecutable="true">
+    <bpmn:subProcess id="Sub_1">
+      <bpmn:incoming>Flow_ToSub</bpmn:incoming>
+      <bpmn:outgoing>Flow_FromSub</bpmn:outgoing>
+      <bpmn:startEvent id="Sub_Start"
+          spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert">
+        <bpmn:outgoing>Flow_Sub</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:sequenceFlow id="Flow_Sub" sourceRef="Sub_Start" targetRef="Sub_End" />
+      <bpmn:endEvent id="Sub_End"><bpmn:incoming>Flow_Sub</bpmn:incoming></bpmn:endEvent>
+    </bpmn:subProcess>
+    <bpmn:startEvent id="Start_Main"
+        spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert">
+      <bpmn:outgoing>Flow_ToSub</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_ToSub" sourceRef="Start_Main" targetRef="Sub_1" />
+    <bpmn:sequenceFlow id="Flow_FromSub" sourceRef="Sub_1" targetRef="End_Main" />
+    <bpmn:endEvent id="End_Main"><bpmn:incoming>Flow_FromSub</bpmn:incoming></bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+TWO_POOL_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+    id="Defs_TwoPool" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collab_1">
+    <bpmn:participant id="Part_Other" processRef="Pool_Other" />
+    <bpmn:participant id="Part_Compiled" processRef="Pool_Compiled" />
+  </bpmn:collaboration>
+  <bpmn:process id="Pool_Other" isExecutable="false">
+    <bpmn:startEvent id="Start_Other"
+        spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert" />
+  </bpmn:process>
+  <bpmn:process id="Pool_Compiled" isExecutable="true">
+    <bpmn:startEvent id="Start_Compiled"
+        spiffworkflow:triggerDoctype="ToDo" spiffworkflow:triggerType="After Insert" />
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+NO_DOCTYPE_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    id="Defs_NoDoctype" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="PROCESS_ID" isExecutable="true">
+    <bpmn:startEvent id="Start_Plain"><bpmn:outgoing>Flow_1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_Plain" targetRef="End_1" />
+    <bpmn:endEvent id="End_1"><bpmn:incoming>Flow_1</bpmn:incoming></bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+
+class TestMultiStartEvents(FrappeTestCase):
+	def setUp(self):
+		super().setUp()
+		patcher = patch("processa.processa_engine.triggers.start_queued_instance")
+		self.start_queued = patcher.start()
+		self.addCleanup(patcher.stop)
+		self.todo = frappe.get_doc(
+			{"doctype": "ToDo", "description": "multi start fixture", "allocated_to": "Administrator"}
+		).insert()
+
+	def _deploy(self, xml: str) -> str:
+		from processa.api.deploy import compile_process_model
+
+		suffix = frappe.generate_hash(length=6)
+		process_id = f"Process_MultiStart_{suffix}"
+		process = frappe.get_doc(
+			{
+				"doctype": "Process",
+				"process_name": f"multi-start-{suffix}",
+				"description": "multi start event test",
+				"process_owner": "Administrator",
+			}
+		).insert()
+		model = frappe.get_doc(
+			{
+				"doctype": "BPMN Process Model",
+				"title": f"multi-start-model-{suffix}",
+				"process_id": process_id,
+				"version": 1,
+				"process_name": process.name,
+				"bpmn_xml": xml.replace("PROCESS_ID", process_id),
+			}
+		)
+		model.flags.skip_editability_check = True
+		model.insert()
+		compile_process_model(model.name)
+		model.reload()
+		model.db_set("is_active", 1)
+		return model.name
+
+	def _comment(self, content: str):
+		return frappe.get_doc(
+			{
+				"doctype": "Comment",
+				"comment_type": "Comment",
+				"reference_doctype": "ToDo",
+				"reference_name": self.todo.name,
+				"content": content,
+			}
+		).insert()
+
+	def _instances(self, model_name: str) -> list[dict]:
+		return frappe.get_all(
+			"BPMN Process Instance",
+			filters={"process_model": model_name},
+			fields=["context_doctype", "context_docname", "start_event_id"],
+		)
+
+	def test_a_comment_that_tags_the_agent_starts_from_its_own_start_event(self):
+		model_name = self._deploy(TWO_START_XML)
+
+		comment = self._comment(f"Please check this {AGENT_EMAIL}")
+
+		self.assertEqual(
+			self._instances(model_name),
+			[
+				{
+					"context_doctype": "Comment",
+					"context_docname": comment.name,
+					"start_event_id": "Start_Comment",
+				}
+			],
+		)
+
+	def test_a_chat_conversation_starts_from_its_own_start_event(self):
+		model_name = self._deploy(TWO_START_XML)
+
+		conversation = frappe.get_doc(
+			{"doctype": "Chat Conversation", "title": "onboarding", "agent_mode": "AI Onboarding Officer"}
+		).insert()
+
+		self.assertEqual(
+			self._instances(model_name),
+			[
+				{
+					"context_doctype": "Chat Conversation",
+					"context_docname": conversation.name,
+					"start_event_id": "Start_Chat",
+				}
+			],
+		)
+
+	def test_the_comment_condition_is_not_evaluated_for_a_chat_conversation(self):
+		model_name = self._deploy(TWO_START_XML)
+		conversation = frappe.get_doc(
+			{"doctype": "Chat Conversation", "title": "onboarding", "agent_mode": "AI Onboarding Officer"}
+		).insert()
+		frappe.db.delete("BPMN Process Instance", {"process_model": model_name})
+
+		with patch("processa.processa_engine.engine.evaluate_condition") as evaluate:
+			self.assertTrue(_maybe_start_instance(conversation, model_name, "After Insert"))
+
+		evaluate.assert_not_called()
+
+	def test_a_comment_that_does_not_tag_the_agent_starts_nothing(self):
+		model_name = self._deploy(TWO_START_XML)
+
+		self._comment("A plain note")
+
+		self.assertEqual(self._instances(model_name), [])
+
+	def test_an_after_insert_start_event_does_not_fire_on_update(self):
+		model_name = self._deploy(TWO_START_XML)
+		comment = self._comment("A plain note")
+		comment.content = f"Now tagging {AGENT_EMAIL}"
+
+		self.assertFalse(_maybe_start_instance(comment, model_name, "On Update"))
+		self.assertEqual(self._instances(model_name), [])
+
+	def test_two_matching_start_events_start_one_instance_from_the_first(self):
+		model_name = self._deploy(SAME_DOC_XML)
+
+		todo = frappe.get_doc(
+			{"doctype": "ToDo", "description": "two starts", "allocated_to": "Administrator"}
+		).insert()
+
+		self.assertEqual(
+			self._instances(model_name),
+			[{"context_doctype": "ToDo", "context_docname": todo.name, "start_event_id": "Start_First"}],
+		)
+
+	def test_a_sub_process_start_event_is_never_matched(self):
+		model_name = self._deploy(SUB_PROCESS_FIRST_XML)
+
+		todo = frappe.get_doc(
+			{"doctype": "ToDo", "description": "sub-process first", "allocated_to": "Administrator"}
+		).insert()
+
+		self.assertEqual(
+			self._instances(model_name),
+			[{"context_doctype": "ToDo", "context_docname": todo.name, "start_event_id": "Start_Main"}],
+		)
+
+	def test_a_call_without_an_event_checks_the_start_events_of_the_documents_doctype(self):
+		model_name = self._deploy(TWO_START_XML)
+		comment = self._comment(f"Please check this {AGENT_EMAIL}")
+		frappe.db.delete("BPMN Process Instance", {"process_model": model_name})
+
+		self.assertTrue(_maybe_start_instance(comment, model_name))
+		self.assertEqual(self._instances(model_name)[0]["start_event_id"], "Start_Comment")
+
+	def test_a_call_without_an_event_uses_the_first_trigger_values_when_no_start_event_names_the_doctype(
+		self,
+	):
+		two_start = self._deploy(TWO_START_XML)
+		plain = self._deploy(NO_DOCTYPE_XML)
+
+		# The first field filter in the map is agent_mode, which a ToDo does not have.
+		self.assertFalse(_maybe_start_instance(self.todo, two_start))
+		self.assertTrue(_maybe_start_instance(self.todo, plain))
+		self.assertFalse(self._instances(plain)[0]["start_event_id"])
+
+	def test_start_event_is_a_read_only_field_on_the_instance(self):
+		field = frappe.get_meta("BPMN Process Instance").get_field("start_event_id")
+
+		self.assertEqual((field.label, field.read_only), ("Start Event", 1))
+
+	def test_a_start_event_in_a_pool_that_is_not_compiled_is_never_read(self):
+		root = parse_bpmn_root(TWO_POOL_XML)
+
+		self.assertEqual(
+			[event["id"] for event in top_level_start_events(root, "Pool_Compiled")], ["Start_Compiled"]
+		)

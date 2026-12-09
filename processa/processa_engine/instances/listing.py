@@ -42,7 +42,7 @@ def list_process_instances(
 			return []
 		# A Waiting row can outlive its instance, so pin to Active, the only actionable status.
 		if isinstance(filters, list):
-			filters = filters + [["name", "in", pending], ["status", "=", "Active"]]
+			filters = [*filters, ["name", "in", pending], ["status", "=", "Active"]]
 		else:
 			filters = dict(filters or {})
 			filters["name"] = ["in", pending]
@@ -54,7 +54,7 @@ def list_process_instances(
 		if not ranked_names:
 			return []
 		if isinstance(filters, list):
-			filters = filters + [["name", "in", ranked_names]]
+			filters = [*filters, ["name", "in", ranked_names]]
 		else:
 			filters = {**(filters or {}), "name": ["in", ranked_names]}
 		limit_start = 0
@@ -102,9 +102,7 @@ def list_process_instances(
 			d.current_step = ", ".join(task_map.get(d.name, []))
 
 		# An Active instance with no waiting user task still has a position; derive it from the engine state.
-		needs_derivation = [
-			d.name for d in instances if d.status == "Active" and not d.current_step
-		]
+		needs_derivation = [d.name for d in instances if d.status == "Active" and not d.current_step]
 		if needs_derivation:
 			states = frappe.get_all(
 				"BPMN Process Instance",
@@ -193,7 +191,7 @@ def _instances_pending_on(user: str) -> list:
 	"""Names of process instances holding a Waiting task ``user`` must act on, by the rule complete_task applies.
 	A task reaches a user through assigned_user or other_allowed_users (comma-joined lists, so the LIKE only
 	pre-filters) or, while no user is resolved onto the row, through assigned_role."""
-	# Imported lazily: assignment.py pulls in engine.py, which is fragile across SpiffWorkflow versions.
+	# Imported lazily: assignment.py pulls in the processa_engine.engine package, which is fragile across SpiffWorkflow versions.
 	from processa.processa_engine.assignment import task_actors
 
 	roles = frappe.get_roles(user)
@@ -269,6 +267,8 @@ def _derive_current_step(workflow_state: str) -> str:
 
 	def display(spec_map, spec_name):
 		spec_data = (spec_map or {}).get(spec_name) or {}
+		if spec_data.get("typename") == "EventBasedGateway" and not spec_data.get("bpmn_name"):
+			return ", ".join(display(spec_map, output) for output in spec_data.get("outputs") or [])
 		return spec_data.get("bpmn_name") or spec_data.get("description") or spec_name
 
 	def active_tasks(tasks_dict):
@@ -323,6 +323,75 @@ def get_instance_tasks(instance_name: str) -> dict:
 		"started_at": str(instance.started_at) if instance.started_at else None,
 		"completed_at": str(instance.completed_at) if instance.completed_at else None,
 		"active_tasks": instance.get_active_tasks_summary(),
+	}
+
+
+STUCK_AFTER_MINUTES = 30
+STUCK_CHECKED_STATES = ("submitted", "working")
+
+
+def orchestrator_progress(instance_name: str) -> dict:
+	"""What an Orchestrator run is doing now: the agent it delegated to, the A2A state, the last sandbox call and the branch.
+	Empty when the instance has delegated nothing. possibly_stuck is true while the instance is Active and a submitted or working task has seen no
+	sandbox call (or, with no call yet, no task creation) for STUCK_AFTER_MINUTES."""
+	if not instance_name:
+		frappe.throw(_("instance_name is required"))
+
+	instance = frappe.get_doc("BPMN Process Instance", instance_name)
+	instance.check_permission("read")
+
+	tasks = frappe.get_list(
+		"A2A Task",
+		filters={"caller_instance": instance_name},
+		fields=["name", "agent_configuration", "state", "instance", "creation"],
+		order_by="creation desc",
+		limit_page_length=1,
+	)
+	if not tasks:
+		return {}
+	task = tasks[0]
+
+	last_call = None
+	branch = None
+	if task.instance:
+		# The caller already passed the instance read check; the sandbox rows are read on its behalf.
+		calls = frappe.get_all(
+			"Agent Sandbox Run",
+			filters={"caller_instance": task.instance, "started_at": ["is", "set"]},
+			fields=["started_at"],
+			order_by="started_at desc",
+			limit_page_length=1,
+		)
+		last_call = calls[0].started_at if calls else None
+		pushed = frappe.get_all(
+			"Agent Sandbox Run",
+			filters={"caller_instance": task.instance, "commit_sha": ["is", "set"]},
+			fields=["work_item"],
+			order_by="started_at desc, creation desc",
+			limit_page_length=1,
+		)
+		branch = (pushed[0].work_item or None) if pushed else None
+
+	seconds_since_last_call = None
+	if last_call:
+		seconds_since_last_call = int(
+			frappe.utils.time_diff_in_seconds(frappe.utils.now_datetime(), frappe.utils.get_datetime(last_call))
+		)
+
+	possibly_stuck = False
+	if instance.status == "Active" and task.state in STUCK_CHECKED_STATES:
+		since = frappe.utils.get_datetime(last_call or task.creation)
+		idle = frappe.utils.time_diff_in_seconds(frappe.utils.now_datetime(), since)
+		possibly_stuck = idle > STUCK_AFTER_MINUTES * 60
+
+	return {
+		"instance_status": instance.status,
+		"agent": task.agent_configuration,
+		"state": task.state,
+		"last_call": str(last_call) if last_call else None,
+		"seconds_since_last_call": seconds_since_last_call,
+		"branch": branch,
+		"possibly_stuck": possibly_stuck,
 	}
 
 

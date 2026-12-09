@@ -66,6 +66,42 @@ def update_file_content(file_id: str, content: str, source_mime_type: str = "tex
 	)
 
 
+def parent_folder(file_id: str) -> str:
+	"""The folder a file sits in."""
+	found = _get_service().files().get(fileId=file_id, fields="parents", supportsAllDrives=True).execute()
+	return found["parents"][0]
+
+
+def upload_public_image(folder_id: str, filename: str, data: bytes, mime_type: str = "image/jpeg") -> dict:
+	"""Upload an image anyone holding its link can read, which is what lets Google Docs fetch it. Returns its id and url.
+
+	The caller discards the file once the image is in the document.
+	"""
+	from googleapiclient.http import MediaInMemoryUpload
+
+	service = _get_service()
+	created = (
+		service.files()
+		.create(
+			body={"name": filename, "parents": [folder_id]},
+			media_body=MediaInMemoryUpload(data, mimetype=mime_type, resumable=False),
+			fields="id",
+			supportsAllDrives=True,
+		)
+		.execute()
+	)
+	set_permissions(created["id"], [{"type": "anyone", "role": "reader"}], service)
+	return {"id": created["id"], "url": f"https://drive.google.com/uc?export=view&id={created['id']}"}
+
+
+def discard_public_image(file_id: str) -> None:
+	"""Close an uploaded image's public link and move it to the bin."""
+	# Binned, not deleted: deleting from a shared drive needs the Manager role, which the service account may not hold.
+	service = _get_service()
+	service.permissions().delete(fileId=file_id, permissionId="anyoneWithLink", supportsAllDrives=True).execute()
+	service.files().update(fileId=file_id, body={"trashed": True}, supportsAllDrives=True).execute()
+
+
 def set_permissions(file_id: str, grants: list, service=None) -> list:
 	"""Apply Drive Permissions resources to a file.
 
@@ -112,7 +148,7 @@ def _direct_user_grants(service, file_id: str) -> dict:
 		service.permissions()
 		.list(
 			fileId=file_id,
-			fields="permissions(id,type,role,emailAddress,permissionDetails(inherited,inheritedFrom))",
+			fields="permissions(id,type,role,emailAddress,permissionDetails(inherited,inheritedFrom,role))",
 			supportsAllDrives=True,
 		)
 		.execute()
@@ -135,6 +171,8 @@ def _inherited_only(perm: dict) -> bool:
 
 # Roles that own or organize a file (on a Shared Drive the drive itself); Drive refuses to delete them.
 STRUCTURAL_ROLES = ("owner", "organizer", "fileOrganizer")
+# Drive roles from least to most access.
+_ROLE_RANK = ("reader", "commenter", "writer", "fileOrganizer", "organizer", "owner")
 
 
 def revoke_permissions(
@@ -143,18 +181,19 @@ def revoke_permissions(
 	match: str = None,
 	service=None,
 	email_address: str = None,
+	role: str | None = None,
 ) -> dict:
 	"""Remove sharing grants from a file, the inverse of set_permissions.
 
-	scope is all, domain or user, narrowed by match; email_address names one user. Structural and inherited
-	grants and failed deletions land in skipped, so a partial withdrawal is reported in full.
+	scope is all, domain or user, narrowed by match and role; email_address names one user. Structural and
+	inherited grants and failed deletions land in skipped, so a partial withdrawal is reported in full.
 	"""
 	service = service or _get_service()
 	listed = (
 		service.permissions()
 		.list(
 			fileId=file_id,
-			fields="permissions(id,type,role,emailAddress,domain,permissionDetails(inherited,inheritedFrom))",
+			fields="permissions(id,type,role,emailAddress,domain,permissionDetails(inherited,inheritedFrom,role))",
 			supportsAllDrives=True,
 		)
 		.execute()
@@ -178,15 +217,27 @@ def revoke_permissions(
 			continue
 		if scope in ("domain", "user") and perm.get("type") != scope:
 			continue
+		if role and perm.get("role") != role:
+			continue
 		if match:
 			target = perm.get("domain") if perm.get("type") == "domain" else perm.get("emailAddress")
 			if (target or "").lower() != match.lower():
 				continue
 
+		inherited = [d.get("role") for d in perm.get("permissionDetails") or [] if d.get("inherited")]
 		try:
-			service.permissions().delete(
-				fileId=file_id, permissionId=perm["id"], supportsAllDrives=True
-			).execute()
+			if inherited:
+				# Drive will not delete a shared drive member's own grant; dropping it to the inherited role removes it.
+				service.permissions().update(
+					fileId=file_id,
+					permissionId=perm["id"],
+					body={"role": max(inherited, key=_ROLE_RANK.index)},
+					supportsAllDrives=True,
+				).execute()
+			else:
+				service.permissions().delete(
+					fileId=file_id, permissionId=perm["id"], supportsAllDrives=True
+				).execute()
 			removed.append(perm)
 		except Exception as e:
 			skipped.append(dict(perm, reason=str(e)))

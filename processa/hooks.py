@@ -71,10 +71,8 @@ permission_query_conditions = {
 	# A conversation with an agent is private to the person who had it. Enforced
 	# here so it holds for the list, the Desk, any report and /api/resource alike.
 	"Chat Message": "processa.ai_agent_conversations.permissions.chat_message_query_conditions",
-	"Doctype Change Request": "processa.ai_agent_guardrails.doctype.doctype_change_request.doctype_change_request.get_permission_query_conditions",
 	"Script Approval Request": "processa.ai_agent_security.doctype.script_approval_request.script_approval_request.get_permission_query_conditions",
 	"AI Skill": "processa.ai_agent_skills.permissions.ai_skill_query_conditions",
-	"DocType": "processa.utils.doctype_permissions.doctype_query_conditions",
 }
 
 has_permission = {
@@ -83,38 +81,26 @@ has_permission = {
 	"AI Eval Run": "processa.ai_agent_evals.eval_permissions.eval_run_has_permission",
 	"AI Memory": "processa.ai_agent_memory.permissions.ai_memory_has_permission",
 	"Chat Message": "processa.ai_agent_conversations.permissions.chat_message_has_permission",
-	"Doctype Change Request": "processa.ai_agent_guardrails.doctype.doctype_change_request.doctype_change_request.has_permission",
 	"Script Approval Request": "processa.ai_agent_security.doctype.script_approval_request.script_approval_request.has_permission",
 	"AI Skill": "processa.ai_agent_skills.permissions.ai_skill_has_permission",
-	"DocType": "processa.utils.doctype_permissions.doctype_has_permission",
 }
 
 # DocType Class
 # ---------------
 # Override standard doctype classes
 
-# The jobs that WAKE parked agent work get a queue of their own.
-# Frappe derives a scheduled job's queue from its frequency alone, so a Cron job
-# is always on "default" — shared here with 172 other enabled jobs. A long job
-# ahead of them means a finished delegation still reads as running and a passed
-# deadline goes unnoticed until it clears. Agent turns already have their own
-# worker for this reason; this gives the same to the clock that wakes them.
-#
-# Our three methods only. Every other scheduled job on the site falls through to
-# Frappe's own behaviour, and ours fall back to "default" unless the site
-# actually declares the queue — so this is safe to deploy before the worker.
+# Scheduled Job Type puts the CLOCK_METHODS on the bpmn_clock queue when the site declares it; Server Script runs its document events through the Processa runner.
 override_doctype_class = {
 	"Scheduled Job Type": "processa.overrides.scheduled_job_type.ProcessaScheduledJobType",
 	"Server Script": "processa.overrides.server_script.ProcessaServerScript",
 }
 
-# Helpdesk's built ticket page still calls the first two by their one_bpmn paths until it is rebuilt; the Docu three add seed records.
+# Helpdesk's built ticket page still calls the first two by their one_bpmn paths until it is rebuilt; the Docu two add seed records.
 override_whitelisted_methods = {
 	"one_bpmn.api.instance_api.get_active_bpmn_tasks": "processa.api.instances.get_active_bpmn_tasks",
 	"one_bpmn.api.instance_api.complete_task": "processa.api.instances.complete_task",
 	"processa.api.docu.preview_doctype": "processa.api.docu_seed.preview_doctype",
 	"processa.api.docu.apply_doctype": "processa.api.docu_seed.apply_doctype",
-	"processa.api.docu.approve_doctype_change": "processa.api.docu_seed.approve_doctype_change",
 }
 
 # Document Events
@@ -126,13 +112,11 @@ override_whitelisted_methods = {
 
 _BPMN_TRIGGER = "processa.processa_engine.triggers.on_doc_event"
 
-# Guard: blocks native Frappe submit/cancel/workflow-action when a BPMN
-# process instance is actively controlling the document.
-# Documents with NO active BPMN instance are completely unaffected.
+# Guard: blocks native submit/cancel/workflow-action on documents an Active BPMN instance controls and on Processa-controlled DocTypes.
 _BPMN_GUARD   = "processa.processa_engine.triggers.guard_bpmn_document"
 _BPMN_DELETE  = "processa.processa_engine.triggers.delete_linked_bpmn_instances"
 
-# Copies each AI Agent Configuration's prompt, model, temperature and max tokens onto the map shapes that link it.
+# Copies each AI Agent Configuration's DRIFT_FIELDS onto the map shapes that link it.
 after_migrate = [
 	"processa.ai_agent_registry.provisioning.agent_config_resolver.sync_all_shapes_to_configs",
 	"processa.install.grant_process_owner_doctype_access",
@@ -167,9 +151,7 @@ doc_events = {
 	# Creating a chat agent configuration kicks off the
 	# "AI Agent Creation Process" BPMN map via its conditional start event
 	# (handled by the universal _BPMN_TRIGGER above) — no dedicated hook.
-	# Pre-deployment security gate: structurally validate the body of any
-	# Server Script that a BPMN script task references (unrelated Server
-	# Scripts pass through untouched).
+	# Refuses a syntax error in a Server Script a BPMN process model references; other Server Scripts pass through.
 	"Server Script": {
 		"validate": [
 			"processa.ai_agent_security.code_checks.script_gate.validate_server_script_on_save",
@@ -204,6 +186,9 @@ doc_events = {
 	"BPMN Process Model": {
 		"on_update": "processa.processa_engine.instances.listing.clear_processa_doctype_cache",
 		"after_delete": "processa.processa_engine.instances.listing.clear_processa_doctype_cache",
+	},
+	"Error Log": {
+		"before_insert": "processa.ai_agent_security.screening.error_log.hide_error_log_credentials",
 	},
 }
 

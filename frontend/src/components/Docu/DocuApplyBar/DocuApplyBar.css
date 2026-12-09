@@ -25,15 +25,6 @@
 .dc-save-status.st-error {
 	color: var(--md-error);
 }
-.dc-save-status.st-pending {
-	color: var(--md-primary);
-}
-.dc-pending-banner a,
-.dc-save-status a {
-	color: inherit;
-	font-weight: 600;
-	text-decoration: underline;
-}
 .dc-save-status .dc-option-btn {
 	margin-left: 8px;
 }
