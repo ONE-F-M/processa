@@ -21,6 +21,22 @@ def ensure_models(config: dict) -> int:
 	return sum(baseline._make("AI Model", name, {"model_name": name, "provider": baseline.PROVIDER, "enable_model": 0}) for name in sorted(names))
 
 
+KEPT_LINKS = ("ai_model", "ai_provider", "agent_user")  # the ones the loader sets up itself: the sandbox model, its provider, the imported user
+
+
+def drop_missing_links(config: dict) -> dict:
+	"""The config with each agent link the sandbox cannot resolve cleared (an owner, another map, a memory model), so the agent still imports."""
+	records = config.get("agent_configurations") or []
+	if not records:
+		return config
+	links = [(f.fieldname, f.options) for f in frappe.get_meta("AI Agent Configuration").fields if f.fieldtype == "Link" and f.fieldname not in KEPT_LINKS]
+	for record in records:
+		for field, doctype in links:
+			if record.get(field) and not frappe.db.exists(doctype, record[field]):
+				record.pop(field)
+	return config
+
+
 def load(payload: dict) -> dict:
 	"""Save the map under the sandbox's test Process, then import its records; what was created, skipped and refused comes back."""
 	from processa.api.config_export_import import import_bpmn_config
@@ -32,7 +48,8 @@ def load(payload: dict) -> dict:
 	name = saved.get("name") or saved.get("model_name")
 	config = repoint(payload["config"])
 	ensure_models(config)
-	imported = import_bpmn_config(json.dumps(config), name) or {}
+	drop_missing_links(config)
+	imported =import_bpmn_config(json.dumps(config), name) or {}
 	frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit -- the tool is one request; what it loaded must outlive it
 	return {
 		"model": name,
