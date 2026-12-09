@@ -137,7 +137,9 @@ def _fix_hint():
 		"Fix every issue listed above and output the complete corrected DocType JSON. "
 		"Use snake_case fieldnames, a supported fieldtype for every field, and provide "
 		"'options' for Link/Table/Dynamic Link/Select fields. Do not redefine Frappe's "
-		"standard fields (name, owner, creation, modified, docstatus, parent, ...)."
+		"standard fields (name, owner, creation, modified, docstatus, parent, ...). "
+		"For an HTML field, close every quote and tag in options; help text belongs in the "
+		"field's description, not in an HTML field."
 	)
 
 
@@ -198,6 +200,49 @@ def extract_json(raw: str) -> dict | None:
 		if isinstance(parsed, dict):
 			return parsed
 	return None
+
+
+def _html_options_violations(options, where):
+	"""Report malformed HTML in an HTML field's options: a cut-off tag or an attribute that is not name="value"."""
+	import re
+	from html.parser import HTMLParser
+
+	class _Tags(HTMLParser):
+		def __init__(self):
+			super().__init__(convert_charrefs=True)
+			self.tags = 0
+			self.in_values = 0
+			self.bad = []
+
+		def handle_starttag(self, tag, attrs):
+			self.tags += 1
+			for name, value in attrs:
+				if value is None and not re.fullmatch(r"[^\s\"'<>/=]+", name):
+					self.bad.append(name)
+				self.in_values += len(re.findall(r"<[A-Za-z/]", value or ""))
+
+		handle_startendtag = handle_starttag
+
+		def handle_endtag(self, tag):
+			self.tags += 1
+
+	text = options if isinstance(options, str) else ""
+	parser = _Tags()
+	parser.feed(text)
+	parser.close()
+	out = []
+	# A tag cut off by an unbalanced quote is never reported as a tag, so the counts differ.
+	if len(re.findall(r"<[A-Za-z/]", text)) - parser.in_values != parser.tags:
+		out.append(
+			f"{where}: the HTML options contain an unbalanced quote or a tag that is cut off. "
+			"Close every quote and tag, or put help text in the field's description instead."
+		)
+	for name in parser.bad:
+		out.append(
+			f"{where}: the HTML options have the attribute text {name!r} that is not name=\"value\"; "
+			"quote the value or remove the stray text."
+		)
+	return out
 
 
 def validate_doctype_ir(ir: dict, existing_fieldnames: set | None = None) -> dict:
@@ -286,6 +331,9 @@ def validate_doctype_ir(ir: dict, existing_fieldnames: set | None = None) -> dic
 
 		has_data_field = True
 
+		if fieldtype == "HTML":
+			violations.extend(_html_options_violations(field.get("options"), f"{pos} ({fieldname or label})"))
+
 		if not fieldname:
 			violations.append(f"{pos} ({label or fieldtype}): missing 'fieldname'.")
 		elif not _fieldname_re().match(fieldname):
@@ -333,6 +381,8 @@ def validate_doctype_ir(ir: dict, existing_fieldnames: set | None = None) -> dic
 				if cft in _layout_fieldtypes():
 					continue
 				child_has_data = True
+				if cft == "HTML":
+					violations.extend(_html_options_violations(cf.get("options"), f"{cpos} ({cfn or clabel})"))
 				if not cfn:
 					violations.append(f"{cpos} ({clabel or cft}): missing 'fieldname'.")
 				elif not _fieldname_re().match(cfn):
