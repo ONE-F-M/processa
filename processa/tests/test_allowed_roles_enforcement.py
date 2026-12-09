@@ -154,7 +154,7 @@ class TestAllowedRolesEnforcement(FrappeTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			_authorize(self._config(lifecycle="Draft"))
 
-	# ── The agent's own roles (agent_roles) are not who may use it ──────────
+	# The agent's own roles (agent_roles) are not who may use it
 	def test_agent_roles_do_not_restrict_an_agent_with_empty_allowed_roles(self):
 		"""agent_roles are the roles the agent's own user holds; they must not leak
 		into the who-may-use-it check."""
