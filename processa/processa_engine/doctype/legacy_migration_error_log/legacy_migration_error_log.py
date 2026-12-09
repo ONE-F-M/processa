@@ -35,6 +35,7 @@ class LegacyMigrationErrorLog(Document):
 			"No longer open",
 			"Needs attention: no assignee",
 			"Needs attention: status and step differ",
+			"Assigned User Disabled",
 		]
 		timestamp: DF.Datetime | None
 	# end: auto-generated types
