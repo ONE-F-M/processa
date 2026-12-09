@@ -308,6 +308,7 @@ processa.patches.v1_0.seed_lucrusher_prosally_grounding_eval_cases #18-10-2026 L
 processa.patches.v1_0.prosally_stage_tools_read_process_memory #18-10-2026 ProsAlly classify, generate and modify prompts carry the memory of the Process the diagram is named after, Save Response queues a write after a drawn or changed diagram, and the orchestrator task stops using memory
 processa.patches.v1_0.prosally_fixes_lint_findings #18-10-2026 ProsAlly fixes the lint findings the editor shows, in the process or the sub-process they sit in
 processa.patches.v1_0.docu_and_logix_memory_is_personal #18-10-2026 Docu and Logix memory is personal: scope User and Agent, the four Logix sub-agents keep no long-term memory
+processa.patches.v1_0.memory_models_use_healthy_records #18-10-2026 Memory distill and reconcile models move to a Healthy AI Model once LuCrusher, Docu, Logix and ProsAlly are scoped, dead memory overrides are blanked, and the dead platform models are disabled
 processa.patches.v1_0.prosally_classify_recovers_user_text_and_pasted_specs #18-10-2026 ProsAlly Classify Intent reads the latest chat message when the turn has no text, answers INCOMPLETE when there is none, and the classifier treats a pasted specification as a drawing request
 processa.patches.v1_0.logix_settings_are_bounded_and_match_its_skills #18-10-2026 Logix context is capped at 20 messages with temperature 0, the writers get 8192 output tokens, Test Writer and Script Reviewer get a 60 second timeout and 2 retries, and the Cost & Tokens guard rail agrees with the modifying skill
 processa.patches.v1_0.goal_completion_failed_stage_results #18-10-2026 Achieved runs whose stage tool result says generated, modified, truncated, safe or fallback failed become Not Achieved
@@ -365,11 +366,11 @@ processa.patches.v1_0.prepare_site_operation_without_password #15-11-2026 the pr
 processa.patches.v1_0.repath_stored_imports_to_processa_modules #15-11-2026 stored imports and dotted paths follow the modules the refactor moved, and stale maps recompile
 processa.patches.v1_0.add_agent_sandbox_spec_operations #16-11-2026 the agent_sandbox connector gets the run_specs and run_specs_on_base operations the Testing Agent map calls
 processa.patches.v1_0.add_testing_agent_sandbox_tools #16-11-2026 the Sandbox Tool scripts the Testing Agent uses to write a spec, look at a page and run a scheduled job
-processa.patches.v1_0.seed_prosally_layout_regression_cases
+processa.patches.v1_0.seed_prosally_layout_regression_cases #22-11-2026 alignment and convergence requests
 processa.patches.v1_0.fix_browser_snapshot_screenshot_save #16-11-2026 the Browser Snapshot script saves its screenshot with save_file, so the security gate lets it be linked to a map
-processa.patches.v1_0.seed_logix_refusal_regression_cases
+processa.patches.v1_0.seed_logix_refusal_regression_cases #22-11-2026 Logix Baseline gains read-only debug questions that must be answered and a pasted ignore_permissions script that must be refused with its reason
 processa.patches.v1_0.add_agent_sandbox_upload_videos_operation #16-11-2026 the agent_sandbox connector gets the upload_videos operation the Testing Agent map calls
-processa.patches.v1_0.seed_prosally_confirmed_brief_cases
+processa.patches.v1_0.seed_prosally_confirmed_brief_cases #22-11-2026 two more briefs: a Residency brief never drawn as Leave Request, and named roles with no System lane
 processa.patches.v1_0.seed_logix_pagination_case
 processa.patches.v1_0.add_testing_agent_seed_tools #16-11-2026 the Sandbox Tool scripts the Testing Agent uses to seed test data and read what a DocType needs
 processa.patches.v1_0.add_agent_sandbox_fast_operations #16-11-2026 the agent_sandbox connector gets the fast Testing Agent operations a map can call
@@ -403,6 +404,7 @@ processa.patches.v1_0.seed_logix_reported_request_cases #22-11-2026 Logix Baseli
 processa.patches.v1_0.logix_instructions_match_the_tool_runner #21-11-2026 Logix's agent tool contract and reviewer describe one namespace, task_data and processa import paths
 processa.patches.v1_0.add_drive_content_restriction_operation #22-11-2026 the google_drive connector gets Lock or unlock file, which sets or lifts a file's read-only content restriction
 processa.patches.v1_0.logix_reviewer_keeps_calls_needing_approval #21-11-2026 Logix's reviewer prompts and safety skill keep a network call that needs approval instead of rewriting it
+processa.patches.v1_0.add_role_to_drive_revoke_operation #22-11-2026 Revoke sharing on google_drive gets an optional role, so writer grants can be removed while readers stay
 processa.patches.v1_0.logix_writer_sees_library_scripts #22-11-2026 Logix Build Context keeps the map's library scripts in the turn and the script writer's prompt lists them
 processa.patches.v1_0.logix_skills_name_import_script_and_flagged_http #22-11-2026 Logix's script task contract names import_script and _, and the outbound HTTP skill treats requests as needing approval
 processa.patches.v1_0.logix_white_screen_case_follows_the_debug_path #22-11-2026 the white-screen Logix case expects classify_intent then debug_script and checks the reply, not a finalize artifact
@@ -464,6 +466,8 @@ processa.patches.v1_0.logix_clarifier_uses_what_is_already_known #30-11-2026 Log
 processa.patches.v1_0.add_logix_known_facts_eval_case #30-11-2026 Logix baseline gains a case that the clarifier does not ask what an earlier turn answered
 processa.patches.v1_0.docu_rename_runs_in_background #01-12-2026 Docu renames a DocType as a background job, with a status script the canvas polls
 processa.patches.v1_0.index_doctype_link_fields #01-12-2026 Docu DocType rename does not scan the large Link-to-DocType columns
+processa.patches.v1_0.frontend_agent_names_processa #24-11-2026 the Frontend Agent prompt names processa and processa/frontend/src instead of one_bpmn, so the deploy's one_bpmn check passes
+processa.patches.v1_0.frontend_agent_config_names_processa #24-11-2026 the Frontend Agent configuration prompt names processa, so after_migrate stops writing one_bpmn back onto its map
 processa.patches.v1_0.write_spec_records_assertion_lines #25-11-2026 Write Spec records the assertion lines of the spec it wrote, so Run Specs finds them and stops answering "No spec was written" on a site that took the older script
 processa.patches.v1_0.verdict_evidence_names_the_assertion #30-11-2026 Compute Verdict adds what a passing criterion's spec asserted, and says when it was checked through the API so there is no video
 processa.patches.v1_0.verdict_carries_checked_failing_and_kind #02-12-2026 Compute Verdict gives each criterion what was checked, the failing assertion and why it could not be tested, so the PR comment can show them
@@ -506,8 +510,3 @@ processa.patches.v1_0.error_logs_hide_request_credentials #07-12-2026 Error Logs
 processa.patches.v1_0.technical_research_uses_http_operations #08-12-2026 Technical Research reads files, searches code and fetches pages through HTTP operations and the technical_research connector is removed
 processa.patches.v1_0.drop_include_house_rules #08-12-2026 the rules are part of each coding agent's system prompt, so the Include House Rules check and its column go
 processa.patches.v1_0.remove_doctype_change_request #08-12-2026 the Doctype Change Request doctype, its approvers table and their records are removed
-processa.patches.v1_0.frontend_agent_names_processa #24-11-2026 the Frontend Agent prompt names processa and processa/frontend/src instead of one_bpmn, so the deploy's one_bpmn check passes
-processa.patches.v1_0.frontend_agent_config_names_processa #24-11-2026 the Frontend Agent configuration prompt names processa, so after_migrate stops writing one_bpmn back onto its map
-processa.patches.v1_0.write_spec_records_assertion_lines #25-11-2026 Write Spec records the assertion lines of the spec it wrote, so Run Specs finds them and stops answering "No spec was written" on a site that took the older script
-processa.patches.v1_0.set_pr_link_fills_target_app_and_branch #29-11-2026 Set PR Link fills an empty Target App and Branch on the Work Item from the pull request a developer opens
-processa.patches.v1_0.verdict_evidence_names_the_assertion #30-11-2026 Compute Verdict adds what a passing criterion's spec asserted, and says when it was checked through the API so there is no video

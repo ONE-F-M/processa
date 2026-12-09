@@ -13,9 +13,9 @@ panel does with the agent's answer.
 - ``apply_doctype``       create / update a real (custom) DocType from a Docu IR
 
 SECURITY: ``apply_doctype`` re-runs the schema validator server-side and gates on
-the System Manager / DocType-create permission before elevating — the client IR
-is never trusted. Elevation uses the ``server_scripts.create_server_script``
-template (narrow ``set_user('Administrator')`` inside try/finally).
+``_may_change_forms`` (System Manager, a Docu Agent allowed role or any Process Owner)
+before elevating; the client IR is never trusted. Elevation runs as the Docu Agent's
+user through ``as_user(_docu_user())``.
 """
 
 import json

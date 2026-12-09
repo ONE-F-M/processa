@@ -4,7 +4,7 @@ This repository holds `processa` (Processa), a Frappe v15 app for BPMN process m
 
 These are the only instructions coding agents read. Folder-specific rules live in nested files:
 
-- [`processa/agents/AGENTS.md`](processa/agents/AGENTS.md): the AI agent runtime, Logix and ProsAlly.
+- [`processa/processa_engine/agent_runtime/AGENTS.md`](processa/processa_engine/agent_runtime/AGENTS.md): the AI agent runtime, Logix and ProsAlly.
 - [`frontend/AGENTS.md`](frontend/AGENTS.md): the Vue frontend and the bpmn-js extensions.
 
 House style lives in `frappe-bench/.claude/rules/`: `house-style.md` always, `python-frappe.md` for Python, `vue-js.md` for JavaScript and Vue. The numbered rule set (A1 to F8) is `frappe-bench/.claude/rules/RULES.md`; cite an id when a PR body justifies an exception. Before you say a task is done, re-read your diff against `house-style.md`.
@@ -38,10 +38,9 @@ House style lives in `frappe-bench/.claude/rules/`: `house-style.md` always, `py
 - `processa/ai_agent_conversations/`: the seven chat and clarification doctypes, AG-UI streaming and its event contract (`agui/`), chat persistence and permissions, compaction, retention, session state and turn context, clarifications and the four scheduled conversation jobs (`jobs.py`); `processa/api/sessions.py` and `processa/api/clarifications.py` hold their endpoints.
 - `processa/processa_engine/notifications/`: AMP and HTML task emails and their tokens, and mobile push (`push_notification.py`); `processa/api/email_actions.py` holds the endpoints the emails call. See its `README.md`.
 - `processa/commands/`: bench commands.
-- `processa/overrides/`: overridden Frappe classes, such as the scheduler queue for timer jobs.
+- `processa/overrides/`: overridden Frappe classes: `scheduled_job_type.py` (the queue for timer and A2A polling jobs) and `server_script.py`.
 - `processa/templates/`: email and deployment templates.
-- `processa/hooks.py`: app hooks, the universal document-event trigger, scheduler events and fixtures.
-- `processa/tasks.py`: scheduled A2A polling, conversation, memory and model jobs.
+- `processa/hooks.py`: app hooks, the universal document-event trigger and `scheduler_events`. Each scheduled job lives in its own module (for example `a2a/poller.py`, `ai_agent_conversations/jobs.py`, `ai_agent_memory/prune.py`, `processa_engine/timers.py`); there is no `tasks.py`.
 - `frontend/`: the Vue frontend. See its `AGENTS.md`.
 - `docs/`: operations notes and retros.
 
@@ -72,7 +71,7 @@ Do not add a status without checking the DocType JSON and every consumer.
 - Return stable dict and list shapes; the Vue app reads them directly. Change a response shape and its caller in `frontend/src/` together.
 - Never return tracebacks, private fields or file paths.
 - Name only endpoints that exist; search for `@frappe.whitelist()` before documenting or calling one.
-- Ruff enforces tabs, double quotes and a 110-character line.
+- `ruff format` writes tabs, double quotes and a 110-character line. `ruff check` does not flag long lines (E501 is ignored in `pyproject.toml`).
 
 ## Code review focus
 
