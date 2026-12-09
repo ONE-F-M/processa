@@ -27,7 +27,10 @@ MEMBER_WITH_DIRECT_GRANT = {
 	"type": "user",
 	"emailAddress": "member@one-fm.com",
 	"role": "writer",
-	"permissionDetails": [{"inherited": True, "inheritedFrom": "drive-1"}, {"inherited": False}],
+	"permissionDetails": [
+		{"inherited": True, "inheritedFrom": "drive-1", "role": "reader"},
+		{"inherited": False, "role": "writer"},
+	],
 }
 
 
@@ -108,17 +111,39 @@ class TestDirectGrantAlongsideInheritedAccess(unittest.TestCase):
 		self.assertEqual(perms.update.call_args.kwargs["body"], {"role": "reader"})
 		perms.create.assert_not_called()
 
-	def test_named_revoke_removes_the_direct_grant_of_a_drive_member(self):
+	def test_named_revoke_drops_a_drive_members_direct_grant_to_the_role_the_drive_gives_them(self):
+		# Drive answers 403 to deleting a member's own grant, so the grant is set to the inherited role instead.
 		service, perms = fake_service([DOMAIN_READER, MEMBER_WITH_DIRECT_GRANT, OTHER_USER])
 
 		outcome = gd.revoke_permissions(
 			FILE_ID, scope="user", email_address="member@one-fm.com", service=service
 		)
 
-		perms.delete.assert_called_once()
-		self.assertEqual(perms.delete.call_args.kwargs["permissionId"], "p-mixed")
+		perms.delete.assert_not_called()
+		perms.update.assert_called_once()
+		self.assertEqual(perms.update.call_args.kwargs["permissionId"], "p-mixed")
+		self.assertEqual(perms.update.call_args.kwargs["body"], {"role": "reader"})
 		self.assertEqual([p["id"] for p in outcome["removed"]], ["p-mixed"])
 		self.assertEqual(outcome["skipped"], [])
+
+	def test_role_filter_drops_a_member_writer_and_deletes_a_non_member_writer(self):
+		service, perms = fake_service([DOMAIN_READER, REQUESTER, MEMBER_WITH_DIRECT_GRANT])
+
+		outcome = gd.revoke_permissions(FILE_ID, scope="user", role="writer", service=service)
+
+		self.assertEqual([c.kwargs["permissionId"] for c in perms.delete.call_args_list], ["p-req"])
+		self.assertEqual([c.kwargs["permissionId"] for c in perms.update.call_args_list], ["p-mixed"])
+		self.assertEqual({p["id"] for p in outcome["removed"]}, {"p-req", "p-mixed"})
+
+	def test_a_member_grant_drive_will_not_change_is_reported_skipped_with_the_error(self):
+		service, perms = fake_service([MEMBER_WITH_DIRECT_GRANT])
+		perms.update.return_value.execute.side_effect = RuntimeError("403 cannot change the permission")
+
+		outcome = gd.revoke_permissions(FILE_ID, scope="user", role="writer", service=service)
+
+		self.assertEqual(outcome["removed"], [])
+		self.assertEqual([p["id"] for p in outcome["skipped"]], ["p-mixed"])
+		self.assertIn("403", outcome["skipped"][0]["reason"])
 
 
 class TestNamedRevoke(unittest.TestCase):
