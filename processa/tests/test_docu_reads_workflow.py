@@ -67,7 +67,7 @@ class TestReadWorkflowRouting(FrappeTestCase):
 	def test_the_classifier_prompt_gets_a_case_and_the_enum_entry(self):
 		taught = fix._teach_classifier(PROMPT)
 		self.assertIn("- READ_WORKFLOW:", taught)
-		self.assertIn("never design or change a form", taught)
+		self.assertIn("never designs or changes a form", taught)
 		self.assertIn("|READ_WORKFLOW|DISAMBIGUATE|", taught)
 		self.assertEqual(fix._teach_classifier(taught), taught)
 
@@ -136,13 +136,10 @@ def _admin():
 
 
 class TestReadWorkflowTool(FrappeTestCase):
-	def setUp(self):
-		frappe.db.savepoint("read_workflow")
-		frappe.db.delete("Workflow", {"document_type": ("in", ("Note", "Tag"))})
-
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback(save_point="read_workflow")
+		for name in frappe.get_all("Workflow", filters={"name": ("like", "_Test Note Flow%")}, pluck="name"):
+			frappe.delete_doc("Workflow", name, force=True, ignore_permissions=True)
 		clear_turn(CONVERSATION)
 
 	def test_the_target_is_the_open_doctype_or_the_one_named(self):
@@ -165,8 +162,9 @@ class TestReadWorkflowTool(FrappeTestCase):
 		)
 		with _admin():
 			result = docu.read_doctype_workflows("Note")
-		self.assertEqual([w["name"] for w in result["workflows"]], ["_Test Note Flow"])
-		flow = result["workflows"][0]
+		mine = [w for w in result["workflows"] if w["name"].startswith("_Test")]
+		self.assertEqual([w["name"] for w in mine], ["_Test Note Flow"])
+		flow = mine[0]
 		self.assertTrue(flow["active"])
 		self.assertEqual(flow["states"][1], {"state": "Approved", "doc_status": 1, "allow_edit": "System Manager"})
 		self.assertEqual(
@@ -182,14 +180,20 @@ class TestReadWorkflowTool(FrappeTestCase):
 		_workflow("_Test Note Flow B", "Note", 1, [("Open", "0", "All")], [])
 		with _admin():
 			result = docu.read_doctype_workflows("Note")
-		self.assertEqual({w["name"]: w["active"] for w in result["workflows"]}, {"_Test Note Flow A": False, "_Test Note Flow B": True})
+		mine = {w["name"]: w["active"] for w in result["workflows"] if w["name"].startswith("_Test")}
+		self.assertEqual(mine, {"_Test Note Flow A": False, "_Test Note Flow B": True})
 		reply = docu.workflow_reply(result)
 		self.assertIn("2 workflows", reply)
 		self.assertIn("**_Test Note Flow B** (active)", reply)
 		self.assertIn("**_Test Note Flow A** (not active)", reply)
 
 	def test_no_workflow_says_it_was_checked_and_offers_logix(self):
-		with _admin():
+		get_all = frappe.get_all
+
+		def no_workflows(doctype, *args, **kwargs):
+			return [] if doctype == "Workflow" else get_all(doctype, *args, **kwargs)
+
+		with _admin(), patch("processa.api.docu.frappe.get_all", side_effect=no_workflows):
 			reply = docu.workflow_reply(docu.read_doctype_workflows("Tag"))
 		self.assertIn("I checked this site", reply)
 		self.assertIn("Tag has no workflow", reply)
