@@ -23,7 +23,6 @@ class AgentSandboxSession(Document):
 		idle_timeout_seconds: DF.Int
 		last_heartbeat: DF.Datetime | None
 		last_seq: DF.Int
-		needs_branch: DF.Check
 		register_token_hash: DF.Data | None
 		registered_at: DF.Datetime | None
 		session_key: DF.Password | None

@@ -1,6 +1,6 @@
 # Copyright (c) 2026, one-fm and contributors
 # For license information, please see license.txt
-"""Direct API executor backend: one chat call plus at most one JSON correction call, or the step loop for tools or images."""
+"""Direct API executor backend: one chat call, or the step loop when the task has tools."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def supports_temperature(model_name: str) -> bool:
 
 
 class DirectApiExecutor(Executor):
-	"""HTTP executor for OpenAI-compatible, Anthropic and Google providers."""
+	"""Single-call HTTP executor supporting OpenAI-compatible and Anthropic APIs."""
 
 	_DEFAULT_ENDPOINTS = {
 		"OpenAI": "https://api.openai.com/v1",

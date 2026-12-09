@@ -44,7 +44,7 @@ export function useEditorReadonly(ed) {
 			};
 
 			ed.commandStack.execute = (command, context) => {
-				// Allow root-element changes (sub-process drill-down) and panel property edits; block other mutations
+				// Allow canvas operations (zoom, scroll) but block element mutations
 				const allowedCommands = ["canvas.updateRootElement"];
 				if (allowedCommands.includes(command)) {
 					return originalExecute(command, context);

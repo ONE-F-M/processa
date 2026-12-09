@@ -216,9 +216,20 @@ def _record_payload(doc) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def import_bpmn_config(config_json: str, model_name: str | None = None) -> dict:
-	"""Import the records of an export_bpmn_config payload; returns created, skipped, needs_confirmation and failed.
-	Workflow States, Action Masters and agent users are created if missing; Server Scripts and agent records
-	are created if missing, skipped if identical and flagged if modified."""
+	"""
+	Import configuration records from a JSON payload.
+
+	For each record type:
+	  - Workflow States & Action Masters: create if missing, skip if exists.
+	  - Server Scripts: create if missing, skip if identical, flag if modified.
+
+	Args:
+		config_json: JSON string with server_scripts, workflow_states,
+		             and workflow_action_masters arrays
+
+	Returns:
+		dict with created, skipped, and needs_confirmation lists
+	"""
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Authentication required"))
 

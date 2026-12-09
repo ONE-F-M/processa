@@ -12,12 +12,12 @@ gone. This is the only definition, and it is applied once.
 WHAT THIS IS
 ------------
 A snapshot of a working installation, in the same portable shape that
-``Export JSON`` produces on the connector form: four connectors, 27 operations,
-their fields, and, for the 16 operations that are plain REST, the URL, query,
+``Export JSON`` produces on the connector form: four connectors, 25 operations,
+their fields, and — for the 16 operations that are plain REST — the URL, query,
 body and response mapping that let them run with no Python at all.
 
 It is DATA, not behaviour, and it goes in through the ordinary import path
-(``processa.processa_connectors.seed.import_manifest``) rather than a second bespoke writer. What
+(``connectors.seed.import_manifest``) rather than a second bespoke writer. What
 ships is therefore exactly what an export produces, which is what keeps the
 snapshot honest.
 
@@ -419,15 +419,6 @@ GOOGLE_CONNECTORS = \
                                       '"title_ar": …, "intro": …, "sections": {"Purpose": …, '
                                       '"الغرض": …}, "items": [{"en": …, "ar": …}]}. Rows are '
                                       'added to the numbered table to fit the items.'},
-                             {'name': 'screenshots',
-                              'label': 'Step screenshots (JSON)',
-                              'type': 'Text',
-                              'required': False,
-                              'help': 'Leave blank for no screenshots. To put one under each step that '
-                                      'names a route: {"target_app": "", "git_branch": "", "run_id": "", '
-                                      '"role": "", "session": ""}, the same values the sandbox step '
-                                      '"Prepare the test site" used. Each picture is taken on the sandbox '
-                                      'test site, with the element the step names boxed and numbered.'},
                              {'name': 'failIfUnmatched',
                               'label': 'Fail if a target is not found',
                               'type': 'Boolean',

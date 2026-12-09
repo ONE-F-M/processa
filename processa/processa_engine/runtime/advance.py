@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Advance an instance: complete a User Task and run on, rerun an Errored instance, or carry on a run the pass cap stopped."""
+"""Advance an instance: complete a User Task and run on, or rerun an Errored instance from its saved state."""
 
 import uuid
 
@@ -101,36 +101,18 @@ def retry_failed_step(instance):
 			instance.db_set("initiated_by", initiated_by, update_modified=False)
 		return
 
-	instance.status = "Active"
-	_run_from_saved_state(instance, "retry_failed_step")
-
-
-def continue_run(instance_name: str, continuation: int) -> None:
-	"""Background job: run the engine on from where the pass cap stopped an Active instance."""
-	instance = frappe.get_doc("BPMN Process Instance", instance_name)
-	if instance.status != "Active":
-		return
-
-	frappe.flags.bpmn_engine_continuation = continuation
-	try:
-		_run_from_saved_state(instance, "continue_run")
-	finally:
-		frappe.flags.bpmn_engine_continuation = 0
-
-
-def _run_from_saved_state(instance, phase: str) -> None:
-	"""Restore the instance's workflow as its acting user, run the engine on and save the result."""
 	wf = restore_instance_workflow(instance, run_as=acting_user(instance))
 	prev_assigned = {
 		row.assigned_user for row in instance.active_tasks if row.status == "Waiting" and row.assigned_user
 	}
 
+	instance.status = "Active"
 	previous_flag = frappe.flags.bpmn_engine_action
 	frappe.flags.bpmn_engine_action = True
 	try:
 		run_engine(instance, wf)
 	except Exception:
-		fail_runtime(instance, phase=phase)
+		fail_runtime(instance, phase="retry_failed_step")
 	finally:
 		frappe.flags.bpmn_engine_action = previous_flag
 
