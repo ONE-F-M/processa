@@ -1,13 +1,10 @@
 # Copyright (c) 2026, one-fm and contributors
 """Field and user lookups for the BPMN editor pickers and the instance list filters."""
 
-import ast
-import builtins
 import json
 
 import frappe
 from frappe import _
-from frappe.model import table_fields
 
 # Text fieldtypes that can hold an email address; a Link holds a key, so only a Link to User counts, separately.
 _EMAIL_TEXT_FIELDTYPES = ("Data", "Small Text", "Read Only", "Text", "Long Text")
@@ -309,42 +306,3 @@ def get_context_documents(doctype: str, query: str = None) -> list:
 		order_by="modified desc",
 	)
 	return [{"label": r.name, "value": r.name} for r in results]
-
-
-@frappe.whitelist(methods=["GET"])
-def check_start_conditions(conditions: str) -> list:
-	"""For each {doctype, condition} in the JSON list, its syntax error or the names the trigger lacks.
-
-	Answers in the same order, for the editor's start condition lint."""
-	if not frappe.has_permission("BPMN Process Model", "write"):
-		frappe.throw(
-			_("You need write access to process models to check start conditions."), frappe.PermissionError
-		)
-	try:
-		items = json.loads(conditions)
-	except (json.JSONDecodeError, TypeError, ValueError):
-		frappe.throw(_("Invalid JSON for conditions"))
-	return [_check_start_condition(item.get("doctype"), item.get("condition") or "") for item in items]
-
-
-def _check_start_condition(doctype: str, condition: str) -> dict:
-	"""A start condition's syntax error, else the names that are neither builtins nor document fields."""
-	try:
-		tree = ast.parse(condition, mode="eval")
-	except SyntaxError as e:
-		return {"error": e.msg, "unknown_names": []}
-
-	try:
-		meta = frappe.get_meta(doctype)
-	except frappe.DoesNotExistError:
-		return {"error": None, "unknown_names": []}
-
-	# The trigger evaluates against json_safe_doc_fields: every non-table field and docstatus.
-	known = {f.fieldname for f in meta.fields if f.fieldtype not in table_fields}
-	known |= {"docstatus", *dir(builtins)}
-	names = [node for node in ast.walk(tree) if isinstance(node, ast.Name)]
-	# Names a comprehension or lambda binds are its own, not the document's.
-	known |= {node.id for node in names if isinstance(node.ctx, ast.Store)}
-	known |= {node.arg for node in ast.walk(tree) if isinstance(node, ast.arg)}
-	used = {node.id for node in names if isinstance(node.ctx, ast.Load)}
-	return {"error": None, "unknown_names": sorted(used - known)}
