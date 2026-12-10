@@ -46,7 +46,7 @@ def coding_run(status="tests_passed", modules=("processa.tests.test_x",), failin
 	return {"status": status, "failing_tests": list(failing), "commit": HEAD, "stdout_tail": header + (out if out is not None else "Ran 3 tests\nOK\n")}
 
 
-def measure(runs, paths=("processa/api/x.py", "processa/tests/test_x.py"), broken=False, instruction=None, work_item="WI-1", head=HEAD):
+def measure(runs, paths=("processa/api/x.py", "processa/tests/test_x.py"), broken=False, instruction=None, work_item="item-a", head=HEAD):
 	"""What the appended block of Measure the PR writes, for a coding agent's run_tests row (or none)."""
 	frappe = FakeFrappe(runs, broken)
 	text = instruction if instruction is not None else "Test it.\n\nChecked by the pull request's own unit tests, not by a spec: AC1. Write no spec for them; after prepare_site and checkout_pr_head, call run_pr_tests once."
@@ -77,7 +77,7 @@ class TestTheLine(unittest.TestCase):
 	def test_no_row_on_the_pr_head_is_not_run_by_the_coding_agent(self):
 		out = measure({})
 		self.assertEqual(out["coding_agent_unit"]["line"], "Unit tests: not run by the coding agent for this commit")
-		self.assertEqual(out["_asked"], [{"work_item": "WI-1", "action": "run_tests", "commit_sha": HEAD}])  # looked up by the PR head
+		self.assertEqual(out["_asked"], [{"work_item": "item-a", "action": "run_tests", "commit_sha": HEAD}])  # looked up by the PR head
 		self.assertEqual(measure({}, work_item="")["coding_agent_unit"]["state"], "not_run")
 
 	def test_records_that_cannot_be_read_are_unknown_and_the_run_goes_on(self):
