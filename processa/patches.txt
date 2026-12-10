@@ -510,3 +510,4 @@ processa.patches.v1_0.drop_include_house_rules #08-12-2026 the rules are part of
 processa.patches.v1_0.remove_doctype_change_request #08-12-2026 the Doctype Change Request doctype, its approvers table and their records are removed
 processa.patches.v1_0.testing_agent_new_tools_are_offered_and_run #09-12-2026 the newer Testing Agent tools get the base_branch fallback and the map is recompiled, so the agents are offered every tool and the tools run
 processa.patches.v1_0.testing_agent_reports_the_coding_agents_unit_tests #10-12-2026 the Testing Agent report says whether the coding agent's unit tests passed on the commit under test, and a unit-test criterion is decided from that run when it ran on the same commit
+processa.patches.v1_0.testing_agent_uses_the_coding_agents_criteria #10-12-2026 the Testing Agent takes its criteria from the coding agent's instruction, so both reports number them the same, and the PR comment says where the numbering came from
