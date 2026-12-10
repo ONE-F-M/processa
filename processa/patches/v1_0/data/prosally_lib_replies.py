@@ -481,6 +481,9 @@ def _operation_lines(previous_xml: str, operations: list) -> list[str]:
 			lines.append(frappe._("Added {0}.").format(label(target)))
 		elif op == "remove":
 			lines.append(frappe._("Removed {0}.").format(path(target) if target in ends else label(target)))
+		elif op == "rename" and not operation.get("name"):
+			lines.append(frappe._("Cleared the label of {0}.").format(path(target)))
+			known[target] = (known.get(target, ("", ""))[0], "")
 		elif op == "rename":
 			lines.append(
 				frappe._("Renamed {0} to {1}.").format(

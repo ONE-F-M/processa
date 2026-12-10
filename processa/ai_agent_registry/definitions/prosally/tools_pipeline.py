@@ -30,7 +30,7 @@ import re
 # Turns cryptic linter rule ids into IR-level instructions the LLM can act on.
 _RULE_HINTS: dict[str, str] = {
     "task-type": (
-        "Change the node's 'type' field. 'task' is forbidden. "
+        "Change the node's 'type' field. 'task' is forbidden on an executable map and allowed on a non-executable one. "
         "Use: 'userTask' (person acts on screen), 'scriptTask' (system runs automatically), "
         "'serviceTask' (external API/service), 'manualTask' (physical real-world action)."
     ),

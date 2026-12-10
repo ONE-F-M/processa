@@ -18,7 +18,7 @@ Rules implemented (mirrors https://github.com/bpmn-io/bpmnlint/tree/main/docs/ru
   R09  no-gateway-join-fork   — gateway does JOIN or FORK, never both
   R10  superfluous-gateway    — no gateway with exactly 1 in + 1 out
   R11  conditional-flows      — exclusive gateway split needs default + conditions
-  R12  label-required         — every element has a non-empty name
+  R12  label-required         — every element except a merge gateway has a non-empty name
   R13  no-bpmndi              — every semantic element has a DI shape/edge
   R14  no-complex-gateway     — complexGateway forbidden
   R15  no-inclusive-gateway   — inclusiveGateway forbidden
@@ -318,6 +318,8 @@ def _validate_process(xml_string: str, nested: bool = False) -> dict:
     # ── R12 — label-required ─────────────────────────────────────────────────
     for eid, el in elements.items():
         if el.tag in _FLOW_NODES:
+            if el.tag in _GATEWAYS and outgoing.get(eid, 0) <= 1:
+                continue
             if not (el.get("name") or "").strip():
                 violations.append(
                     f"[label-required] Element with id='{eid}' (type={el.tag.split('}')[1]}) "
