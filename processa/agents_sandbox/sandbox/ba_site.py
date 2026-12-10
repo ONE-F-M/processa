@@ -1,11 +1,30 @@
 """Read a process map and the records it needs from the BA site, through the 'ba_site' connector (base URL and a read-only API key set
 by hand on that connector). Only three read operations exist on it, so this cannot change anything on the BA site."""
 
+import frappe
+
 from processa.processa_connectors import manifest
 from processa.processa_connectors.operations import http
 
 CONNECTOR = "ba_site"
 MAX_BYTES = 2_000_000
+
+
+def use_staging_models(config: dict) -> dict:
+	"""The config with each agent's model replaced by the model the same agent (same agent_id) has on this site, so the sandbox asks the
+	model proxy for a model this site knows and the proxy's own allowed-in-sandbox check decides. An agent this site lacks, has twice or
+	has no model for keeps the BA site's model name. Nothing is created or changed on either site."""
+	records = [r for r in config.get("agent_configurations") or [] if r.get("agent_id")]
+	if not records:
+		return config
+	twins = {}
+	for row in frappe.get_all("AI Agent Configuration", filters={"agent_id": ["in", [r["agent_id"] for r in records]]}, fields=["agent_id", "ai_model"]):
+		twins.setdefault(row.agent_id, []).append(row.ai_model)
+	for record in records:
+		models = twins.get(record["agent_id"]) or []
+		if len(models) == 1 and models[0]:
+			record["ai_model"] = models[0]
+	return config
 
 
 class BASiteError(Exception):
@@ -37,6 +56,7 @@ def fetch(process_id: str) -> dict:
 	config = _call("export_config", {"xml": read["xml"], "name": model}).get("config")
 	if not isinstance(config, dict):
 		raise BASiteError("The BA site's export had no content.")
+	config = use_staging_models(config)
 	found = {"title": read.get("title") or model, "process_id": read.get("process_id") or process_id, "xml": read["xml"], "config": config}
 	if len(read["xml"]) + len(str(config)) > MAX_BYTES:
 		raise BASiteError("The map and its records are too large to load.")
