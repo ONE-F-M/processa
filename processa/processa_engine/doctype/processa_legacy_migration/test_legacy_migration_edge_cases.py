@@ -8,6 +8,7 @@ import time
 from unittest.mock import patch
 
 import frappe
+from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils.csvutils import read_csv_content
 from rq.timeouts import JobTimeoutException
@@ -52,6 +53,11 @@ from processa.processa_engine.runtime.common import log_task
 MAPPING = [(DRAFT, DRAFT), (APPROVED, APPROVED)]
 NOBODY = "_plm_edge_nobody@example.com"
 PENDING = "PLM Edge Pending"
+
+
+def _supplier_missing(doc):
+	"""Reports supplier as a required field left empty, on GP Letter Request only."""
+	return [("supplier", "Supplier is required")] if doc.doctype == DT else []
 
 
 def returning_xml(pid, actions, script=None):
@@ -323,6 +329,17 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 		)
 		self.assertEqual(json.loads(log[0].data), {"action": "Approve", "migration": plm.name})
 		self.assertEqual(frappe.db.get_value(DT, record, "workflow_state"), APPROVED)
+
+	def test_a_migration_moves_a_record_missing_a_required_field_but_a_normal_save_refuses_it(self):
+		record = self._unstarted(APPROVED)
+		name = migration(None, self.new_map, MAPPING, status="Running")
+		ctx = build_context(frappe.get_doc("Processa Legacy Migration", name))
+		with patch.object(Document, "_get_missing_mandatory_fields", _supplier_missing):
+			self.assertTrue(migrate_record(ctx, unstarted_record(DT, record), 1))
+			self.assertEqual(self._plm(name).error_logs, [])
+			self.assertEqual(frappe.db.get_value(DT, record, ["workflow_state", "supplier"]), (APPROVED, None))
+			with self.assertRaises(frappe.MandatoryError):
+				frappe.get_doc(DT, record).save()
 
 	def test_with_no_old_map_a_step_nobody_can_take_is_needs_attention_and_nothing_starts(self):
 		disabled = "_plm_edge_disabled@example.com"
