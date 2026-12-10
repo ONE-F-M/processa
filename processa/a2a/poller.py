@@ -8,6 +8,8 @@ from frappe.utils import add_to_date, now_datetime
 from processa.processa_engine.agent_runtime.job_limits import AI_AGENT_JOB_TIMEOUT
 from processa.processa_engine.runtime.remote_waits import on_a2a_input_required
 
+REMOTE_AGENT_MISSING = "remote_agent_missing"
+
 
 def poll_a2a_tasks():
 	"""Check on delegated A2A tasks every minute and wake what is waiting.
@@ -46,6 +48,9 @@ def poll_a2a_tasks():
 
 	for row in due:
 		try:
+			if not frappe.db.exists("A2A Remote Agent", row.remote_agent):
+				_settle_without_remote(row)
+				continue
 			remote = frappe.get_doc("A2A Remote Agent", row.remote_agent)
 			attempts = cint(row.poll_attempts) + 1
 			base = cint(remote.poll_base_interval) or 60
@@ -104,9 +109,7 @@ def poll_a2a_tasks():
 				)
 				enqueue_wait_resume(row.instance, row.wf_task_id, row.name, "A2A Task")
 			elif state == "input-required":
-				frappe.db.set_value(
-					"A2A Task", row.name, {"state": "input-required"}, update_modified=True
-				)
+				frappe.db.set_value("A2A Task", row.name, {"state": "input-required"}, update_modified=True)
 				if row.instance:
 					instance = frappe.get_doc("BPMN Process Instance", row.instance)
 					on_a2a_input_required(instance, row.name, a2a_client.remote_text(result))
@@ -124,9 +127,7 @@ def poll_a2a_tasks():
 			enqueue_wait_resume(row.instance, row.wf_task_id, row.name, "A2A Task")
 			frappe.db.commit()
 		except Exception:
-			frappe.log_error(
-				title=f"A2A poll failed: {row.name}", message=frappe.get_traceback()
-			)
+			frappe.log_error(title=f"A2A poll failed: {row.name}", message=frappe.get_traceback())
 
 
 def wake_caller_if_any(row) -> None:
@@ -161,8 +162,7 @@ def _retry_delegation(task) -> bool:
 			)
 			task.reload()
 			frappe.logger("processa").info(
-				f"A2A delegation {task.name}: retrying {task.agent_configuration} "
-				f"(attempt {attempt})"
+				f"A2A delegation {task.name}: retrying {task.agent_configuration} (attempt {attempt})"
 			)
 			# fresh=True runs the worker again instead of reattaching to the last attempt.
 			execute.run_for_task(task, config, payload.get("instruction") or "", fresh=True)
@@ -172,9 +172,7 @@ def _retry_delegation(task) -> bool:
 		delegation.retries_exhausted(task.name)
 		return False
 	except Exception:
-		frappe.log_error(
-			title=f"A2A delegation retry failed ({task.name})", message=frappe.get_traceback()
-		)
+		frappe.log_error(title=f"A2A delegation retry failed ({task.name})", message=frappe.get_traceback())
 		return False
 
 
@@ -186,9 +184,7 @@ def _escalate_deadline(task_name: str, agent_configuration=None, caller_instance
 	allowed = 0
 	ran_for = 0
 	try:
-		row = frappe.db.get_value(
-			"A2A Task", task_name, ["creation", "deadline"], as_dict=True
-		)
+		row = frappe.db.get_value("A2A Task", task_name, ["creation", "deadline"], as_dict=True)
 		if row and row.creation:
 			started = frappe.utils.get_datetime(row.creation)
 			if row.deadline:
@@ -216,12 +212,33 @@ def _escalate_deadline(task_name: str, agent_configuration=None, caller_instance
 	)
 
 
+def _settle_without_remote(row) -> None:
+	"""Its remote agent was deleted, so no poll can succeed: time the task out or fail it, and wake what waits on it."""
+	from processa.processa_engine.runtime.ai_jobs import enqueue_wait_resume
+
+	if row.deadline and now_datetime() > frappe.utils.get_datetime(row.deadline):
+		_time_out_task(row, None)
+	else:
+		frappe.db.set_value(
+			"A2A Task",
+			row.name,
+			{
+				"state": "failed",
+				"error_code": REMOTE_AGENT_MISSING,
+				"error_message": f"the remote agent {row.remote_agent} no longer exists",
+				"completed_at": now_datetime(),
+			},
+			update_modified=True,
+		)
+		enqueue_wait_resume(row.instance, row.wf_task_id, row.name, "A2A Task")
+
+
 def _time_out_task(row, remote) -> None:
 	"""Past the deadline: ask the remote to stop, then fail through the normal BPMN error path."""
 	from processa.a2a import client as a2a_client
 	from processa.processa_engine.runtime.ai_jobs import enqueue_wait_resume
 
-	if row.remote_task_id:
+	if remote and row.remote_task_id:
 		try:
 			a2a_client.tasks_cancel(remote, row.remote_task_id)
 		except Exception:
@@ -392,11 +409,7 @@ def _delegation_answer(task) -> str:
 	"""What the model is told the delegated agent said; a failure is reported in words."""
 	if task.state == "completed":
 		payload = frappe.parse_json(task.result or "{}") or {}
-		answer = (
-			payload.get("text")
-			or task.status_message
-			or "The other agent finished but sent no reply."
-		)
+		answer = payload.get("text") or task.status_message or "The other agent finished but sent no reply."
 		# A worker that ran out of turns still reports completed, so name the limit that stopped it.
 		from processa.a2a import delegation
 
