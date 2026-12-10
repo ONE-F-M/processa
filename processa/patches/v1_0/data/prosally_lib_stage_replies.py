@@ -709,6 +709,119 @@ def diagnose_fallback_reply() -> str:
 	)
 
 
+def _ir_parts(ir: dict) -> tuple[dict, list]:
+	"""{id: node} and the list of flows of an IR, sub-process contents included."""
+	nodes, flows, pending = {}, [], [ir or {}]
+	while pending:
+		part = pending.pop()
+		for node in part.get("nodes") or []:
+			if isinstance(node, dict):
+				nodes[node.get("id")] = node
+				pending.append(node.get("children") or {})
+		flows.extend(flow for flow in part.get("flows") or [] if isinstance(flow, dict))
+	return nodes, flows
+
+
+def _decision_kind(node: dict) -> str:
+	"""exclusive, inclusive, parallel or event for a decision node, else \"\"."""
+	kind = str(node.get("type") or "").lower().replace("_", "").replace("-", "")
+	if not kind.endswith("gateway"):
+		return ""
+	for word in ("inclusive", "parallel", "eventbased"):
+		if kind.startswith(word):
+			return "event" if word == "eventbased" else word
+	return "exclusive"
+
+
+def review_findings(ir: dict, text: str = "") -> list[dict]:
+	"""One finding per decision with two or more outgoing paths: conditions, default and unlabeled paths.
+
+	A merge (one outgoing path) is skipped. When the message names a decision, only that one is reviewed."""
+	nodes, flows = _ir_parts(ir)
+	findings = []
+	for node_id, node in nodes.items():
+		kind = _decision_kind(node)
+		outgoing = [f for f in flows if (f.get("from") or f.get("source")) == node_id]
+		if not kind or len(outgoing) < 2:
+			continue
+		paths = []
+		for flow in outgoing:
+			target = nodes.get(flow.get("to") or flow.get("target")) or {}
+			paths.append(
+				{
+					"target": target.get("name") or target.get("id") or "",
+					"label": (flow.get("name") or "").strip(),
+					"condition": (flow.get("condition") or "").strip(),
+					"default": bool(flow.get("default")) or flow.get("id") == node.get("default"),
+				}
+			)
+		has_default = any(p["default"] for p in paths) if kind in ("exclusive", "inclusive") else None
+		findings.append(
+			{
+				"id": node_id,
+				"name": node.get("name") or "",
+				"kind": kind,
+				"paths": paths,
+				"has_default": has_default,
+				"unlabeled": [p["target"] for p in paths if not p["label"]],
+			}
+		)
+	named = [f for f in findings if f["name"] and _squash(f["name"]) in _squash(text or "")]
+	return named or findings
+
+
+def _finding_problem(finding: dict) -> str:
+	"""The first thing to fix on one reviewed decision, else \"\"."""
+	where = frappe._('the decision "{0}"').format(finding["name"] or finding["id"])
+	if finding["has_default"] is False:
+		return frappe._("{0} has no default path.").format(where)
+	if finding["unlabeled"]:
+		return frappe._("{0} has a path with no label.").format(where)
+	missing = [p for p in finding["paths"] if not p["condition"] and not p["default"]]
+	if finding["kind"] in ("exclusive", "inclusive") and missing:
+		return frappe._("{0} has a path with no condition.").format(where)
+	return ""
+
+
+def review_reply(findings: list[dict]) -> str:
+	"""The review as text, one block per decision and a one-line verdict."""
+	if not findings:
+		return frappe._("There is no decision on this diagram to check.")
+	blocks = []
+	for finding in findings:
+		lines = [frappe._('The decision "{0}" has {1} paths.').format(finding["name"] or finding["id"], len(finding["paths"]))]
+		for path in finding["paths"]:
+			condition = path["condition"] or frappe._("no condition")
+			label = path["label"] or frappe._("no label")
+			lines.append(
+				"- " + frappe._('To "{0}" (label: {1}): {2}').format(path["target"], label, condition)
+			)
+		if finding["has_default"] is None:
+			lines.append(frappe._("Default path: not applicable."))
+		else:
+			lines.append(frappe._("Default path: yes.") if finding["has_default"] else frappe._("Default path: no."))
+		if finding["unlabeled"]:
+			lines.append(
+				frappe._("Paths with no label: {0}.").format(", ".join('"' + t + '"' for t in finding["unlabeled"]))
+			)
+		else:
+			lines.append(frappe._("Every path has a label."))
+		blocks.append("\n".join(lines))
+	problem = next((p for p in map(_finding_problem, findings) if p), "")
+	verdict = frappe._("First thing to fix: {0}").format(problem) if problem else frappe._("Looks correct.")
+	return "\n\n".join(blocks) + "\n\n" + verdict
+
+
+def review_output(ir: dict, text: str = "") -> dict:
+	"""The REVIEW answer, built in code so no decision is dropped; it draws nothing."""
+	return {
+		"intent": "CLARIFY",
+		"action_intent": "EXPLAIN",
+		"response": review_reply(review_findings(ir, text)),
+		"options": [],
+	}
+
+
 def _is_named(text: str, name: str) -> bool:
 	"""True when text names the sub-process as the thing to edit, not as a place to put a step before or after."""
 	import re
