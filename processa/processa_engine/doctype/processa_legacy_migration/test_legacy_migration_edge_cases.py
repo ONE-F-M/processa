@@ -52,6 +52,7 @@ from processa.processa_engine.runtime.common import log_task
 MAPPING = [(DRAFT, DRAFT), (APPROVED, APPROVED)]
 NOBODY = "_plm_edge_nobody@example.com"
 PENDING = "PLM Edge Pending"
+NOWHERE = "PLM Edge Nowhere"
 
 
 def returning_xml(pid, actions, script=None):
@@ -112,7 +113,7 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		for state in (DRAFT, APPROVED, DONE):
+		for state in (DRAFT, APPROVED, DONE, NOWHERE):
 			if not frappe.db.exists("Workflow State", state):
 				frappe.get_doc(
 					{"doctype": "Workflow State", "workflow_state_name": state, "style": "Primary"}
@@ -323,6 +324,26 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 		)
 		self.assertEqual(json.loads(log[0].data), {"action": "Approve", "migration": plm.name})
 		self.assertEqual(frappe.db.get_value(DT, record, "workflow_state"), APPROVED)
+
+	def test_with_no_old_map_a_mapping_no_record_matches_is_refused_with_the_reason(self):
+		frappe.get_doc({"doctype": DT}).insert()
+		empty = frappe.db.count(DT, {"workflow_state": ["is", "not set"]})
+		with (
+			patch.object(legacy_migration, "_model_doctypes", return_value={DT}),
+			self.assertRaises(frappe.ValidationError) as caught,
+		):
+			migration(None, self.new_map, [(NOWHERE, DRAFT)])
+		self.assertIn(
+			f"0 records in {NOWHERE} already run a process, and {empty} records have an empty workflow_state",
+			str(caught.exception),
+		)
+
+	def test_with_no_old_map_a_run_that_finds_nothing_completes_with_the_reason(self):
+		name = migration(None, self.new_map, [(NOWHERE, DRAFT)], status="Queued")
+		jobs, errors = run_start(name)
+		plm = self._plm(name)
+		self.assertEqual((jobs, errors, plm.total_records, plm.status), ([], [], 0, "Completed"))
+		self.assertIn(f"0 records in {NOWHERE} already run a process", plm.stop_reason)
 
 	def test_with_no_old_map_a_step_nobody_can_take_is_needs_attention_and_nothing_starts(self):
 		disabled = "_plm_edge_disabled@example.com"
