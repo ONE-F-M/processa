@@ -4,14 +4,20 @@
 import copy
 
 from SpiffWorkflow.bpmn.serializer.default import AdHocSubprocessSpecConverter
+from SpiffWorkflow.bpmn.serializer.workflow import VERSION as SERIALIZER_VERSION
 from SpiffWorkflow.bpmn.serializer.workflow import BpmnWorkflowSerializer
 from SpiffWorkflow.bpmn.specs.bpmn_process_spec import AdHocSubprocessSpec
 from SpiffWorkflow.bpmn.specs.defaults import ServiceTask
 from SpiffWorkflow.bpmn.workflow import BpmnWorkflow
 from SpiffWorkflow.dmn.serializer.task_spec import BaseBusinessRuleTaskConverter
 from SpiffWorkflow.spiff.specs.defaults import BusinessRuleTask as SpiffBusinessRuleTask
+from SpiffWorkflow.util.task import TaskState
 
 from processa.processa_engine.engine.script_engine import _make_script_engine
+
+FROM_VERSION = "1.4"
+TO_VERSION = "1.5"
+NONE_EVENT_DEFINITION = {"description": "Default", "name": None, "typename": "NoneEventDefinition"}
 
 
 class _AdHocSubprocessSpecConverter(AdHocSubprocessSpecConverter):
@@ -27,6 +33,7 @@ class _AdHocSubprocessSpecConverter(AdHocSubprocessSpecConverter):
 		dct["parallel"] = spec.parallel
 		dct["cancel_remaining"] = spec.cancel_remaining
 		return dct
+
 
 # ─────────────────────────────────────────────────────────────
 # Singleton serializer - stateless, safe to share across calls
@@ -68,11 +75,11 @@ def get_serializer() -> BpmnWorkflowSerializer:
 def create_workflow(
 	serialized_spec: dict,
 	subprocess_specs: dict,
-	initial_data: dict = None,
-	context_doctype: str = None,
-	context_docname: str = None,
-	script_task_extensions: dict = None,
-	initiated_by: str = None,
+	initial_data: dict | None = None,
+	context_doctype: str | None = None,
+	context_docname: str | None = None,
+	script_task_extensions: dict | None = None,
+	initiated_by: str | None = None,
 	instance=None,
 ) -> BpmnWorkflow:
 	"""
@@ -104,7 +111,7 @@ def create_workflow(
 	# restore SpiffWorkflow-specific types (enums, UUIDs, task state, etc.).
 	import json as _json
 
-	json_str = _json.dumps(serialized_spec)  # re-encode the clean dict to string
+	json_str = _json.dumps(to_current_format(serialized_spec))  # re-encode the clean dict to string
 	wf = serializer.deserialize_json(json_str)  # proper type-aware decoding
 
 	# Re-attach the script engine (never serialised)
@@ -129,10 +136,10 @@ def create_workflow(
 
 def restore_workflow(
 	workflow_state: dict,
-	context_doctype: str = None,
-	context_docname: str = None,
-	script_task_extensions: dict = None,
-	initiated_by: str = None,
+	context_doctype: str | None = None,
+	context_docname: str | None = None,
+	script_task_extensions: dict | None = None,
+	initiated_by: str | None = None,
 	instance=None,
 ) -> BpmnWorkflow:
 	"""
@@ -153,7 +160,7 @@ def restore_workflow(
 	# from_dict() consumes the dict destructively (pops keys, replaces nested
 	# values with live objects) - restore from a copy so the caller's dict
 	# stays JSON-safe and reusable.
-	wf = serializer.from_dict(copy.deepcopy(workflow_state))
+	wf = serializer.from_dict(to_current_format(workflow_state))
 
 	# Re-attach script engine (not serialised)
 	wf.script_engine = _make_script_engine(
@@ -192,3 +199,51 @@ def serialize_workflow(wf: BpmnWorkflow) -> dict:
 	import json as _json
 
 	return _json.loads(get_serializer().serialize_json(wf))
+
+
+# ─────────────────────────────────────────────────────────────
+# Saved format  (1.4 states load on SpiffWorkflow 3.2.0)
+# ─────────────────────────────────────────────────────────────
+
+
+def to_current_format(state: dict) -> dict:
+	"""Return a copy of a saved spec or state in the format the installed SpiffWorkflow reads.
+
+	A copy, because from_dict() consumes its input and the caller's dict must stay reusable."""
+	state = copy.deepcopy(state)
+	if SERIALIZER_VERSION == TO_VERSION:
+		migrate_state(state)
+	return state
+
+
+def migrate_state(state: dict) -> bool:
+	"""Rewrite one serialized workflow from 1.4 to 1.5 in place; return False when it is already past 1.4."""
+	if state.get("serializer_version", FROM_VERSION) != FROM_VERSION:
+		return False
+	subprocess_specs = state.get("subprocess_specs") or {}
+	for spec in [state["spec"], *subprocess_specs.values()]:
+		_detach_branch_events(spec.get("task_specs") or {})
+	_release_branches(state.get("tasks") or {}, state["spec"].get("task_specs") or {})
+	for subprocess in (state.get("subprocesses") or {}).values():
+		specs = (subprocess_specs.get(subprocess.get("spec")) or {}).get("task_specs") or {}
+		_release_branches(subprocess.get("tasks") or {}, specs)
+	state["serializer_version"] = TO_VERSION
+	return True
+
+
+def _detach_branch_events(task_specs: dict) -> None:
+	for task_spec in task_specs.values():
+		if task_spec.get("typename") != "EventBasedGateway":
+			continue
+		for name in task_spec.get("outputs") or []:
+			if name in task_specs:
+				task_specs[name]["event_definition"] = dict(NONE_EVENT_DEFINITION)
+
+
+def _release_branches(tasks: dict, task_specs: dict) -> None:
+	for task in tasks.values():
+		parent = tasks.get(task.get("parent"))
+		if not parent or task.get("state") != TaskState.WAITING:
+			continue
+		if (task_specs.get(parent.get("task_spec")) or {}).get("typename") == "EventBasedGateway":
+			task["state"] = TaskState.MAYBE
