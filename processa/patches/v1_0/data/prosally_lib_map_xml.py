@@ -1854,6 +1854,8 @@ def _validate_process(xml_string: str, nested: bool = False) -> dict:
 
 	for eid, el in elements.items():
 		if el.tag in _flow_nodes():
+			if el.tag in _gateways() and outgoing.get(eid, 0) <= 1:
+				continue
 			if not (el.get("name") or "").strip():
 				violations.append(
 					f"[label-required] Element with id='{eid}' (type={el.tag.split('}')[1]}) "

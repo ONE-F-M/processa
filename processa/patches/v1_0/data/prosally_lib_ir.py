@@ -31,7 +31,7 @@ def _none_task_sources():
 def _rule_hints():
 	return {
 		"task-type": (
-			"Change the node's 'type' field. 'task' is forbidden. "
+			"Change the node's 'type' field. 'task' is forbidden on an executable map and allowed on a non-executable one. "
 			"Use: 'userTask' (person acts on screen), 'scriptTask' (system runs automatically), "
 			"'serviceTask' (external API/service), 'manualTask' (physical real-world action)."
 		),
@@ -247,9 +247,9 @@ def _rename(ir: dict, operation: dict) -> str:
 	element = _element(ir, operation.get("id"))
 	if not element:
 		return _missing(operation.get("id"))
-	if not operation.get("name"):
+	if not operation.get("name") and "from" not in element:
 		return frappe._("the new name is empty")
-	element["name"] = operation["name"]
+	element["name"] = operation.get("name") or ""
 	return ""
 
 

@@ -69,7 +69,7 @@ export function normalizeGateways(ir) {
       nodes.push({
         id: gwId,
         type: gwType,
-        name: `${n.name} Split`,
+        name: "",
         inferred: true,
       });
 
@@ -116,7 +116,7 @@ export function normalizeGateways(ir) {
       nodes.push({
         id: gwId,
         type: "exclusiveGateway",
-        name: `${n.name} Join`,
+        name: "",
         inferred: true,
       });
 
@@ -148,7 +148,7 @@ export function normalizeGateways(ir) {
       nodes.push({
         id: forkId,
         type: forkType,
-        name: `${n.name} Fork`,
+        name: "",
         inferred: true,
       });
 

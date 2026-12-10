@@ -509,3 +509,5 @@ processa.patches.v1_0.technical_research_uses_http_operations #08-12-2026 Techni
 processa.patches.v1_0.drop_include_house_rules #08-12-2026 the rules are part of each coding agent's system prompt, so the Include House Rules check and its column go
 processa.patches.v1_0.remove_doctype_change_request #08-12-2026 the Doctype Change Request doctype, its approvers table and their records are removed
 processa.patches.v1_0.testing_agent_new_tools_are_offered_and_run #09-12-2026 the newer Testing Agent tools get the base_branch fallback and the map is recompiled, so the agents are offered every tool and the tools run
+processa.patches.v1_0.prosally_labels_only_gateway_outcomes #09-12-2026 ProsAlly labels only gateway outcomes and rework loops, a merge gateway it adds has no name, and an arrow label can be cleared without removing the arrow
+processa.patches.v1_0.seed_prosally_plain_arrow_case #09-12-2026 the ProsAlly baseline gets a resignation guide case that fails on filler arrow labels and named merge gateways

@@ -413,3 +413,34 @@ test('a bare task in an executable process still falls back to a script task', (
     flows: [{ from: 's', to: 't1' }, { from: 't1', to: 'e' }] };
   assert.match(run(ir).xml, /<bpmn:scriptTask id="t1"/);
 });
+
+test('a merge gateway the compiler adds has no name and no gateway has one way in and one way out', () => {
+  const out = run({
+    name: 'Merge', executable: false,
+    nodes: [
+      { id: 's', type: 'startEvent', name: 'Start' },
+      { id: 'g', type: 'exclusiveGateway', name: 'Mobile?' },
+      { id: 'a', type: 'userTask', name: 'Use app' },
+      { id: 'b', type: 'userTask', name: 'Use desk' },
+      { id: 'c', type: 'userTask', name: 'Save record' },
+      { id: 'e', type: 'endEvent', name: 'End' },
+    ],
+    flows: [
+      { from: 's', to: 'g' },
+      { from: 'g', to: 'a', name: 'Yes', condition: 'mobile == True' },
+      { from: 'g', to: 'b', name: 'No', default: true },
+      { from: 'a', to: 'c' },
+      { from: 'b', to: 'c' },
+      { from: 'c', to: 'e' },
+    ],
+  });
+  const { nodes, flows } = out.normalizedIR;
+  const added = nodes.filter((n) => n.inferred);
+  assert.ok(added.length >= 1);
+  assert.ok(added.every((n) => !n.name));
+  for (const g of nodes.filter((n) => /Gateway$/.test(n.type))) {
+    const ins = flows.filter((f) => f.to === g.id).length;
+    const outs = flows.filter((f) => f.from === g.id).length;
+    assert.ok(!(ins === 1 && outs === 1), g.id);
+  }
+});
