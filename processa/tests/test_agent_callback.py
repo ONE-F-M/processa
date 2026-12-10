@@ -171,6 +171,23 @@ class TestOutcomes(CallbackCase):
 		self.assertEqual(row.state, "failed")
 		self.assertIn("no changes", row.error_message)
 
+	def test_a_run_tests_row_tells_passed_failed_and_not_run_apart(self):
+		for status, outcome, state in (
+			("tests_passed", "Passed", "completed"),
+			("tests_not_run", "Not Run", "completed"),
+			("tests_failed", "Failed", "failed"),
+		):
+			run = self._run(request_payload={"action": "run_tests"})
+			self._post({"correlation_id": run.name, "status": status})
+			row = frappe.db.get_value("Agent Sandbox Run", run.name, ["state", "test_outcome"], as_dict=True)
+			self.assertEqual((row.state, row.test_outcome), (state, outcome), status)
+
+	def test_a_pr_opened_with_no_test_run_is_completed_as_not_run(self):
+		run = self._run()
+		self._post({"correlation_id": run.name, "status": "tests_not_run", "pr_url": "https://github.com/o/r/pull/14"})
+		row = frappe.db.get_value("Agent Sandbox Run", run.name, ["state", "test_outcome", "pr_url"], as_dict=True)
+		self.assertEqual((row.state, row.test_outcome, row.pr_url), ("completed", "Not Run", "https://github.com/o/r/pull/14"))
+
 	def test_a_failure_carries_the_sandbox_reason_through(self):
 		run = self._run()
 		self._post({"correlation_id": run.name, "status": "tests_failed",
