@@ -797,3 +797,138 @@ def layout_asks(text: str) -> list[str]:
 def asks_to_make_call_activity(text: str) -> bool:
 	"""True when the message asks to show or turn something into a call activity, which runs a separate process."""
 	return bool(_call_activity_conversion().search(text or ""))
+
+
+def _no_drawing_pattern():
+	import re
+
+	return re.compile(
+		r"\b(?:do\s+not|don['\u2019]?t|never)\s+(?:\w+\s+){0,2}?(?:make|draw|create|produce|generate|redraw)\s+"
+		r"(?:\w+\s+){0,2}?(?:drawing|diagram|map)s?\b"
+		r"|\bno\s+(?:new\s+)?drawing\b"
+		r"|\btext,?\s+not\s+(?:a\s+)?drawing\b"
+		r"|\boutput\s+(?:it\s+)?in\s+text\b"
+		r"|\bin\s+words\s+only\b",
+		re.I,
+	)
+
+
+def _drawing_actions():
+	return ("GENERATE_NEW", "OVERWRITE_EXISTING", "MODIFY_EXISTING")
+
+
+def _what_changed_heading():
+	return "What changed:"
+
+
+def _capability_lines():
+	return (
+		frappe._("Draw a new process from your description."),
+		frappe._("Redraw the open process from scratch."),
+		frappe._("Change a part of it: add, remove, rename or move a step, a lane or a decision."),
+		frappe._("Tidy the layout so steps do not overlap and paths do not cross."),
+		frappe._("Turn every task into a plain task (only for a process that is not executable)."),
+		frappe._("Fix the warnings the editor shows."),
+		frappe._("Explain the diagram or answer a question about it."),
+		frappe._("Check the decisions: the conditions, the default path and the labels on each path."),
+		frappe._("List the changes I made."),
+		frappe._("Compare the diagram with a list you paste and say what is missing."),
+		frappe._("Diagnose an error you paste and say what to change."),
+		frappe._("Check the links to other process maps."),
+		frappe._("Answer questions from company documents."),
+		frappe._("Name the library scripts on the map."),
+	)
+
+
+def asks_for_no_drawing(text: str) -> bool:
+	"""True when the message says not to draw, as in \"do not make a drawing\" or \"output in text\"."""
+	return bool(_no_drawing_pattern().search(text or ""))
+
+
+def _changes_made_pattern():
+	import re
+
+	return re.compile(
+		r"\b(?:what|which)\s+(?:\w+\s+){0,3}?changes?\b[^.?!]*\byou\b[^.?!]*\b(?:made|make|did)\b"
+		r"|\b(?:list|show|tell\s+me|summari[sz]e)\s+(?:\w+\s+){0,2}?changes?\s+(?:that\s+)?you\s+(?:made|did)\b",
+		re.I,
+	)
+
+
+def asks_for_changes_made(text: str) -> bool:
+	"""True when the message asks what changes ProsAlly made, as in \"what are the changes you made\"."""
+	return bool(_changes_made_pattern().search(text or ""))
+
+
+def answer_output(response: str) -> dict:
+	"""A text-only reply that draws nothing: it carries no bpmn_xml and no pending_xml."""
+	return {"intent": "CLARIFY", "action_intent": "EXPLAIN", "response": response, "options": []}
+
+
+def capability_reply() -> str:
+	"""The plain-words list of what ProsAlly can do, then what it will not do."""
+	return (
+		frappe._("Here is what I can do:")
+		+ "\n"
+		+ "\n".join("- " + line for line in _capability_lines())
+		+ "\n\n"
+		+ frappe._("I do not run or deploy a process, and I only change the diagram that is open.")
+	)
+
+
+def capability_output() -> dict:
+	"""The CAPABILITY answer, built in code."""
+	return answer_output(capability_reply())
+
+
+def no_drawing_output(answer: str, has_diagram: bool = True) -> dict:
+	"""The text answer to a message that said not to draw, with one sentence on the change to ask for next."""
+	if not (answer or "").strip():
+		answer = frappe._("There is no diagram open to answer from.") if not has_diagram else ""
+	note = frappe._("Nothing was drawn. Ask me to make the change when you want it drawn.")
+	return answer_output(((answer or "").strip() + " " + note).strip())
+
+
+def _entry_action(entry: dict) -> str:
+	meta = entry.get("metadata") or {}
+	result = meta.get("agent_result") or {}
+	return str(entry.get("action_intent") or meta.get("action_intent") or result.get("action_intent") or "")
+
+
+def _is_drawing_reply(entry: dict, content: str, heading: str) -> bool:
+	"""True for a reply that drew something: by its action when it carries one, else by its words."""
+	import re
+
+	action = _entry_action(entry)
+	if action:
+		return action in _drawing_actions()
+	return heading in content or bool(re.search(r"\b(?:generated|redrew|redrawn|drew|laid out)\b", content, re.I))
+
+
+def last_change_bullets(chat_history: list) -> str:
+	"""The What changed: lines of the newest drawing reply when it is a modify; \"\" when it has none."""
+	for entry in reversed(chat_history or []):
+		if (entry.get("role") or entry.get("type", "user")) == "user":
+			continue
+		content = str(entry.get("content") or "")
+		heading = _what_changed_heading()
+		if not _is_drawing_reply(entry, content, heading):
+			continue
+		lines = []
+		for line in (content.split(heading, 1)[1].splitlines() if heading in content else []):
+			if line.strip().startswith("- "):
+				lines.append(line.strip())
+			elif line.strip() and lines:
+				break
+		return heading + "\n" + "\n".join(lines) if lines else ""
+	return ""
+
+
+def changes_made_output(chat_history: list) -> dict:
+	"""The answer to a question about the changes made: the last modify's bullets, else one sentence saying there are none."""
+	bullets = last_change_bullets(chat_history)
+	if bullets:
+		return answer_output(bullets)
+	return answer_output(
+		frappe._("My last reply did not list changes, so there is nothing to show. Tell me what to change.")
+	)
