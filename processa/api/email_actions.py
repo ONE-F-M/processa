@@ -68,7 +68,7 @@ def _expired_token_payload(token: str) -> dict | None:
 		return None
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST", "OPTIONS"])
+@frappe.whitelist(allow_guest=True, methods=["POST", "OPTIONS"])  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method -- Gmail sends no session; verify_action_token refuses anything not HMAC-signed with the site secret, and complete_task runs as the token's user
 def handle_amp_action(
 	token: str | None = None,
 	comment: str | None = None,
@@ -152,7 +152,6 @@ def handle_amp_action(
 		if ctx_dt and ctx_dn and get_workflow_name(ctx_dt):
 			try:
 				from frappe.model.workflow import apply_workflow
-
 				doc = frappe.get_doc(ctx_dt, ctx_dn)
 				apply_workflow(doc, action)
 				doc.save(ignore_permissions=True)  # the token user passed apply_workflow's transition check
