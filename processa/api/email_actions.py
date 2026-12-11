@@ -11,6 +11,62 @@ from frappe.rate_limiter import rate_limit
 
 from processa.processa_engine.notifications import actions
 
+# Refusals from a caller without a valid signature are logged at most once per reason in this window
+_UNSIGNED_REFUSAL_LOG_SECONDS = 60
+
+
+def _log_amp_refusal(
+	reason: str, status: int, error: str, payload: dict | None = None, throttle: bool = False
+) -> None:
+	"""Write an Error Log for a tap handle_amp_action refused; never raises and never records the token.
+
+	With throttle, a reason is logged at most once per _UNSIGNED_REFUSAL_LOG_SECONDS: the endpoint is open to
+	guests, so unsigned junk must not flood the Error Log.
+	"""
+	try:
+		if throttle:
+			cache_key = f"processa:amp_refusal:{reason}"
+			if frappe.cache.get_value(cache_key, expires=True):
+				return
+			frappe.cache.set_value(cache_key, 1, expires_in_sec=_UNSIGNED_REFUSAL_LOG_SECONDS)
+
+		payload = payload or {}
+		request = getattr(frappe.local, "request", None)
+		headers = getattr(request, "headers", None) or {}
+		args = getattr(request, "args", None) or {}
+		lines = [
+			f"Reason: {reason}",
+			f"HTTP status: {status}",
+			f"Error shown: {error}",
+			f"User: {payload.get('user') or ''}",
+			f"Instance: {payload.get('instance_name') or ''}",
+			f"Task: {payload.get('task_id') or ''}",
+			f"Action: {payload.get('action') or ''}",
+			f"Request IP: {getattr(frappe.local, 'request_ip', '') or ''}",
+			f"AMP-Email-Sender: {headers.get('AMP-Email-Sender', '')}",
+			f"__amp_source_origin: {args.get('__amp_source_origin', '')}",
+		]
+		instance_name = payload.get("instance_name")
+		frappe.log_error(
+			title=f"AMP action refused: {reason}",
+			message="\n".join(lines),
+			reference_doctype="BPMN Process Instance" if instance_name else None,
+			reference_name=instance_name or None,
+		)
+	except Exception:
+		# Logging must never change the answer the email shows
+		pass
+
+
+def _expired_token_payload(token: str) -> dict | None:
+	"""The payload of an expired but correctly signed token, for the refusal log; None when unreadable."""
+	try:
+		from processa.processa_engine.notifications.token import verify_action_token
+
+		return verify_action_token(token, allow_expired=True)
+	except Exception:
+		return None
+
 
 @frappe.whitelist(allow_guest=True, methods=["POST", "OPTIONS"])
 def handle_amp_action(
@@ -33,7 +89,9 @@ def handle_amp_action(
 
 	if not token:
 		frappe.local.response.http_status_code = 403
-		return {"error": _("Missing action token.")}
+		error = _("This action link is incomplete. Please open the document in ERPNext.")
+		_log_amp_refusal("missing token", 403, error, throttle=True)
+		return {"error": error}
 
 	try:
 		from processa.processa_engine.notifications.token import verify_action_token
@@ -41,15 +99,21 @@ def handle_amp_action(
 		payload = verify_action_token(token)
 	except frappe.AuthenticationError:
 		frappe.local.response.http_status_code = 403
-		return {"error": _("Invalid or tampered token.")}
+		error = _("This action link is not valid. Please open the document in ERPNext.")
+		_log_amp_refusal("invalid token", 403, error, throttle=True)
+		return {"error": error}
 	except frappe.ValidationError as e:
 		frappe.local.response.http_status_code = 403
-		return {"error": str(e)}
+		error = str(e)
+		_log_amp_refusal("expired token", 403, error, _expired_token_payload(token))
+		return {"error": error}
 
 	# A conversation or status token has a type; an action token has none
 	if payload.get("type"):
 		frappe.local.response.http_status_code = 403
-		return {"error": _("This link cannot be used to action a task.")}
+		error = _("This link cannot be used to action a task. Please open the document in ERPNext.")
+		_log_amp_refusal("wrong token type", 403, error, payload)
+		return {"error": error}
 
 	# complete_task matches the assignee against the session user
 	user = payload["user"]
@@ -88,6 +152,7 @@ def handle_amp_action(
 		if ctx_dt and ctx_dn and get_workflow_name(ctx_dt):
 			try:
 				from frappe.model.workflow import apply_workflow
+
 				doc = frappe.get_doc(ctx_dt, ctx_dn)
 				apply_workflow(doc, action)
 				doc.save(ignore_permissions=True)  # the token user passed apply_workflow's transition check
@@ -116,11 +181,14 @@ def handle_amp_action(
 				"action": "Completed",
 			}
 		frappe.local.response.http_status_code = 400
+		_log_amp_refusal("validation error", 400, error_msg, payload)
 		return {"error": error_msg}
 
 	except frappe.PermissionError as e:
 		frappe.local.response.http_status_code = 403
-		return {"error": _("Permission denied: {0}").format(str(e))}
+		error = _("You do not have permission to take this action. Please open the document in ERPNext.")
+		_log_amp_refusal("permission denied", 403, f"{error} ({e})", payload)
+		return {"error": error}
 
 	except Exception:
 		frappe.log_error(

@@ -1,4 +1,4 @@
-{% autoescape true %}{% set submit_error %}<div submit-error><div class="err"><b>{{ _("Not saved.", lang=lang) }}</b> {{ _("Nothing changed in ERPNext. Try again.", lang=lang) }}</div></div>{% endset %}{% if is_amp %}<form method="post" action-xhr="{{ action_endpoint }}" on="submit-success:AMP.setState({ui: {done: true, result: event.response.message}})">
+{% autoescape true %}{% set submit_error %}<div submit-error><div class="err"><b>{{ _("Not saved.", lang=lang) }}</b> <span [hidden]="!!ui.err">{{ _("Nothing changed in ERPNext. Try again.", lang=lang) }}</span><span hidden [hidden]="!ui.err" [text]="ui.err"></span></div></div>{% endset %}{% if is_amp %}<form method="post" action-xhr="{{ action_endpoint }}" on="submit:AMP.setState({ui: {err: ''}});submit-success:AMP.setState({ui: {done: true, result: event.response.message}});submit-error:AMP.setState({ui: {err: event.response.message.error || ''}})">
   {% if error_above %}{{ submit_error }}{% endif %}
   <div class="acts" [hidden]="!!(ui.armed || ui.open)">
     {% for a in actions | sort(attribute="primary", reverse=True) %}{% set cls = "btn " ~ (a.style or "ok") if a.primary else "btn outline" %}
