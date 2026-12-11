@@ -21,7 +21,7 @@ def ui_criteria(count):
 	return [UI.format(n=n) for n in range(1, count + 1)]
 
 
-def run_measure(criteria, files=None, tasks=None, work_item="WI-000001", points=3):
+def run_measure(criteria, files=None, tasks=None, work_item="ITEM-1", points=3):
 	"""Run the patched Measure the PR script with a fake pull request, fake A2A Tasks and a fake site."""
 	files = files if files is not None else [("one_fm/api/a.py", 10, 5)]
 	asked = []
@@ -57,7 +57,7 @@ def run_measure(criteria, files=None, tasks=None, work_item="WI-000001", points=
 	return result
 
 
-def task(routing_reason="Sonnet: x", verdict=None, work_item="WI-000001"):
+def task(routing_reason="Sonnet: x", verdict=None, work_item="ITEM-1"):
 	return SimpleNamespace(
 		request_payload=json.dumps({"work_item": work_item}),
 		result=json.dumps({"routing_reason": routing_reason, "verdict": verdict or []}),
@@ -124,14 +124,14 @@ class TestMeasureTier(unittest.TestCase):
 
 	def test_ac6_only_the_latest_run_of_the_same_work_item_counts(self):
 		bad = task("Sonnet: x; escalated to Opus once: y")
-		other = task("Sonnet: x; escalated to Opus once: y", work_item="WI-000002")
+		other = task("Sonnet: x; escalated to Opus once: y", work_item="ITEM-2")
 		self.assertEqual(run_measure(ui_criteria(1), tasks=[task(), bad])["review_tier"], "sonnet")
 		self.assertEqual(run_measure(ui_criteria(1), tasks=[other])["review_tier"], "sonnet")
 
 	def test_ac6_the_lookup_is_for_this_work_items_testing_agent_runs(self):
 		asked = run_measure(ui_criteria(1))["_asked"][0]["filters"]
 		self.assertEqual(asked["agent_configuration"], ["like", "Testing Agent%"])
-		self.assertIn("WI-000001", asked["request_payload"][1])
+		self.assertIn("ITEM-1", asked["request_payload"][1])
 
 	def test_ac7_the_old_signals_alone_no_longer_route_to_opus(self):
 		files = [
