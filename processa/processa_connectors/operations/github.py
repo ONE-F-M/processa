@@ -30,6 +30,7 @@ _KIND_TEXT = {
 	"environment": "the test site was not ready, for example data it needs was missing",
 	"not_testable": "this cannot be tested in the sandbox",
 	"agent_failure": "the test run did not produce a check that proves it",
+	"flaky": "the spec is flaky: it failed once and passed on the rerun",
 }
 
 
@@ -124,7 +125,12 @@ def _section(v, evidence_limit):
 	failing = str(v.get("failing_assertion") or "").strip()
 	if failing and result == "Fail":
 		lines += ["**Failing assertion**", "", _fence(failing[:FAILING_LIMIT]), ""]
-	if v.get("video_url"):
+	failed_video = str(v.get("failed_video_url") or "").strip()
+	if failed_video:
+		lines += ["**Videos**", "", f"Failed try: {failed_video}", ""]
+		if v.get("video_url"):
+			lines += [f"Passed try: {str(v['video_url']).strip()}", ""]
+	elif v.get("video_url"):
 		lines += ["**Video**", "", str(v["video_url"]).strip(), ""]
 	lines.append("</details>")
 	return "\n".join(lines)
