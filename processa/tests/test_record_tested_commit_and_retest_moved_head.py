@@ -78,7 +78,7 @@ class TestTestedCommitInTheComments(unittest.TestCase):
 		frappe = MagicMock()
 		run_script(
 			p.work_item_comment(WORK_ITEM_COMMENT_SCRIPT),
-			{"work_item": "WI-1", "tested_sha": CHECKED_OUT, "verdict": []}, frappe=frappe, context_docname="A2A-1",
+			{"work_item": "ITEM-1", "tested_sha": CHECKED_OUT, "verdict": []}, frappe=frappe, context_docname="A2A-1",
 		)
 		comment = frappe.get_doc.return_value.add_comment.call_args.args[1]
 		self.assertIn("Tested commit: cccccccc", comment)
@@ -105,12 +105,12 @@ class TestSetPrLink(unittest.TestCase):
 	def run_set(self, verdict):
 		frappe = MagicMock()
 		frappe.db.get_value.return_value = verdict
-		run_script(p.set_pr_link(SET_PR_LINK_SCRIPT), {}, frappe=frappe, pr_url="https://github.com/ONE-F-M/one_fm/pull/9", context_docname="WI-1")
+		run_script(p.set_pr_link(SET_PR_LINK_SCRIPT), {}, frappe=frappe, pr_url="https://github.com/ONE-F-M/one_fm/pull/9", context_docname="ITEM-1")
 		return frappe
 
 	def test_a_new_pr_link_with_no_verdict_marks_the_work_item_not_tested(self):
 		frappe = self.run_set("")
-		frappe.db.set_value.assert_any_call("Work Item", "WI-1", "test_verdict", "Not tested")
+		frappe.db.set_value.assert_any_call("Work Item", "ITEM-1", "test_verdict", "Not tested")
 
 	def test_an_existing_verdict_is_kept(self):
 		frappe = self.run_set("Pass")
@@ -128,7 +128,7 @@ class TestCompareTestedCommit(unittest.TestCase):
 		frappe = MagicMock()
 		frappe.db.get_value.return_value = tested
 		task_data = {"head_pr": {"head_sha": head} if head is not None else None, **task}
-		out = run_script(p.COMPARE_SCRIPT, task_data, frappe=frappe, context_docname="WI-1")
+		out = run_script(p.COMPARE_SCRIPT, task_data, frappe=frappe, context_docname="ITEM-1")
 		return out, frappe
 
 	def test_the_same_head_runs_no_second_test_and_keeps_the_verdict(self):
@@ -144,12 +144,12 @@ class TestCompareTestedCommit(unittest.TestCase):
 	def test_a_head_that_moved_again_after_the_second_test_is_not_tested_and_does_not_loop(self):
 		out, frappe = self.compare(MOVED, HEAD, retested=True)
 		self.assertFalse(out["head_moved"])
-		frappe.db.set_value.assert_called_once_with("Work Item", "WI-1", "test_verdict", "Not tested")
+		frappe.db.set_value.assert_called_once_with("Work Item", "ITEM-1", "test_verdict", "Not tested")
 
 	def test_an_unreadable_head_sets_not_tested_with_a_comment_and_the_process_carries_on(self):
 		out, frappe = self.compare(None, HEAD)
 		self.assertFalse(out["head_moved"])
-		frappe.db.set_value.assert_called_once_with("Work Item", "WI-1", "test_verdict", "Not tested")
+		frappe.db.set_value.assert_called_once_with("Work Item", "ITEM-1", "test_verdict", "Not tested")
 		self.assertIn("could not be read", frappe.get_doc.return_value.add_comment.call_args.args[1])
 
 	def test_a_work_item_with_no_tested_commit_is_not_sent_round_again(self):
