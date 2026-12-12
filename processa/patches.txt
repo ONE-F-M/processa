@@ -511,3 +511,4 @@ processa.patches.v1_0.remove_doctype_change_request #08-12-2026 the Doctype Chan
 processa.patches.v1_0.testing_agent_new_tools_are_offered_and_run #09-12-2026 the newer Testing Agent tools get the base_branch fallback and the map is recompiled, so the agents are offered every tool and the tools run
 processa.patches.v1_0.testing_agent_reports_the_coding_agents_unit_tests #10-12-2026 the Testing Agent report says whether the coding agent's unit tests passed on the commit under test, and a unit-test criterion is decided from that run when it ran on the same commit
 processa.patches.v1_0.testing_agent_routes_to_opus_only_when_hard #10-12-2026 the Testing Agent runs on Opus only for a pull request that is hard to test, retries on Opus only when Sonnet struggled, and both agents get an effort
+processa.patches.v1_0.testing_agent_reads_tests_not_run #12-12-2026 the Testing Agent reports a coding-agent run with no matching test file as none matched, not as unreadable
