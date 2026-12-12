@@ -84,6 +84,7 @@ def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int, atte
 				old.context_docname,
 				result.new_state,
 				triggered_by=frappe.session.user,
+				migrating=True,
 			)
 		finally:
 			frappe.flags.bpmn_engine_action = previous_flag
