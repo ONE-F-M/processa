@@ -22,7 +22,7 @@ STAGED_READ = earlier.read_instruction(READ_INSTRUCTION)
 STAGED_COMMENT = earlier.pr_comment(COMMENT_SCRIPT)
 
 
-def read(delegations, description="", instruction="", work_item="WI-1"):
+def read(delegations, description="", instruction="", work_item="ITEM-1"):
 	"""Run the patched Read Instruction; delegations maps an A2A Task name to its raw request_payload, newest first."""
 	frappe = MagicMock()
 	frappe.parse_json = json.loads
