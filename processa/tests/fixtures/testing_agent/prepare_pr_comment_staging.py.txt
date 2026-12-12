@@ -1,0 +1,47 @@
+# Testing Agent - after upload_videos: put each criterion's video link into the verdict, as the JSON the post_pr_comment step sends.
+import json
+import re
+
+
+def _id(text):
+    _m = re.match(r"^\s*(AC\s*\d+)", str(text or ""), re.I)
+    return re.sub(r"\s+", "", _m.group(1)).upper() if _m else str(text or "").strip()[:40].upper()
+
+
+_links = {}
+_failed_links = {}
+_checks = {}
+if instance:
+    _rows = frappe.get_all("Agent Sandbox Run", filters={"caller_instance": instance.name, "action": "upload_videos"}, fields=["result"], order_by="creation desc", limit_page_length=1)
+    if _rows and _rows[0].result:
+        _checks = {_id(_k): _v for _k, _v in ((frappe.parse_json(_rows[0].result) or {}).get("checks") or {}).items() if isinstance(_v, dict)}
+        for _u in (frappe.parse_json(_rows[0].result) or {}).get("uploads") or []:
+            if _u.get("url"):
+                (_failed_links if _u.get("attempt") == "failed" else _links)[_id(_u.get("criterion"))] = _u["url"]
+
+_verdict = task_data.get("verdict") or []
+def _row(v):
+    _r = {"criterion": v.get("criterion"), "result": v.get("result"), "evidence": v.get("reason") or "", "video_url": _links.get(_id(v.get("criterion")))}
+    for _k in ("checked", "failing_assertion", "reason_kind", "triage_label"):
+        if v.get(_k):
+            _r[_k] = v[_k]
+    if _failed_links.get(_id(v.get("criterion"))):
+        _r["failed_video_url"] = _failed_links[_id(v.get("criterion"))]
+    _how = _checks.get(_id(v.get("criterion")))
+    if _how:
+        _r["how_checked"] = _how
+    return _r
+
+
+result["comment_verdict_json"] = json.dumps([_row(v) for v in _verdict])
+result["comment_summary"] = "Run on " + str(task_data.get("head_sha") or "")[:8] + ". The result of each criterion is decided from the spec runs, not from a model's report."
+result["videos_linked"] = len(_links)
+_chk = task_data.get("criteria_check") or {}
+if task_data.get("criteria_source") == "derived":
+    result["comment_summary"] += " The Work Item has no numbered criteria, so this list was derived from its free text."
+if _chk.get("mismatch"):
+    result["comment_summary"] += " The orchestrator's list had " + str(_chk.get("orchestrator_count")) + " criteria but the Work Item has " + str(_chk.get("work_item_count")) + "; the Work Item's list was used."
+
+# The unit-test line, after the summary.
+if task_data.get("unit_tests_line"):
+    result["comment_summary"] = (result.get("comment_summary") or "") + " " + str(task_data["unit_tests_line"]) + "."
