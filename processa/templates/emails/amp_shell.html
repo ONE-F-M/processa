@@ -319,7 +319,8 @@
       {% macro action_form(templated) %}
       <form method="post"
             action-xhr="{{ action_endpoint or (site_url + '/api/method/processa.api.email_actions.handle_amp_action') }}"
-            class="actions">
+            class="actions"{% if not templated %}
+            on="submit:AMP.setState({amperr: ''});submit-error:AMP.setState({amperr: event.response.message.error || ''})"{% endif %}>
         <div class="tap-row" [hidden]="!!armed">
         {% for action in simple_actions %}
         {% if action.token and action.confirm %}
@@ -379,7 +380,9 @@
             <p class="submit-error">{{'{{'}} message.error {{'}}'}}</p>
           </template>
           {% else %}
-          <p class="submit-error">Could not submit. Please try in ERPNext.</p>
+          {# A reason from the server replaces the fixed text; without one (no reply) the fixed text stays #}
+          <p class="submit-error" [hidden]="!!amperr">Could not submit. Please try in ERPNext.</p>
+          <p class="submit-error" hidden [hidden]="!amperr" [text]="amperr"></p>
           {% endif %}
         </div>
       </form>
