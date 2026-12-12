@@ -7,6 +7,7 @@
  "field_order": [
   "section_run",
   "state",
+  "test_outcome",
   "target_app",
   "git_branch",
   "action",
@@ -54,6 +55,15 @@
    "fieldname": "section_run",
    "fieldtype": "Section Break",
    "label": "Run"
+  },
+  {
+   "fieldname": "test_outcome",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Test Outcome",
+   "options": "\nPassed\nFailed\nNot Run",
+   "read_only": 1
   },
   {
    "default": "submitted",
@@ -331,7 +341,7 @@
   }
  ],
  "links": [],
- "modified": "2026-09-29 18:00:00.000000",
+ "modified": "2026-12-10 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Agents Sandbox",
  "name": "Agent Sandbox Run",

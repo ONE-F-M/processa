@@ -83,6 +83,8 @@ def _queue_batches(migration_name: str) -> None:
 		}
 	)
 	if not batches:
+		if not plm.from_model:
+			plm.db_set("stop_reason", _nothing_to_move_reason(plm))
 		finish(migration_name)
 		return
 	for n, batch in enumerate(batches, start=1):
@@ -457,7 +459,8 @@ def records_to_move(plm: "ProcessaLegacyMigration") -> list[str]:
 
 
 def _count_unstarted(plm) -> None:
-	"""Fill each State Mapping row's Record Count with the records a run with no old map would start."""
+	"""Fill each State Mapping row's Record Count with the records a run with no old map would start;
+	throws with the reason when that is none."""
 	# Save runs this before Frappe's mandatory check, so the State Mapping can still be empty.
 	if not plm.state_map:
 		return
@@ -465,6 +468,24 @@ def _count_unstarted(plm) -> None:
 	counts = dict(_unstarted(plm).select(state, Count("*")).groupby(state).run())
 	for d in plm.state_map:
 		d.record_count = counts.get(d.old_state, 0)
+	if not any(d.record_count for d in plm.state_map):
+		frappe.throw(_nothing_to_move_reason(plm))
+
+
+def _nothing_to_move_reason(plm) -> str:
+	"""Why a migration with no old map finds no record to move."""
+	fieldname = state_field(plm.target_doctype)
+	states = [d.old_state for d in plm.state_map]
+	return _(
+		"No {0} record matches the State Mapping. {1} records in {2} already run a process, "
+		"and {3} records have an empty {4}."
+	).format(
+		plm.target_doctype,
+		frappe.db.count(plm.target_doctype, {fieldname: ["in", states]}),
+		", ".join(states),
+		frappe.db.count(plm.target_doctype, {fieldname: ["is", "not set"]}),
+		fieldname,
+	)
 
 
 def _unstarted(plm):

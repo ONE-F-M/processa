@@ -180,6 +180,10 @@ def classify_failure(status: str, payload: dict) -> str:
 TEST_SITE_SUCCESS = {"prepare_site": "prepared", "checkout_pr_head": "ready", "run_specs": "specs_run", "run_specs_on_base": "specs_run", "run_pr_tests": "pr_tests_run", "upload_videos": "videos_uploaded"}
 
 
+def _test_outcome(status: str) -> str:
+	return "Not Run" if status == "tests_not_run" else "Passed"
+
+
 def _settled_fields(action: str, status: str, pr_url: str, payload: dict) -> dict:
 	"""The state a finished run settles to. TEST_SITE_SUCCESS actions complete on their success status and
 	run_tests on tests_passed, with no PR; run_command completes on command_passed and fails as code; every other action
@@ -194,12 +198,12 @@ def _settled_fields(action: str, status: str, pr_url: str, payload: dict) -> dic
 			return {"state": "completed"}
 		error = payload.get("error") or payload.get("message") or f"exit code {payload.get('exit_code')}"
 		return {"state": "failed", "failure_class": "code", "error_message": bounded_error(error)}
-	if status == "tests_passed":
+	if status in ("tests_passed", "tests_not_run"):
 		if action == "run_tests":
-			return {"state": "completed"}
+			return {"state": "completed", "test_outcome": _test_outcome(status)}
 		if pr_url:
-			return {"state": "completed", "pr_url": pr_url}
-		error = payload.get("pr_error") or "Sandbox reported tests_passed but did not open a pull request."
+			return {"state": "completed", "pr_url": pr_url, "test_outcome": _test_outcome(status)}
+		error = payload.get("pr_error") or f"Sandbox reported {status} but did not open a pull request."
 		return {"state": "failed", "failure_class": classify_failure(status, payload), "error_message": bounded_error(error)}
 	if status == "tests_passed_no_changes":
 		return {
@@ -212,6 +216,8 @@ def _settled_fields(action: str, status: str, pr_url: str, payload: dict) -> dic
 	if payload.get("pr_error") and not pr_url:
 		error = f"{error}; pull request not opened: {payload['pr_error']}"
 	fields = {"state": "failed", "failure_class": classify_failure(status, payload), "error_message": bounded_error(error)}
+	if status == "tests_failed":
+		fields["test_outcome"] = "Failed"
 	if pr_url:
 		fields["pr_url"] = pr_url
 	return fields
@@ -262,6 +268,8 @@ def _create_sandbox_ai_agent_run(run, payload: dict) -> str | None:
 	status = payload.get("status") or ""
 	if status == "tests_passed":
 		goal_completion, completion_basis = "Achieved", "The sandbox's real test suite passed."
+	elif status == "tests_not_run":
+		goal_completion, completion_basis = "Unknown", "No test file matches the changed files, so no tests ran."
 	elif status in ("tests_failed", "tests_passed_no_changes"):
 		goal_completion, completion_basis = "Not Achieved", f"Sandbox reported {status}."
 	else:

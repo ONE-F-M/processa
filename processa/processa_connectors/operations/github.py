@@ -30,7 +30,9 @@ _KIND_TEXT = {
 	"environment": "the test site was not ready, for example data it needs was missing",
 	"not_testable": "this cannot be tested in the sandbox",
 	"agent_failure": "the test run did not produce a check that proves it",
+	"flaky": "the spec is flaky: it failed once and passed on the rerun",
 }
+_NOT_UPLOADED = {"screenshot": "screenshot not uploaded", "trace": "trace not uploaded"}
 
 
 class GitHubCommentError(Exception):
@@ -124,7 +126,21 @@ def _section(v, evidence_limit):
 	failing = str(v.get("failing_assertion") or "").strip()
 	if failing and result == "Fail":
 		lines += ["**Failing assertion**", "", _fence(failing[:FAILING_LIMIT]), ""]
-	if v.get("video_url"):
+	step = str(v.get("failing_step") or "").strip()
+	if step and result == "Fail":
+		lines += ["**Failing step**", "", _safe(step, 200), ""]
+	for label, key in (("Screenshot", "screenshot_url"), ("Trace", "trace_url")):
+		if v.get(key):
+			lines += [f"**{label}**", "", str(v[key]).strip(), ""]
+	for kind in v.get("not_uploaded") or []:
+		if kind in _NOT_UPLOADED:
+			lines += [_NOT_UPLOADED[kind], ""]
+	failed_video = str(v.get("failed_video_url") or "").strip()
+	if failed_video:
+		lines += ["**Videos**", "", f"Failed try: {failed_video}", ""]
+		if v.get("video_url"):
+			lines += [f"Passed try: {str(v['video_url']).strip()}", ""]
+	elif v.get("video_url"):
 		lines += ["**Video**", "", str(v["video_url"]).strip(), ""]
 	lines.append("</details>")
 	return "\n".join(lines)
