@@ -1,0 +1,1123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:ns1="http://spiffworkflow.org/bpmn/schema/1.0/core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn2:collaboration id="Collaboration_0tzesbt">
+    <bpmn2:participant id="Participant_05hfqp5" name="Software Development" processRef="software_development_f585817e" />
+    <bpmn2:correlationKey id="CorrelationKey_07nxcfm" name="MainCorrelationKey" />
+  </bpmn2:collaboration>
+  <bpmn2:message id="github_pull_request_opened" name="github:pull_request:opened" />
+  <bpmn2:message id="github_pull_request_review_requested" name="github:pull_request:review_requested" />
+  <bpmn2:message id="github_pull_request_review_changes_requested" name="github:pull_request_review:changes_requested" />
+  <bpmn2:message id="github_pull_request_merged" name="github:pull_request:merged" />
+  <bpmn2:message id="work_item_run_again" name="work_item:run_again" />
+  <bpmn2:process id="software_development_f585817e" isExecutable="true">
+    <bpmn2:laneSet id="LaneSet_0ygnap5">
+      <bpmn2:lane id="Lane_1bw9fqv" name="Developer">
+        <bpmn2:flowNodeRef>Gateway_blocker</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_053uf9v</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_1ssi9r3</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_check_blocker</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_0wci09h</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_0rqugfv</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_0orelyy</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_ResearchReq</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_0nkhtlh</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_0lwjg1e</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_CreateResearch</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_1eds8wl</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_0rr26uc</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_0gedfgb</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_0tjkyyu</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_ValidateAIFeedback</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_AddAIFeedback</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_1s98fk2</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_0oo9v96</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_SetPendingReview</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_SetInTesting</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_SetReviewer</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_RequestReview</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_SetPRCreated</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Event_PRCreated</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_NotifyReviewer</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_1ija2vb</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Event_1ivpr3z</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_01c66gd</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_0tlbr0n</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_orchestrator</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_01gledm</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Event_PRMerged</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_AwaitReview</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Event_ChangesRequested</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_SetChangesRequested</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_1vn3kz2</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_cr_orch</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_0gwsfyd</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+      <bpmn2:lane id="Lane_0g5w504" name="Business Analyst">
+        <bpmn2:flowNodeRef>Event_0x89y7q</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_16jx8nk</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_107uysm</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_0qrcv9r</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_13ob1pd</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_14xa5ui</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_1o5asop</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_07bfc70</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_1yud977</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Gateway_14hzrw9</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Activity_16skcsq</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Event_07dhxl8</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+    </bpmn2:laneSet>
+    <bpmn2:sequenceFlow id="Flow_14lk7fk" name="No PR Required" sourceRef="Gateway_0wci09h" targetRef="Gateway_ResearchReq">
+      <bpmn2:conditionExpression>not pr_required</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_0v29cpp" sourceRef="Activity_0orelyy" targetRef="Gateway_0rqugfv" />
+    <bpmn2:exclusiveGateway id="Gateway_blocker" name="Blocker complete?">
+      <bpmn2:incoming>Flow_check_to_blocker_gw</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_blocker_clear</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_blocker_held</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:sequenceFlow id="Flow_sw_to_blocker" sourceRef="Activity_1ssi9r3" targetRef="Activity_check_blocker" />
+    <bpmn2:sequenceFlow id="Flow_blocker_clear" name="Not blocked" sourceRef="Gateway_blocker" targetRef="Activity_0orelyy">
+      <bpmn2:conditionExpression>not blocked_by or blocker_status in ("In Staging", "Done")</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_blocker_held" name="Blocker not complete" sourceRef="Gateway_blocker" targetRef="Gateway_053uf9v">
+      <bpmn2:conditionExpression>blocked_by and blocker_status not in ("In Staging", "Done")</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_124hadj" sourceRef="Gateway_053uf9v" targetRef="Activity_1ssi9r3" />
+    <bpmn2:sequenceFlow id="Flow_0c3kfxr" sourceRef="Activity_1o5asop" targetRef="Gateway_053uf9v" />
+    <bpmn2:exclusiveGateway id="Gateway_053uf9v">
+      <bpmn2:incoming>Flow_0c3kfxr</bpmn2:incoming>
+      <bpmn2:incoming>Flow_1tfww9r</bpmn2:incoming>
+      <bpmn2:incoming>Flow_blocker_held</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_124hadj</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:userTask id="Activity_1ssi9r3" name="Start Work" ns1:assigneeMode="DocField" ns1:targetDoctype="Work Item" ns1:assigneeDocfield="assignee_user" ns1:taskActions="[{&#34;action&#34;:&#34;Start Work&#34;}]" ns1:notifyAssignee="true" ns1:notifyAssigneeBody="PHA+SGksPC9wPgo8cD5Zb3UgaGF2ZSBiZWVuIGFzc2lnbmVkIGEgd29yayBpdGVtLjwvcD4KeyUgaWYgZG9jLmJsb2NrZWRfYnkgYW5kIGRvYy5ibG9ja2VyX3N0YXR1cyBub3QgaW4gKCJJbiBTdGFnaW5nIiwgIkRvbmUiKSAlfQo8cD48Yj5CbG9ja2VkOjwvYj4ge3sgZG9jLmJsb2NrZWRfYnkgfX0gaXMgc3RpbGwge3sgZG9jLmJsb2NrZXJfc3RhdHVzIG9yICJub3Qgc2V0IiB9fS4gQ2xpY2sgU3RhcnQgV29yayBhZ2FpbiBvbmNlIGl0IHJlYWNoZXMgSW4gU3RhZ2luZyBvciBEb25lLjwvcD4KeyUgZW5kaWYgJX0KPHRhYmxlPgogIDx0cj48dGggc2NvcGU9InJvdyI+V29yayBJdGVtPC90aD48dGQ+e3sgZG9jLm5hbWUgfX0gLSB7eyBkb2MudGl0bGUgfX08L3RkPjwvdHI+CiAgPHRyPjx0aCBzY29wZT0icm93Ij5UeXBlPC90aD48dGQ+e3sgZG9jLndvcmtfaXRlbV90eXBlIH19PC90ZD48L3RyPgogIDx0cj48dGggc2NvcGU9InJvdyI+UHJpb3JpdHk8L3RoPjx0ZD57eyBkb2MucHJpb3JpdHkgfX08L3RkPjwvdHI+CiAgPHRyPjx0aCBzY29wZT0icm93Ij5TcHJpbnQ8L3RoPjx0ZD57eyBkb2Muc3ByaW50IG9yICItIiB9fTwvdGQ+PC90cj4KICA8dHI+PHRoIHNjb3BlPSJyb3ciPlN0b3J5IFBvaW50czwvdGg+PHRkPnt7IGRvYy5zdG9yeV9wb2ludHMgb3IgIi0iIH19PC90ZD48L3RyPgogIHslIGlmIGRvYy5lcGljICV9PHRyPjx0aCBzY29wZT0icm93Ij5FcGljPC90aD48dGQ+e3sgZG9jLnNtYWxsX3RleHRfeWVjdiBvciBkb2MuZXBpYyB9fTwvdGQ+PC90cj57JSBlbmRpZiAlfQogIDx0cj48dGggc2NvcGU9InJvdyI+UmVwb3J0ZWQgQnk8L3RoPjx0ZD57eyBkb2MucmVwb3J0ZXJfdXNlciB9fTwvdGQ+PC90cj4KICA8dHI+PHRoIHNjb3BlPSJyb3ciPlBSIFJlcXVpcmVkPC90aD48dGQ+e3sgIlllcyIgaWYgZG9jLnByX3JlcXVpcmVkIGVsc2UgIk5vIiB9fTwvdGQ+PC90cj4KICA8dHI+PHRoIHNjb3BlPSJyb3ciPlJlc2VhcmNoIFJlcXVpcmVkPC90aD48dGQ+e3sgIlllcyIgaWYgZG9jLnJlc2VhcmNoX3JlcXVpcmVkIGVsc2UgIk5vIiB9fTwvdGQ+PC90cj4KPC90YWJsZT4KeyUgaWYgZG9jLmRlc2NyaXB0aW9uICV9PHA+PGI+RGVzY3JpcHRpb248L2I+PC9wPnt7IGRvYy5kZXNjcmlwdGlvbiB9fXslIGVuZGlmICV9Cg==" ns1:notifyAssigneeSubject="[{{ doc.name }}] Assigned to you: {{ doc.title }} ({{ doc.priority }} priority)" ns1:notifyAssigneeAccount="Notifications">
+      <bpmn2:incoming>Flow_124hadj</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_sw_to_blocker</bpmn2:outgoing>
+    </bpmn2:userTask>
+    <bpmn2:scriptTask id="Activity_check_blocker" name="Check the Blocker" ns1:serverScript="Check Start Work Blocker">
+      <bpmn2:incoming>Flow_sw_to_blocker</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_check_to_blocker_gw</bpmn2:outgoing>
+      <bpmn2:script>Check Start Work Blocker</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:sequenceFlow id="Flow_check_to_blocker_gw" sourceRef="Activity_check_blocker" targetRef="Gateway_blocker" />
+    <bpmn2:sequenceFlow id="Flow_cr_orch_yes" name="Orchestrator" sourceRef="Gateway_cr_orch" targetRef="Gateway_01gledm">
+      <bpmn2:conditionExpression xsi:type="bpmn2:tFormalExpression">orchestrator</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_1td9o9v" sourceRef="Activity_0gedfgb" targetRef="Activity_07bfc70" />
+    <bpmn2:sequenceFlow id="Flow_1tfww9r" sourceRef="Activity_1yud977" targetRef="Gateway_053uf9v" />
+    <bpmn2:sequenceFlow id="Flow_pr6" sourceRef="Activity_SetPendingReview" targetRef="Activity_NotifyReviewer" />
+    <bpmn2:sequenceFlow id="Flow_0u2dl2a" name="Yes" sourceRef="Gateway_0rqugfv" targetRef="Gateway_01c66gd">
+      <bpmn2:conditionExpression>orchestrator</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:exclusiveGateway id="Gateway_0wci09h" name="Is PR Required?">
+      <bpmn2:incoming>Flow_116k14i</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_14lk7fk</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_07cx80v</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:sequenceFlow id="Flow_07cx80v" name="PR Required" sourceRef="Gateway_0wci09h" targetRef="Gateway_1s98fk2">
+      <bpmn2:conditionExpression>pr_required</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_116k14i" name="No" sourceRef="Gateway_0rqugfv" targetRef="Gateway_0wci09h">
+      <bpmn2:conditionExpression>not orchestrator</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:exclusiveGateway id="Gateway_0rqugfv" name="Orchestrator?">
+      <bpmn2:incoming>Flow_0v29cpp</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0u2dl2a</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_116k14i</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:serviceTask id="Activity_0orelyy" name="Set to In Progress" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="In Progress" ns1:docStatus="0" ns1:onlyAllowEdit="Developer">
+      <bpmn2:incoming>Flow_blocker_clear</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0v29cpp</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:startEvent id="Event_0x89y7q" name="Work Item Created">
+      <bpmn2:outgoing>Flow_00pu6v1</bpmn2:outgoing>
+      <bpmn2:conditionalEventDefinition id="ConditionalEventDefinition_1su1jjn" ns1:triggerDoctype="Work Item" ns1:triggerType="After Insert">
+        <bpmn2:condition>work_item_type in ("User Story", "Bug")</bpmn2:condition>
+      </bpmn2:conditionalEventDefinition>
+    </bpmn2:startEvent>
+    <bpmn2:serviceTask id="Activity_16jx8nk" name="Set to Draft" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="Draft" ns1:docStatus="0">
+      <bpmn2:incoming>Flow_00pu6v1</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1tlnvwh</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:exclusiveGateway id="Gateway_107uysm">
+      <bpmn2:incoming>Flow_06d4q5r</bpmn2:incoming>
+      <bpmn2:incoming>Flow_1tlnvwh</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1mmdtcb</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:scriptTask id="Activity_0qrcv9r" name="Show Assignee Error Message" ns1:serverScript="Validate Assignee User">
+      <bpmn2:incoming>Flow_14pl2cr</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_06d4q5r</bpmn2:outgoing>
+      <bpmn2:script>Validate Assignee User</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:userTask id="Activity_13ob1pd" name="Assign Work Item to Developer" ns1:assigneeMode="DocField" ns1:targetDoctype="Work Item" ns1:assigneeDocfield="reporter_user" ns1:taskActions="[{&#34;action&#34;:&#34;Confirm&#34;}]">
+      <bpmn2:incoming>Flow_1mmdtcb</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0q801d5</bpmn2:outgoing>
+    </bpmn2:userTask>
+    <bpmn2:exclusiveGateway id="Gateway_14xa5ui" name="Assignee Set?">
+      <bpmn2:incoming>Flow_0q801d5</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_14pl2cr</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_0qyremx</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:serviceTask id="Activity_1o5asop" name="Set to Open" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="Open" ns1:docStatus="0">
+      <bpmn2:incoming>Flow_0qyremx</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0c3kfxr</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:sequenceFlow id="Flow_00pu6v1" sourceRef="Event_0x89y7q" targetRef="Activity_16jx8nk" />
+    <bpmn2:sequenceFlow id="Flow_1tlnvwh" sourceRef="Activity_16jx8nk" targetRef="Gateway_107uysm" />
+    <bpmn2:sequenceFlow id="Flow_06d4q5r" sourceRef="Activity_0qrcv9r" targetRef="Gateway_107uysm" />
+    <bpmn2:sequenceFlow id="Flow_1mmdtcb" sourceRef="Gateway_107uysm" targetRef="Activity_13ob1pd">
+      <bpmn2:conditionExpression />
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_14pl2cr" name="No" sourceRef="Gateway_14xa5ui" targetRef="Activity_0qrcv9r">
+      <bpmn2:conditionExpression>not assignee_user</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_0q801d5" sourceRef="Activity_13ob1pd" targetRef="Gateway_14xa5ui" />
+    <bpmn2:sequenceFlow id="Flow_0qyremx" name="Yes" sourceRef="Gateway_14xa5ui" targetRef="Activity_1o5asop">
+      <bpmn2:conditionExpression>assignee_user</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_0mw8o7y" sourceRef="Activity_1eds8wl" targetRef="Gateway_0rr26uc" />
+    <bpmn2:exclusiveGateway id="Gateway_ResearchReq" name="Research Required?">
+      <bpmn2:incoming>Flow_14lk7fk</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_resyes</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_resno</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:userTask id="Activity_0nkhtlh" name="Developer Actions Work Item" ns1:assigneeMode="DocField" ns1:targetDoctype="Work Item" ns1:assigneeDocfield="assignee_user" ns1:taskActions="[{&#34;action&#34;:&#34;Submit for Review&#34;}]">
+      <bpmn2:incoming>Flow_1gzfthn</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1t5ikmy</bpmn2:outgoing>
+    </bpmn2:userTask>
+    <bpmn2:exclusiveGateway id="Gateway_0lwjg1e">
+      <bpmn2:incoming>Flow_resno</bpmn2:incoming>
+      <bpmn2:incoming>Flow_cr2da</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1gzfthn</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:scriptTask id="Activity_CreateResearch" name="Create Technical Research" ns1:serverScript="Create Technical Research">
+      <bpmn2:incoming>Flow_resyes</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_cr2da</bpmn2:outgoing>
+      <bpmn2:script>Create Technical Research</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:serviceTask id="Activity_1eds8wl" name="Set to Pending Review" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="Pending Review" ns1:docStatus="0" ns1:onlyAllowEdit="Developer">
+      <bpmn2:incoming>Flow_1t5ikmy</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0mw8o7y</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:sequenceFlow id="Flow_resno" name="No" sourceRef="Gateway_ResearchReq" targetRef="Gateway_0lwjg1e">
+      <bpmn2:conditionExpression>not research_required</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_resyes" name="Yes" sourceRef="Gateway_ResearchReq" targetRef="Activity_CreateResearch">
+      <bpmn2:conditionExpression>research_required</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_1gzfthn" sourceRef="Gateway_0lwjg1e" targetRef="Activity_0nkhtlh" />
+    <bpmn2:sequenceFlow id="Flow_1t5ikmy" sourceRef="Activity_0nkhtlh" targetRef="Activity_1eds8wl" />
+    <bpmn2:sequenceFlow id="Flow_cr2da" sourceRef="Activity_CreateResearch" targetRef="Gateway_0lwjg1e" />
+    <bpmn2:userTask id="Activity_07bfc70" name="Accept/Reject Work Item" ns1:assigneeMode="DocField" ns1:targetDoctype="Work Item" ns1:assigneeDocfield="reporter_user" ns1:taskActions="[{&#34;action&#34;:&#34;Accept&#34;},{&#34;action&#34;:&#34;Reject&#34;}]">
+      <bpmn2:incoming>Flow_1td9o9v</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0ucb1kq</bpmn2:outgoing>
+    </bpmn2:userTask>
+    <bpmn2:serviceTask id="Activity_1yud977" name="Set to Rejected" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="Rejected" ns1:docStatus="0">
+      <bpmn2:incoming>Flow_00ob2vw</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1tfww9r</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:exclusiveGateway id="Gateway_14hzrw9" name="Work Item Accepted?">
+      <bpmn2:incoming>Flow_0ucb1kq</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1v5867o</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_00ob2vw</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:serviceTask id="Activity_16skcsq" name="Set to Done" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="Done" ns1:docStatus="0">
+      <bpmn2:incoming>Flow_1v5867o</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1oo3968</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:endEvent id="Event_07dhxl8" name="End">
+      <bpmn2:incoming>Flow_1oo3968</bpmn2:incoming>
+      <bpmn2:terminateEventDefinition id="TerminateEventDefinition_end" />
+    </bpmn2:endEvent>
+    <bpmn2:sequenceFlow id="Flow_0ucb1kq" sourceRef="Activity_07bfc70" targetRef="Gateway_14hzrw9" />
+    <bpmn2:sequenceFlow id="Flow_00ob2vw" name="Rejected" sourceRef="Gateway_14hzrw9" targetRef="Activity_1yud977">
+      <bpmn2:conditionExpression>action=="Reject"</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_1v5867o" name="Accepted" sourceRef="Gateway_14hzrw9" targetRef="Activity_16skcsq">
+      <bpmn2:conditionExpression>action=="Accept"</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_1oo3968" sourceRef="Activity_16skcsq" targetRef="Event_07dhxl8" />
+    <bpmn2:sequenceFlow id="Flow_02rjow8" sourceRef="Event_PRMerged" targetRef="Gateway_0rr26uc" />
+    <bpmn2:exclusiveGateway id="Gateway_0rr26uc">
+      <bpmn2:incoming>Flow_1wnnpq4</bpmn2:incoming>
+      <bpmn2:incoming>Flow_0mw8o7y</bpmn2:incoming>
+      <bpmn2:incoming>Flow_02rjow8</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_10mstl9</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:serviceTask id="Activity_0gedfgb" name="Set to In Staging" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="In Staging" ns1:docStatus="0">
+      <bpmn2:incoming>Flow_0i70p9g</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1td9o9v</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:exclusiveGateway id="Gateway_0tjkyyu" name="AI Feedback Complete?">
+      <bpmn2:incoming>Flow_valgw</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0i70p9g</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_loopback</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:scriptTask id="Activity_ValidateAIFeedback" name="Validate AI Feedback" ns1:serverScript="Validate AI Feedback Complete">
+      <bpmn2:incoming>Flow_10mstl9</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_valgw</bpmn2:outgoing>
+      <bpmn2:script>Validate AI Feedback Complete</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:userTask id="Activity_AddAIFeedback" name="Add AI Feedback &#38; Labels" ns1:assigneeMode="DocField" ns1:targetDoctype="Work Item" ns1:assigneeDocfield="assignee_user" ns1:taskActions="[{&#34;action&#34;:&#34;Submit&#34;}]" ns1:notifyAssignee="true" ns1:notifyAssigneeBody="PHA+SGksPC9wPgo8cD5Xb3JrIGl0ZW0gPGI+e3sgZG9jLm5hbWUgfX0gLSB7eyBkb2MudGl0bGUgfX08L2I+IHslIGlmIGRvYy5wcl9saW5rICV9aGFzIGJlZW4gbWVyZ2VkeyUgZWxzZSAlfWlzIGluIFBlbmRpbmcgUmV2aWV3eyUgZW5kaWYgJX0gYW5kIG1vdmVzIHRvIEluIFN0YWdpbmcgb25jZSB0aGVzZSBhcmUgZmlsbGVkIGluIG9uIHRoZSB3b3JrIGl0ZW06PC9wPgoKPHVsPgogIDxsaT48Yj5QbGFubmluZyBQcm9tcHQgQ291bnQ8L2I+IC0gQUkgcHJvbXB0cyB1c2VkIHdoaWxlIHBsYW5uaW5neyUgaWYgZG9jLnBsYW5uaW5nX3Byb21wdF9jb3VudCAlfSAoY3VycmVudGx5IHt7IGRvYy5wbGFubmluZ19wcm9tcHRfY291bnQgfX0peyUgZW5kaWYgJX08L2xpPgogIDxsaT48Yj5FeGVjdXRpb24gUHJvbXB0IENvdW50PC9iPiAtIEFJIHByb21wdHMgdXNlZCB3aGlsZSBidWlsZGluZ3slIGlmIGRvYy5leGVjdXRpb25fcHJvbXB0X2NvdW50ICV9IChjdXJyZW50bHkge3sgZG9jLmV4ZWN1dGlvbl9wcm9tcHRfY291bnQgfX0peyUgZW5kaWYgJX08L2xpPgogIDxsaT48Yj5BSSBUb29scyBGZWVkYmFjazwvYj4gLSBob3cgdGhlIEFJIHRvb2xzIHBlcmZvcm1lZDwvbGk+CiAgPGxpPjxiPkxhYmVsczwvYj4gLSBhdCBsZWFzdCBvbmUuIENob29zZSBNYW51YWwgaWYgbm8gQUkgd2FzIHVzZWQuPC9saT4KPC91bD4KPHA+RmlsbCB0aGVzZSBpbiwgdGhlbiBjbGljayBTdWJtaXQgYmVsb3cuPC9wPgo=" ns1:notifyAssigneeSubject="[{{ doc.name }}] Action needed: add AI feedback &#38; metrics for {{ doc.title }}" ns1:notifyAssigneeAccount="Notifications">
+      <bpmn2:incoming>Flow_loopback</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1wnnpq4</bpmn2:outgoing>
+    </bpmn2:userTask>
+    <bpmn2:sequenceFlow id="Flow_1wnnpq4" sourceRef="Activity_AddAIFeedback" targetRef="Gateway_0rr26uc" />
+    <bpmn2:sequenceFlow id="Flow_10mstl9" sourceRef="Gateway_0rr26uc" targetRef="Activity_ValidateAIFeedback" />
+    <bpmn2:sequenceFlow id="Flow_0i70p9g" name="Yes" sourceRef="Gateway_0tjkyyu" targetRef="Activity_0gedfgb">
+      <bpmn2:conditionExpression>ai_feedback_complete</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_valgw" sourceRef="Activity_ValidateAIFeedback" targetRef="Gateway_0tjkyyu" />
+    <bpmn2:sequenceFlow id="Flow_loopback" name="No" sourceRef="Gateway_0tjkyyu" targetRef="Activity_AddAIFeedback">
+      <bpmn2:conditionExpression>not ai_feedback_complete</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_pr7" sourceRef="Activity_NotifyReviewer" targetRef="Gateway_1ija2vb" />
+    <bpmn2:sequenceFlow id="Flow_1o0mige" sourceRef="Gateway_1vn3kz2" targetRef="Gateway_AwaitReview" />
+    <bpmn2:sequenceFlow id="Flow_cr_to_gw" sourceRef="Activity_SetChangesRequested" targetRef="Activity_0gwsfyd" />
+    <bpmn2:sequenceFlow id="Flow_0q1u0sz" sourceRef="Activity_orchestrator" targetRef="Activity_check_run" />
+    <bpmn2:sequenceFlow id="Flow_1wrdphr" sourceRef="Gateway_1s98fk2" targetRef="Event_PRCreated" />
+    <bpmn2:sequenceFlow id="Flow_1l90fq6" sourceRef="Gateway_01c66gd" targetRef="Gateway_1s98fk2" />
+    <bpmn2:exclusiveGateway id="Gateway_1s98fk2">
+      <bpmn2:incoming>Flow_07cx80v</bpmn2:incoming>
+      <bpmn2:incoming>Flow_1l90fq6</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1wrdphr</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:scriptTask id="Activity_0oo9v96" name="Set PR Link" ns1:serverScript="Set PR Link">
+      <bpmn2:incoming>Flow_pr2</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0rpk3az</bpmn2:outgoing>
+      <bpmn2:script>Set PR Link</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:serviceTask id="Activity_SetPendingReview" name="Set to Pending Review" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="Pending Review" ns1:docStatus="0" ns1:onlyAllowEdit="Administrator">
+      <bpmn2:incoming>Flow_RV_2</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_pr6</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:serviceTask id="Activity_SetPRCreated" name="Set to PR Created" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="PR Created" ns1:docStatus="0" ns1:onlyAllowEdit="Administrator">
+      <bpmn2:incoming>Flow_pr1</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_pr2</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:intermediateCatchEvent id="Event_PRCreated" name="PR Created">
+      <bpmn2:incoming>Flow_1wrdphr</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_pr1</bpmn2:outgoing>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_pr_opened" messageRef="github_pull_request_opened">
+        <bpmn2:extensionElements>
+          <ns1:messageVariable>payload</ns1:messageVariable>
+        </bpmn2:extensionElements>
+      </bpmn2:messageEventDefinition>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:sequenceFlow id="Flow_pr2" sourceRef="Activity_SetPRCreated" targetRef="Activity_0oo9v96" />
+    <bpmn2:sequenceFlow id="Flow_0rpk3az" sourceRef="Activity_0oo9v96" targetRef="Activity_SetInTesting" />
+    <bpmn2:sequenceFlow id="Flow_IT_1" sourceRef="Activity_SetInTesting" targetRef="Gateway_TA_merge" />
+    <bpmn2:sequenceFlow id="Flow_pr1" sourceRef="Event_PRCreated" targetRef="Activity_SetPRCreated" />
+    <bpmn2:serviceTask id="Activity_NotifyReviewer" name="Notify PR Reviewer" ns1:serviceType="send_email" ns1:emailAccount="Notifications" ns1:emailUseDoctype="true" ns1:emailDoctype="Work Item" ns1:emailSubject="[{{ doc.name }}] PR review requested: {{ doc.title }}" ns1:emailToDocFields="pr_reviewer_user" ns1:emailBody="PHA+SGksPC9wPgo8cD5Zb3UgaGF2ZSBiZWVuIHJlcXVlc3RlZCB0byByZXZpZXcgdGhlIHB1bGwgcmVxdWVzdCBmb3IgdGhpcyB3b3JrIGl0ZW0uPC9wPgo8dGFibGU+CiAgPHRyPjx0aCBzY29wZT0icm93Ij5Xb3JrIEl0ZW08L3RoPjx0ZD57eyBkb2MubmFtZSB9fSAtIHt7IGRvYy50aXRsZSB9fTwvdGQ+PC90cj4KICA8dHI+PHRoIHNjb3BlPSJyb3ciPlR5cGU8L3RoPjx0ZD57eyBkb2Mud29ya19pdGVtX3R5cGUgfX08L3RkPjwvdHI+CiAgPHRyPjx0aCBzY29wZT0icm93Ij5Qcmlvcml0eTwvdGg+PHRkPnt7IGRvYy5wcmlvcml0eSB9fTwvdGQ+PC90cj4KICA8dHI+PHRoIHNjb3BlPSJyb3ciPkRldmVsb3BlcjwvdGg+PHRkPnt7IGRvYy5hc3NpZ25lZV91c2VyIH19PC90ZD48L3RyPgogIDx0cj48dGggc2NvcGU9InJvdyI+U3ByaW50PC90aD48dGQ+e3sgZG9jLnNwcmludCBvciAiLSIgfX08L3RkPjwvdHI+CiAgPHRyPjx0aCBzY29wZT0icm93Ij5TdG9yeSBQb2ludHM8L3RoPjx0ZD57eyBkb2Muc3RvcnlfcG9pbnRzIG9yICItIiB9fTwvdGQ+PC90cj4KPC90YWJsZT4KeyUgaWYgZG9jLmRlc2NyaXB0aW9uICV9PHA+PGI+V2hhdCBpdCBkb2VzPC9iPjwvcD57eyBkb2MuZGVzY3JpcHRpb24gfX17JSBlbmRpZiAlfQp7JSBzZXQgX3IgPSBmcmFwcGUuZGIuZ2V0X3ZhbHVlKCJBMkEgVGFzayIsIGRvYy50ZXN0X3J1biwgInJlc3VsdCIpIGlmIGRvYy50ZXN0X3J1biBlbHNlICIiICV9CjxwPjxiPlRlc3RpbmcgQWdlbnQ6PC9iPiB7eyBkb2MudGVzdF92ZXJkaWN0IG9yICJubyB2ZXJkaWN0IiB9fXslIGlmIF9yIGFuZCAnInByX2NvbW1lbnRfdXJsIjogIicgaW4gX3IgJX0gLSA8YSBocmVmPSJ7eyBfci5zcGxpdCgnInByX2NvbW1lbnRfdXJsIjogIicpWzFdLnNwbGl0KCciJylbMF0gfX0iPnJlYWQgdGhlIHRlc3QgY29tbWVudCBvbiB0aGUgcHVsbCByZXF1ZXN0PC9hPnslIGVsc2UgJX0gLSBzZWUgdGhlIHB1bGwgcmVxdWVzdHslIGVuZGlmICV9PC9wPgo8cD48Yj5QdWxsIFJlcXVlc3Q6PC9iPiA8YSBocmVmPSJ7eyBkb2MucHJfbGluayB9fSI+e3sgZG9jLnByX2xpbmsgfX08L2E+PC9wPgo8cD5SZXZpZXcgb24gR2l0SHViLiBSZXF1ZXN0IGNoYW5nZXMgYW5kIHRoZSB3b3JrIGl0ZW0gbW92ZXMgdG8gQ2hhbmdlcyBSZXF1ZXN0ZWQuIE1lcmdlIGFuZCB0aGUgZGV2ZWxvcGVyIGlzIGFza2VkIGZvciBBSSBmZWVkYmFjaywgdGhlbiB0aGUgaXRlbSBtb3ZlcyB0byBJbiBTdGFnaW5nLjwvcD4=">
+      <bpmn2:incoming>Flow_pr6</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_pr7</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:sequenceFlow id="Flow_1oy42ka" sourceRef="Gateway_0tlbr0n" targetRef="Activity_orchestrator" />
+    <bpmn2:sequenceFlow id="Flow_0gag5lb" sourceRef="Gateway_01gledm" targetRef="Gateway_0tlbr0n" />
+    <bpmn2:exclusiveGateway id="Gateway_1ija2vb">
+      <bpmn2:incoming>Flow_pr7</bpmn2:incoming>
+      <bpmn2:incoming>Flow_04mqikr</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0xdzf2l</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:sequenceFlow id="Flow_0xdzf2l" sourceRef="Gateway_1ija2vb" targetRef="Gateway_1vn3kz2" />
+    <bpmn2:sequenceFlow id="Flow_04mqikr" sourceRef="Gateway_01gledm" targetRef="Gateway_1ija2vb" />
+    <bpmn2:endEvent id="Event_1ivpr3z" name="Orchestrator finished">
+      <bpmn2:incoming>Flow_run_pr_made</bpmn2:incoming>
+    </bpmn2:endEvent>
+    <bpmn2:parallelGateway id="Gateway_01c66gd" name="Assign Orchestrator &#38; Wait for PR">
+      <bpmn2:incoming>Flow_0u2dl2a</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_176bnbi</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_1l90fq6</bpmn2:outgoing>
+    </bpmn2:parallelGateway>
+    <bpmn2:exclusiveGateway id="Gateway_0tlbr0n">
+      <bpmn2:incoming>Flow_176bnbi</bpmn2:incoming>
+      <bpmn2:incoming>Flow_0gag5lb</bpmn2:incoming>
+      <bpmn2:incoming>Flow_run_again</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1oy42ka</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:sequenceFlow id="Flow_176bnbi" sourceRef="Gateway_01c66gd" targetRef="Gateway_0tlbr0n" />
+    <bpmn2:callActivity id="Activity_orchestrator" name="Run the Orchestrator" calledElement="orchestrator_agent">
+      <bpmn2:documentation>Runs the Orchestrator Agent map as a sub-process. It reads this Work Item, picks a specialist agent and delegates the build to it over A2A, then reports back. 
+It gets called in 2 ways. 
+First, when a new work item is assigned to the orchestrator. 
+Second, if changes are requested on a PR that was done by orchestrator.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_1oy42ka</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0q1u0sz</bpmn2:outgoing>
+    </bpmn2:callActivity>
+    <bpmn2:parallelGateway id="Gateway_01gledm" name="Re-assign Orchestrator &#38; Wait for PR">
+      <bpmn2:incoming>Flow_cr_orch_yes</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0gag5lb</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_04mqikr</bpmn2:outgoing>
+    </bpmn2:parallelGateway>
+    <bpmn2:intermediateCatchEvent id="Event_PRMerged" name="PR Merged">
+      <bpmn2:incoming>Flow_pr9</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_02rjow8</bpmn2:outgoing>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_pr_merged" messageRef="github_pull_request_merged">
+        <bpmn2:extensionElements>
+          <ns1:messageVariable />
+        </bpmn2:extensionElements>
+      </bpmn2:messageEventDefinition>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:eventBasedGateway id="Gateway_AwaitReview" name="Await PR Review Outcome">
+      <bpmn2:incoming>Flow_1o0mige</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_pr8</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_pr9</bpmn2:outgoing>
+    </bpmn2:eventBasedGateway>
+    <bpmn2:intermediateCatchEvent id="Event_ChangesRequested" name="Changes Requested">
+      <bpmn2:incoming>Flow_pr8</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_pr10</bpmn2:outgoing>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_changes_requested" messageRef="github_pull_request_review_changes_requested">
+        <bpmn2:extensionElements>
+          <ns1:messageVariable />
+        </bpmn2:extensionElements>
+      </bpmn2:messageEventDefinition>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:serviceTask id="Activity_SetChangesRequested" name="Set to Changes Requested" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="Changes Requested" ns1:docStatus="0" ns1:onlyAllowEdit="Administrator">
+      <bpmn2:incoming>Flow_pr10</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_cr_to_gw</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:sequenceFlow id="Flow_pr9" sourceRef="Gateway_AwaitReview" targetRef="Event_PRMerged" />
+    <bpmn2:sequenceFlow id="Flow_pr8" sourceRef="Gateway_AwaitReview" targetRef="Event_ChangesRequested" />
+    <bpmn2:sequenceFlow id="Flow_pr10" sourceRef="Event_ChangesRequested" targetRef="Activity_SetChangesRequested" />
+    <bpmn2:exclusiveGateway id="Gateway_1vn3kz2">
+      <bpmn2:incoming>Flow_cr_orch_no</bpmn2:incoming>
+      <bpmn2:incoming>Flow_0xdzf2l</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_1o0mige</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:exclusiveGateway id="Gateway_cr_orch" name="Orchestrator?">
+      <bpmn2:incoming>Flow_0t7gmbx</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_cr_orch_yes</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_cr_orch_no</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:sequenceFlow id="Flow_cr_orch_no" name="Assigned to developer" sourceRef="Gateway_cr_orch" targetRef="Gateway_1vn3kz2">
+      <bpmn2:conditionExpression xsi:type="bpmn2:tFormalExpression">not orchestrator</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:serviceTask id="Activity_0gwsfyd" name="Notify Assignee" ns1:serviceType="send_email" ns1:emailAccount="Notifications" ns1:emailUseDoctype="true" ns1:emailDoctype="Work Item" ns1:emailSubject="[{{ doc.name }}] Changes requested on PR: {{ doc.title }}" ns1:emailToDocFields="assignee_user" ns1:emailBody="PHA+SGksPC9wPgo8cD5UaGUgcmV2aWV3ZXIgaGFzIHJlcXVlc3RlZCBjaGFuZ2VzIG9uIHRoZSBwdWxsIHJlcXVlc3QgZm9yIHRoaXMgd29yayBpdGVtLiBUaGUgd29yayBpdGVtIGlzIG5vdyBpbiBDaGFuZ2VzIFJlcXVlc3RlZC48L3A+Cjx0YWJsZT4KICA8dHI+PHRoIHNjb3BlPSJyb3ciPldvcmsgSXRlbTwvdGg+PHRkPnt7IGRvYy5uYW1lIH19IC0ge3sgZG9jLnRpdGxlIH19PC90ZD48L3RyPgogIDx0cj48dGggc2NvcGU9InJvdyI+VHlwZTwvdGg+PHRkPnt7IGRvYy53b3JrX2l0ZW1fdHlwZSB9fTwvdGQ+PC90cj4KICA8dHI+PHRoIHNjb3BlPSJyb3ciPlByaW9yaXR5PC90aD48dGQ+e3sgZG9jLnByaW9yaXR5IH19PC90ZD48L3RyPgogIDx0cj48dGggc2NvcGU9InJvdyI+UmV2aWV3ZXI8L3RoPjx0ZD57eyBkb2MucHJfcmV2aWV3ZXJfdXNlciBvciAiLSIgfX08L3RkPjwvdHI+CiAgPHRyPjx0aCBzY29wZT0icm93Ij5TcHJpbnQ8L3RoPjx0ZD57eyBkb2Muc3ByaW50IG9yICItIiB9fTwvdGQ+PC90cj4KPC90YWJsZT4KPHA+PGI+UHVsbCBSZXF1ZXN0OjwvYj4gPGEgaHJlZj0ie3sgZG9jLnByX2xpbmsgfX0iPnt7IGRvYy5wcl9saW5rIH19PC9hPjwvcD4KeyUgaWYgZG9jLm9yY2hlc3RyYXRvciAlfQo8cD5UaGUgb3JjaGVzdHJhdG9yIGlzIHJld29ya2luZyB0aGUgcHVsbCByZXF1ZXN0LiBZb3UgZG8gbm90IG5lZWQgdG8gYWN0IHVubGVzcyBpdCBoYW5kcyB0aGUgd29yayBpdGVtIGJhY2sgdG8geW91LjwvcD4KeyUgZWxzZSAlfQo8cD5SZWFkIHRoZSByZXZpZXcgY29tbWVudHMgb24gR2l0SHViLCBwdXNoIHlvdXIgZml4ZXMgdG8gdGhlIHNhbWUgYnJhbmNoLCBhbmQgYXNrIHRoZSByZXZpZXdlciB0byByZXZpZXcgYWdhaW4uIE9uY2UgdGhlIHB1bGwgcmVxdWVzdCBpcyBtZXJnZWQsIHlvdSB3aWxsIGJlIGFza2VkIGZvciBBSSBmZWVkYmFjayBhbmQgdGhlIHdvcmsgaXRlbSBtb3ZlcyB0byBJbiBTdGFnaW5nLjwvcD4KeyUgZW5kaWYgJX0K">
+      <bpmn2:incoming>Flow_cr_to_gw</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_0t7gmbx</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:sequenceFlow id="Flow_0t7gmbx" sourceRef="Activity_0gwsfyd" targetRef="Gateway_cr_orch" />
+    <bpmn2:scriptTask id="Activity_TA_Brief" name="Prepare the Testing Agent brief" ns1:serverScript="Testing Agent: Prepare Brief">
+      <bpmn2:documentation>Builds the instruction from the Work Item: its description with the AC lines, the pull request, the target app and the branch.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_TA_0</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_TA_1</bpmn2:outgoing>
+      <bpmn2:script>Testing Agent: Prepare Brief</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:sequenceFlow id="Flow_TA_1" sourceRef="Activity_TA_Brief" targetRef="Activity_TA_Delegate" />
+    <bpmn2:serviceTask id="Activity_TA_Delegate" name="Delegate to Testing Agent" ns1:serviceType="connector" ns1:connectorId="a2a" ns1:operation="delegate_to_local_agent" ns1:connectorParams="{&#34;agent&#34;: &#34;Testing Agent - Sonnet&#34;, &#34;instruction&#34;: &#34;{{ task_data.instruction }}&#34;, &#34;work_item&#34;: &#34;{{ task_data.work_item }}&#34;, &#34;pull_request&#34;: &#34;{{ task_data.pull_request }}&#34;, &#34;target_app&#34;: &#34;{{ task_data.target_app }}&#34;, &#34;git_branch&#34;: &#34;{{ task_data.git_branch }}&#34;}" ns1:resultVariable="testing_agent_result" ns1:failOnError="false">
+      <bpmn2:documentation>Hands the pull request to the Testing Agent and waits for it. Whatever the verdict, the process carries on to the reviewer. If the Testing Agent cannot be reached the step does not stop the process.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_TA_1</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_TA_2</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:sequenceFlow id="Flow_TA_2" sourceRef="Activity_TA_Delegate" targetRef="Activity_FX_read" />
+    <bpmn2:sequenceFlow id="Flow_RV_1" sourceRef="Activity_SetReviewer" targetRef="Activity_RequestReview" />
+    <bpmn2:sequenceFlow id="Flow_RV_2" sourceRef="Activity_RequestReview" targetRef="Activity_SetPendingReview" />
+  <bpmn2:serviceTask id="Activity_SetInTesting" name="Set to In Testing" ns1:serviceType="apply_workflow" ns1:serviceTargetDoctype="Work Item" ns1:workflowState="In Testing" ns1:docStatus="0" ns1:onlyAllowEdit="Administrator">
+      <bpmn2:incoming>Flow_0rpk3az</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_IT_1</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:scriptTask id="Activity_SetReviewer" name="Set the reviewer to the assignee" ns1:serverScript="Software Development: Set Reviewer From Assignee">
+      <bpmn2:documentation>After testing, whatever the verdict: the reviewer is the Work Item's assignee. Sets pr_reviewer_user and finds the assignee's GitHub login in Frappe Agile Settings, Development Team.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_FX_join</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_RV_1</bpmn2:outgoing>
+      <bpmn2:script>Software Development: Set Reviewer From Assignee</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:serviceTask id="Activity_RequestReview" name="Request the review on GitHub" ns1:serviceType="connector" ns1:connectorId="github" ns1:operation="request_reviewers" ns1:connectorParams="{&quot;owner&quot;: &quot;{{ task_data.gh_owner }}&quot;, &quot;repo&quot;: &quot;{{ task_data.gh_repo }}&quot;, &quot;number&quot;: &quot;{{ task_data.gh_number }}&quot;, &quot;reviewers&quot;: &quot;{{ task_data.reviewer_login }}&quot;}" ns1:resultVariable="review_request_result" ns1:failOnError="false">
+      <bpmn2:documentation>Requests a review from the assignee's GitHub login as the Testing Agent App. If GitHub refuses, or the login is not set, the process carries on to Pending Review.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_RV_1</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_RV_2</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+      <bpmn2:scriptTask id="Activity_check_run" name="Check the run outcome" ns1:serverScript="Software Development: Check Orchestrator Outcome">
+      <bpmn2:documentation>Sets orchestrator_pr_made when the Work Item has a PR link or its status has moved past In Progress.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_0q1u0sz</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_run_check</bpmn2:outgoing>
+    </bpmn2:scriptTask>
+    <bpmn2:exclusiveGateway id="Gateway_pr_made" name="PR made?" default="Flow_run_no_pr">
+      <bpmn2:incoming>Flow_run_check</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_run_pr_made</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_run_no_pr</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:intermediateCatchEvent id="Event_run_again" name="Run again">
+      <bpmn2:documentation>Waits after a hand-back or a failed run. The Run again button on the Work Item sends this message.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_run_no_pr</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_run_again</bpmn2:outgoing>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_run_again" messageRef="work_item_run_again">
+        <bpmn2:extensionElements>
+          <ns1:messageVariable>run_again</ns1:messageVariable>
+        </bpmn2:extensionElements>
+      </bpmn2:messageEventDefinition>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:sequenceFlow id="Flow_run_check" sourceRef="Activity_check_run" targetRef="Gateway_pr_made" />
+    <bpmn2:sequenceFlow id="Flow_run_pr_made" name="Yes" sourceRef="Gateway_pr_made" targetRef="Event_1ivpr3z">
+      <bpmn2:conditionExpression>orchestrator_pr_made</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_run_no_pr" name="No" sourceRef="Gateway_pr_made" targetRef="Event_run_again" />
+    <bpmn2:sequenceFlow id="Flow_run_again" sourceRef="Event_run_again" targetRef="Gateway_0tlbr0n" />
+      <bpmn2:scriptTask id="Activity_FX_read" name="Read the test verdict" ns1:serverScript="Software Development: Read Test Verdict">
+      <bpmn2:documentation>Reads the Testing Agent's verdict for this Work Item. A Fail on a Work Item a coding agent built, with fewer than 3 fix rounds so far, starts a fix round. Could not test, Error, Not tested and a person's Work Item carry on to the reviewer as before.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_TA_2</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_FX_read</bpmn2:outgoing>
+      <bpmn2:script>Software Development: Read Test Verdict</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:exclusiveGateway id="Gateway_FX_verdict" name="Fix round needed?" default="Flow_FX_default">
+      <bpmn2:incoming>Flow_FX_read</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_FX_loop</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_FX_exhausted</bpmn2:outgoing>
+      <bpmn2:outgoing>Flow_FX_default</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:scriptTask id="Activity_FX_brief" name="Prepare the fix brief" ns1:serverScript="Software Development: Prepare Fix Brief">
+      <bpmn2:documentation>Builds the change request for the coding agent from the failed criteria: their text, failing assertion and step, and the links to the evidence.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_FX_loop</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_FX_b1</bpmn2:outgoing>
+      <bpmn2:script>Software Development: Prepare Fix Brief</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:serviceTask id="Activity_FX_delegate" name="Delegate the fix to the coding agent" ns1:serviceType="connector" ns1:connectorId="a2a" ns1:operation="delegate_to_local_agent" ns1:connectorParams="{&#34;agent&#34;: &#34;{{ task_data.fix_agent }}&#34;, &#34;instruction&#34;: &#34;{{ task_data.fix_instruction }}&#34;, &#34;work_item&#34;: &#34;{{ task_data.work_item }}&#34;, &#34;pull_request&#34;: &#34;{{ task_data.pull_request }}&#34;, &#34;target_app&#34;: &#34;{{ task_data.target_app }}&#34;, &#34;git_branch&#34;: &#34;{{ task_data.git_branch }}&#34;, &#34;timeout_minutes&#34;: &#34;60&#34;}" ns1:resultVariable="fix_result" ns1:failOnError="false">
+      <bpmn2:documentation>Hands the failed criteria back to the same coding agent that built the pull request, on the same branch. A round that errors or runs past 60 minutes does not stop the process; it counts as a round.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_FX_b1</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_FX_b2</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:scriptTask id="Activity_FX_record" name="Record the fix round" ns1:serverScript="Software Development: Record Fix Round">
+      <bpmn2:documentation>Counts the round, keeps what it did, and sends the process back to the Testing Agent for a new run on the new commit.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_FX_b2</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_FX_back</bpmn2:outgoing>
+      <bpmn2:script>Software Development: Record Fix Round</bpmn2:script>
+    </bpmn2:scriptTask>
+    <bpmn2:serviceTask id="Activity_FX_notify" name="Notify Assignee: fix rounds used up" ns1:serviceType="send_email" ns1:emailAccount="Notifications" ns1:emailUseDoctype="true" ns1:emailDoctype="Work Item" ns1:emailSubject="[{{ doc.name }}] The coding agent could not fix the failing criteria: {{ doc.title }}" ns1:emailToDocFields="assignee_user" ns1:emailBody="PHA+SGksPC9wPgo8cD5UaGUgVGVzdGluZyBBZ2VudCBzdGlsbCBmaW5kcyBmYWlsaW5nIGNyaXRlcmlhIG9uIHRoZSBwdWxsIHJlcXVlc3QgZm9yIHRoaXMgd29yayBpdGVtIGFmdGVyIHRocmVlIGZpeCByb3VuZHMgYnkgdGhlIGNvZGluZyBhZ2VudC4gTm8gZm91cnRoIHJvdW5kIHdpbGwgc3RhcnQsIGFuZCB0aGUgd29yayBpdGVtIGNhcnJpZXMgb24gdG8gdGhlIHJldmlld2VyLjwvcD4KeyUgc2V0IF9jID0gZnJhcHBlLmdldF9hbGwoIkNvbW1lbnQiLCBmaWx0ZXJzPXsicmVmZXJlbmNlX2RvY3R5cGUiOiAiV29yayBJdGVtIiwgInJlZmVyZW5jZV9uYW1lIjogZG9jLm5hbWUsICJjb21tZW50X3R5cGUiOiAiQ29tbWVudCIsICJjb250ZW50IjogWyJsaWtlIiwgIiVmaXggcm91bmRzIHVzZWQgdXAlIl19LCBmaWVsZHM9WyJjb250ZW50Il0sIG9yZGVyX2J5PSJjcmVhdGlvbiBkZXNjIiwgbGltaXRfcGFnZV9sZW5ndGg9MSkgJX0KeyUgaWYgX2MgJX17eyBfY1swXS5jb250ZW50IH19eyUgZW5kaWYgJX0KPHRhYmxlPgogIDx0cj48dGggc2NvcGU9InJvdyI+V29yayBJdGVtPC90aD48dGQ+e3sgZG9jLm5hbWUgfX0gLSB7eyBkb2MudGl0bGUgfX08L3RkPjwvdHI+CiAgPHRyPjx0aCBzY29wZT0icm93Ij5UZXN0IHZlcmRpY3Q8L3RoPjx0ZD57eyBkb2MudGVzdF92ZXJkaWN0IG9yICItIiB9fTwvdGQ+PC90cj4KICA8dHI+PHRoIHNjb3BlPSJyb3ciPlJldmlld2VyPC90aD48dGQ+e3sgZG9jLnByX3Jldmlld2VyX3VzZXIgb3IgIi0iIH19PC90ZD48L3RyPgo8L3RhYmxlPgo8cD48Yj5QdWxsIFJlcXVlc3Q6PC9iPiA8YSBocmVmPSJ7eyBkb2MucHJfbGluayB9fSI+e3sgZG9jLnByX2xpbmsgfX08L2E+PC9wPgo=">
+      <bpmn2:documentation>After the third fix round the criteria still fail. Tells the assignee which criteria, what each round did, and the last evidence links, then the process carries on to the reviewer.</bpmn2:documentation>
+      <bpmn2:incoming>Flow_FX_exhausted</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_FX_notified</bpmn2:outgoing>
+    </bpmn2:serviceTask>
+    <bpmn2:exclusiveGateway id="Gateway_TA_merge">
+      <bpmn2:incoming>Flow_IT_1</bpmn2:incoming>
+      <bpmn2:incoming>Flow_FX_back</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_TA_0</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:exclusiveGateway id="Gateway_FX_join">
+      <bpmn2:incoming>Flow_FX_default</bpmn2:incoming>
+      <bpmn2:incoming>Flow_FX_notified</bpmn2:incoming>
+      <bpmn2:outgoing>Flow_FX_join</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:sequenceFlow id="Flow_TA_0" sourceRef="Gateway_TA_merge" targetRef="Activity_TA_Brief" />
+    <bpmn2:sequenceFlow id="Flow_FX_read" sourceRef="Activity_FX_read" targetRef="Gateway_FX_verdict" />
+    <bpmn2:sequenceFlow id="Flow_FX_loop" name="Fix round" sourceRef="Gateway_FX_verdict" targetRef="Activity_FX_brief">
+      <bpmn2:conditionExpression>fix_needed</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_FX_exhausted" name="Rounds used up" sourceRef="Gateway_FX_verdict" targetRef="Activity_FX_notify">
+      <bpmn2:conditionExpression>fix_exhausted</bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="Flow_FX_default" name="Carry on" sourceRef="Gateway_FX_verdict" targetRef="Gateway_FX_join" />
+    <bpmn2:sequenceFlow id="Flow_FX_b1" sourceRef="Activity_FX_brief" targetRef="Activity_FX_delegate" />
+    <bpmn2:sequenceFlow id="Flow_FX_b2" sourceRef="Activity_FX_delegate" targetRef="Activity_FX_record" />
+    <bpmn2:sequenceFlow id="Flow_FX_back" sourceRef="Activity_FX_record" targetRef="Gateway_TA_merge" />
+    <bpmn2:sequenceFlow id="Flow_FX_notified" sourceRef="Activity_FX_notify" targetRef="Gateway_FX_join" />
+    <bpmn2:sequenceFlow id="Flow_FX_join" sourceRef="Gateway_FX_join" targetRef="Activity_SetReviewer" />
+  </bpmn2:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_0tzesbt">
+      <bpmndi:BPMNShape id="Participant_05hfqp5_di" bpmnElement="Participant_05hfqp5" isHorizontal="true">
+        <dc:Bounds x="10" y="1480" width="4290" height="1180" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_0g5w504_di" bpmnElement="Lane_0g5w504" isHorizontal="true">
+        <dc:Bounds x="40" y="2250" width="4260" height="410" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_1bw9fqv_di" bpmnElement="Lane_1bw9fqv" isHorizontal="true">
+        <dc:Bounds x="40" y="1480" width="4260" height="770" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_blocker_di" bpmnElement="Gateway_blocker" isMarkerVisible="true">
+        <dc:Bounds x="500" y="1915" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="475" y="1898" width="89" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1uey4ch" bpmnElement="Gateway_053uf9v" isMarkerVisible="true">
+        <dc:Bounds x="100" y="1915" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_07om5op" bpmnElement="Activity_1ssi9r3">
+        <dc:Bounds x="200" y="1900" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_check_blocker_di" bpmnElement="Activity_check_blocker">
+        <dc:Bounds x="350" y="1900" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_0be26jw" bpmnElement="Gateway_0wci09h" isMarkerVisible="true">
+        <dc:Bounds x="875" y="1915" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="863" y="1970" width="75" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_0rqugfv_di" bpmnElement="Gateway_0rqugfv" isMarkerVisible="true">
+        <dc:Bounds x="775" y="1915" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="767" y="1885" width="66" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_13oc2yd" bpmnElement="Activity_0orelyy">
+        <dc:Bounds x="640" y="1900" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_0kv1r46" bpmnElement="Event_0x89y7q">
+        <dc:Bounds x="170" y="2402" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="159" y="2362" width="51" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1mcfs2n" bpmnElement="Activity_16jx8nk">
+        <dc:Bounds x="280" y="2380" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1xae6uf" bpmnElement="Gateway_107uysm" isMarkerVisible="true">
+        <dc:Bounds x="455" y="2395" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="690" y="2558" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1hdadbp" bpmnElement="Activity_0qrcv9r">
+        <dc:Bounds x="610" y="2490" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1mru067" bpmnElement="Activity_13ob1pd">
+        <dc:Bounds x="610" y="2380" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_02xxk3v" bpmnElement="Gateway_14xa5ui" isMarkerVisible="true">
+        <dc:Bounds x="775" y="2395" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="767" y="2368" width="67" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1ppi0qo" bpmnElement="Activity_1o5asop">
+        <dc:Bounds x="900" y="2380" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_ResearchReq_di" bpmnElement="Gateway_ResearchReq" isMarkerVisible="true">
+        <dc:Bounds x="875" y="1760" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="815" y="1778" width="49" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_06j6eqf_di" bpmnElement="Activity_0nkhtlh">
+        <dc:Bounds x="1560" y="1745" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_0lwjg1e_di" bpmnElement="Gateway_0lwjg1e" isMarkerVisible="true">
+        <dc:Bounds x="1295" y="1760" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_CreateResearch_di" bpmnElement="Activity_CreateResearch">
+        <dc:Bounds x="1070" y="1670" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1c23qqa" bpmnElement="Activity_1eds8wl">
+        <dc:Bounds x="1930" y="1745" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1fdonde" bpmnElement="Activity_07bfc70">
+        <dc:Bounds x="3600" y="2510" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_0pewyvn" bpmnElement="Activity_1yud977">
+        <dc:Bounds x="3760" y="2330" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_0jnfc1j" bpmnElement="Gateway_14hzrw9" isMarkerVisible="true">
+        <dc:Bounds x="3785" y="2525" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3785" y="2585" width="51" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1xl0xif" bpmnElement="Activity_16skcsq">
+        <dc:Bounds x="3970" y="2510" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1n0c13r" bpmnElement="Event_07dhxl8">
+        <dc:Bounds x="4222" y="2532" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4230" y="2578" width="19" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_0rr26uc_di" bpmnElement="Gateway_0rr26uc" isMarkerVisible="true">
+        <dc:Bounds x="2980" y="1915" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1l4g9qs" bpmnElement="Activity_0gedfgb">
+        <dc:Bounds x="3480" y="1900" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_0tjkyyu_di" bpmnElement="Gateway_0tjkyyu" isMarkerVisible="true">
+        <dc:Bounds x="3380" y="1915" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3375" y="1878" width="60" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ValidateAIFeedback_di" bpmnElement="Activity_ValidateAIFeedback">
+        <dc:Bounds x="3165" y="1900" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_AddAIFeedback_di" bpmnElement="Activity_AddAIFeedback">
+        <dc:Bounds x="3165" y="2040" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_1s98fk2_di" bpmnElement="Gateway_1s98fk2" isMarkerVisible="true">
+        <dc:Bounds x="1055" y="1915" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_197h3ss_di" bpmnElement="Activity_0oo9v96">
+        <dc:Bounds x="1420" y="1900" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_SetPendingReview" bpmnElement="Activity_SetPendingReview">
+        <dc:Bounds x="1810" y="1900" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_SetPRCreated" bpmnElement="Activity_SetPRCreated">
+        <dc:Bounds x="1270" y="1900" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_PRCreated" bpmnElement="Event_PRCreated">
+        <dc:Bounds x="1180" y="1922" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1171" y="1898" width="54" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_NotifyReviewer" bpmnElement="Activity_NotifyReviewer">
+        <dc:Bounds x="1980" y="1900" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_1ija2vb_di" bpmnElement="Gateway_1ija2vb" isMarkerVisible="true">
+        <dc:Bounds x="2245" y="1915" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_1ivpr3z_di" bpmnElement="Event_1ivpr3z">
+        <dc:Bounds x="1442" y="2052" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1430" y="2095" width="61" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_1tg0yr1_di" bpmnElement="Gateway_01c66gd">
+        <dc:Bounds x="1055" y="2045" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1044" y="2102" width="73" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_0tlbr0n_di" bpmnElement="Gateway_0tlbr0n" isMarkerVisible="true">
+        <dc:Bounds x="1165" y="2045" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_orchestrator" bpmnElement="Activity_orchestrator">
+        <dc:Bounds x="1270" y="2030" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_0xfj461_di" bpmnElement="Gateway_01gledm">
+        <dc:Bounds x="2245" y="2145" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2157" y="2150" width="78" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_PRMerged" bpmnElement="Event_PRMerged">
+        <dc:Bounds x="2872" y="1922" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2863" y="1963" width="54" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_AwaitReview" bpmnElement="Gateway_AwaitReview">
+        <dc:Bounds x="2765" y="1915" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2750" y="1872" width="80" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_ChangesRequested" bpmnElement="Event_ChangesRequested">
+        <dc:Bounds x="2772" y="2002" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2814" y="2013" width="52" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_SetChangesRequested" bpmnElement="Activity_SetChangesRequested">
+        <dc:Bounds x="2740" y="2090" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_1vn3kz2_di" bpmnElement="Gateway_1vn3kz2" isMarkerVisible="true">
+        <dc:Bounds x="2465" y="1915" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_cr_orch_di" bpmnElement="Gateway_cr_orch" isMarkerVisible="true">
+        <dc:Bounds x="2465" y="2105" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2389" y="2123" width="66" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_0ct11e7" bpmnElement="Activity_0gwsfyd">
+        <dc:Bounds x="2570" y="2090" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_TA_Brief_di" bpmnElement="Activity_TA_Brief">
+        <dc:Bounds x="1670" y="2130" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_TA_Delegate_di" bpmnElement="Activity_TA_Delegate">
+        <dc:Bounds x="1820" y="2130" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="BPMNEdge_12gjgbu" bpmnElement="Flow_14lk7fk">
+        <di:waypoint x="900" y="1915" />
+        <di:waypoint x="900" y="1810" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="908" y="1853" width="83" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0v29cpp_di" bpmnElement="Flow_0v29cpp">
+        <di:waypoint x="740" y="1940" />
+        <di:waypoint x="775" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_sw_to_blocker_di" bpmnElement="Flow_sw_to_blocker">
+        <di:waypoint x="300" y="1940" />
+        <di:waypoint x="350" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_blocker_clear_di" bpmnElement="Flow_blocker_clear">
+        <di:waypoint x="550" y="1940" />
+        <di:waypoint x="640" y="1940" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="550" y="1943" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_blocker_held_di" bpmnElement="Flow_blocker_held">
+        <di:waypoint x="525" y="1965" />
+        <di:waypoint x="525" y="2020" />
+        <di:waypoint x="125" y="2020" />
+        <di:waypoint x="125" y="1965" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="295" y="2026" width="55" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_13eg1jd" bpmnElement="Flow_124hadj">
+        <di:waypoint x="150" y="1940" />
+        <di:waypoint x="200" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_15sda4g" bpmnElement="Flow_0c3kfxr">
+        <di:waypoint x="950" y="2380" />
+        <di:waypoint x="950" y="2280" />
+        <di:waypoint x="70" y="2280" />
+        <di:waypoint x="70" y="1940" />
+        <di:waypoint x="100" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_check_to_blocker_gw_di" bpmnElement="Flow_check_to_blocker_gw">
+        <di:waypoint x="450" y="1940" />
+        <di:waypoint x="500" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_cr_orch_yes_di" bpmnElement="Flow_cr_orch_yes">
+        <di:waypoint x="2490" y="2155" />
+        <di:waypoint x="2490" y="2170" />
+        <di:waypoint x="2295" y="2170" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2383" y="2173" width="61" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1td9o9v_di" bpmnElement="Flow_1td9o9v">
+        <di:waypoint x="3580" y="1940" />
+        <di:waypoint x="3650" y="1940" />
+        <di:waypoint x="3650" y="2510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1tfww9r_di" bpmnElement="Flow_1tfww9r">
+        <di:waypoint x="3810" y="2330" />
+        <di:waypoint x="3810" y="1540" />
+        <di:waypoint x="125" y="1540" />
+        <di:waypoint x="125" y="1915" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_pr6_di" bpmnElement="Flow_pr6">
+        <di:waypoint x="1910" y="1940" />
+        <di:waypoint x="1980" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0u2dl2a_di" bpmnElement="Flow_0u2dl2a">
+        <di:waypoint x="800" y="1965" />
+        <di:waypoint x="800" y="2070" />
+        <di:waypoint x="1055" y="2070" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="807" y="1968" width="16" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_07cx80v_di" bpmnElement="Flow_07cx80v">
+        <di:waypoint x="925" y="1940" />
+        <di:waypoint x="1055" y="1940" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="936" y="1923" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_116k14i_di" bpmnElement="Flow_116k14i">
+        <di:waypoint x="825" y="1940" />
+        <di:waypoint x="875" y="1940" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="842" y="1922" width="15" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_00pu6v1_di" bpmnElement="Flow_00pu6v1">
+        <di:waypoint x="206" y="2420" />
+        <di:waypoint x="280" y="2420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1tlnvwh_di" bpmnElement="Flow_1tlnvwh">
+        <di:waypoint x="380" y="2420" />
+        <di:waypoint x="455" y="2420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_0f4l7ue" bpmnElement="Flow_06d4q5r">
+        <di:waypoint x="610" y="2530" />
+        <di:waypoint x="480" y="2530" />
+        <di:waypoint x="480" y="2445" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_0c1b6go" bpmnElement="Flow_1mmdtcb">
+        <di:waypoint x="505" y="2420" />
+        <di:waypoint x="610" y="2420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_0mf11ms" bpmnElement="Flow_14pl2cr">
+        <di:waypoint x="800" y="2445" />
+        <di:waypoint x="800" y="2530" />
+        <di:waypoint x="710" y="2530" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="808" y="2478" width="15" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_0pcvr5k" bpmnElement="Flow_0q801d5">
+        <di:waypoint x="710" y="2420" />
+        <di:waypoint x="775" y="2420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0qyremx_di" bpmnElement="Flow_0qyremx">
+        <di:waypoint x="825" y="2420" />
+        <di:waypoint x="900" y="2420" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="855" y="2395" width="16" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0mw8o7y_di" bpmnElement="Flow_0mw8o7y">
+        <di:waypoint x="2030" y="1785" />
+        <di:waypoint x="3005" y="1785" />
+        <di:waypoint x="3005" y="1915" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_resno_di" bpmnElement="Flow_resno">
+        <di:waypoint x="925" y="1785" />
+        <di:waypoint x="1295" y="1785" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1063" y="1793" width="15" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_resyes_di" bpmnElement="Flow_resyes">
+        <di:waypoint x="900" y="1760" />
+        <di:waypoint x="900" y="1710" />
+        <di:waypoint x="1070" y="1710" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="907" y="1726" width="16" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1gzfthn_di" bpmnElement="Flow_1gzfthn">
+        <di:waypoint x="1345" y="1785" />
+        <di:waypoint x="1560" y="1785" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1t5ikmy_di" bpmnElement="Flow_1t5ikmy">
+        <di:waypoint x="1660" y="1785" />
+        <di:waypoint x="1930" y="1785" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_cr2da_di" bpmnElement="Flow_cr2da">
+        <di:waypoint x="1170" y="1710" />
+        <di:waypoint x="1320" y="1710" />
+        <di:waypoint x="1320" y="1760" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0ucb1kq_di" bpmnElement="Flow_0ucb1kq">
+        <di:waypoint x="3700" y="2550" />
+        <di:waypoint x="3785" y="2550" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_0otb6uw" bpmnElement="Flow_00ob2vw">
+        <di:waypoint x="3810" y="2525" />
+        <di:waypoint x="3810" y="2410" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3817" y="2463" width="47" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_1qo7d2w" bpmnElement="Flow_1v5867o">
+        <di:waypoint x="3835" y="2550" />
+        <di:waypoint x="3970" y="2550" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3880" y="2525" width="46" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_0m8no1l" bpmnElement="Flow_1oo3968">
+        <di:waypoint x="4070" y="2550" />
+        <di:waypoint x="4222" y="2550" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BPMNEdge_08tdanh" bpmnElement="Flow_02rjow8">
+        <di:waypoint x="2908" y="1940" />
+        <di:waypoint x="2980" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1wnnpq4_di" bpmnElement="Flow_1wnnpq4">
+        <di:waypoint x="3165" y="2080" />
+        <di:waypoint x="3005" y="2080" />
+        <di:waypoint x="3005" y="1965" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10mstl9_di" bpmnElement="Flow_10mstl9">
+        <di:waypoint x="3030" y="1940" />
+        <di:waypoint x="3165" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0i70p9g_di" bpmnElement="Flow_0i70p9g">
+        <di:waypoint x="3430" y="1940" />
+        <di:waypoint x="3480" y="1940" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3447" y="1915" width="16" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_valgw_di" bpmnElement="Flow_valgw">
+        <di:waypoint x="3265" y="1940" />
+        <di:waypoint x="3380" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_loopback_di" bpmnElement="Flow_loopback">
+        <di:waypoint x="3405" y="1965" />
+        <di:waypoint x="3405" y="2080" />
+        <di:waypoint x="3265" y="2080" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3330" y="2055" width="15" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_pr7_di" bpmnElement="Flow_pr7">
+        <di:waypoint x="2080" y="1940" />
+        <di:waypoint x="2245" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1o0mige_di" bpmnElement="Flow_1o0mige">
+        <di:waypoint x="2515" y="1940" />
+        <di:waypoint x="2765" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_cr_to_gw_di" bpmnElement="Flow_cr_to_gw">
+        <di:waypoint x="2740" y="2130" />
+        <di:waypoint x="2670" y="2130" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0q1u0sz_di" bpmnElement="Flow_0q1u0sz">
+        <di:waypoint x="1320" y="2110" />
+        <di:waypoint x="1320" y="2130" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1wrdphr_di" bpmnElement="Flow_1wrdphr">
+        <di:waypoint x="1105" y="1940" />
+        <di:waypoint x="1180" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1l90fq6_di" bpmnElement="Flow_1l90fq6">
+        <di:waypoint x="1080" y="2045" />
+        <di:waypoint x="1080" y="1965" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_pr2_di" bpmnElement="Flow_pr2">
+        <di:waypoint x="1370" y="1940" />
+        <di:waypoint x="1420" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_pr1_di" bpmnElement="Flow_pr1">
+        <di:waypoint x="1216" y="1940" />
+        <di:waypoint x="1270" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1oy42ka_di" bpmnElement="Flow_1oy42ka">
+        <di:waypoint x="1215" y="2070" />
+        <di:waypoint x="1270" y="2070" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0gag5lb_di" bpmnElement="Flow_0gag5lb">
+        <di:waypoint x="2270" y="2195" />
+        <di:waypoint x="2270" y="2230" />
+        <di:waypoint x="1190" y="2230" />
+        <di:waypoint x="1190" y="2095" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0xdzf2l_di" bpmnElement="Flow_0xdzf2l">
+        <di:waypoint x="2295" y="1940" />
+        <di:waypoint x="2465" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_04mqikr_di" bpmnElement="Flow_04mqikr">
+        <di:waypoint x="2270" y="2145" />
+        <di:waypoint x="2270" y="1965" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_176bnbi_di" bpmnElement="Flow_176bnbi">
+        <di:waypoint x="1105" y="2070" />
+        <di:waypoint x="1165" y="2070" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_pr9_di" bpmnElement="Flow_pr9">
+        <di:waypoint x="2815" y="1940" />
+        <di:waypoint x="2872" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_pr8_di" bpmnElement="Flow_pr8">
+        <di:waypoint x="2790" y="1965" />
+        <di:waypoint x="2790" y="2002" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_pr10_di" bpmnElement="Flow_pr10">
+        <di:waypoint x="2790" y="2038" />
+        <di:waypoint x="2790" y="2090" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_cr_orch_no_di" bpmnElement="Flow_cr_orch_no">
+        <di:waypoint x="2490" y="2105" />
+        <di:waypoint x="2490" y="1965" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2429" y="2031" width="62" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0t7gmbx_di" bpmnElement="Flow_0t7gmbx">
+        <di:waypoint x="2570" y="2130" />
+        <di:waypoint x="2515" y="2130" />
+      </bpmndi:BPMNEdge>
+            <bpmndi:BPMNShape id="Activity_SetInTesting_di" bpmnElement="Activity_SetInTesting"><dc:Bounds x="1520" y="2130" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_SetReviewer_di" bpmnElement="Activity_SetReviewer"><dc:Bounds x="1970" y="2130" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_RequestReview_di" bpmnElement="Activity_RequestReview"><dc:Bounds x="2120" y="2130" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_0rpk3az_di" bpmnElement="Flow_0rpk3az"><di:waypoint x="1500" y="1980" /><di:waypoint x="1500" y="2170" /><di:waypoint x="1520" y="2170" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_IT_1_di" bpmnElement="Flow_IT_1"><di:waypoint x="1620" y="2170" /><di:waypoint x="1670" y="2170" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_TA_1_di" bpmnElement="Flow_TA_1"><di:waypoint x="1770" y="2170" /><di:waypoint x="1820" y="2170" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_TA_2_di" bpmnElement="Flow_TA_2"><di:waypoint x="1920" y="2170" /><di:waypoint x="1970" y="2170" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RV_1_di" bpmnElement="Flow_RV_1"><di:waypoint x="2070" y="2170" /><di:waypoint x="2120" y="2170" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RV_2_di" bpmnElement="Flow_RV_2"><di:waypoint x="2170" y="2130" /><di:waypoint x="2170" y="2040" /><di:waypoint x="1860" y="2040" /><di:waypoint x="1860" y="1980" /></bpmndi:BPMNEdge>
+          <bpmndi:BPMNShape id="Activity_check_run_di" bpmnElement="Activity_check_run">
+        <dc:Bounds x="1270" y="2130" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_pr_made_di" bpmnElement="Gateway_pr_made" isMarkerVisible="true">
+        <dc:Bounds x="1395" y="2145" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1426" y="2118" width="50" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_run_again_di" bpmnElement="Event_run_again">
+        <dc:Bounds x="1455" y="2152" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1446" y="2132" width="50" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_run_check_di" bpmnElement="Flow_run_check">
+        <di:waypoint x="1370" y="2170" />
+        <di:waypoint x="1395" y="2170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_run_pr_made_di" bpmnElement="Flow_run_pr_made">
+        <di:waypoint x="1420" y="2145" />
+        <di:waypoint x="1420" y="2070" />
+        <di:waypoint x="1442" y="2070" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1396" y="2086" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_run_no_pr_di" bpmnElement="Flow_run_no_pr">
+        <di:waypoint x="1445" y="2170" />
+        <di:waypoint x="1455" y="2170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_run_again_di" bpmnElement="Flow_run_again">
+        <di:waypoint x="1473" y="2188" />
+        <di:waypoint x="1473" y="2218" />
+        <di:waypoint x="1190" y="2218" />
+        <di:waypoint x="1190" y="2095" />
+      </bpmndi:BPMNEdge>
+    <bpmndi:BPMNShape id="Gateway_TA_merge_di" bpmnElement="Gateway_TA_merge" isMarkerVisible="true">
+        <dc:Bounds x="1600" y="2290" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_FX_read_di" bpmnElement="Activity_FX_read">
+        <dc:Bounds x="1820" y="2290" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_FX_verdict_di" bpmnElement="Gateway_FX_verdict" isMarkerVisible="true">
+        <dc:Bounds x="1970" y="2305" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_FX_join_di" bpmnElement="Gateway_FX_join" isMarkerVisible="true">
+        <dc:Bounds x="2045" y="2235" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_FX_notify_di" bpmnElement="Activity_FX_notify">
+        <dc:Bounds x="2045" y="2400" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_FX_brief_di" bpmnElement="Activity_FX_brief">
+        <dc:Bounds x="1820" y="2490" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_FX_delegate_di" bpmnElement="Activity_FX_delegate">
+        <dc:Bounds x="1670" y="2490" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_FX_record_di" bpmnElement="Activity_FX_record">
+        <dc:Bounds x="1520" y="2490" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_TA_0_di" bpmnElement="Flow_TA_0"><di:waypoint x="1650" y="2315" /><di:waypoint x="1720" y="2315" /><di:waypoint x="1720" y="2210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_read_di" bpmnElement="Flow_FX_read"><di:waypoint x="1920" y="2330" /><di:waypoint x="1970" y="2330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_loop_di" bpmnElement="Flow_FX_loop"><di:waypoint x="1995" y="2355" /><di:waypoint x="1995" y="2380" /><di:waypoint x="1870" y="2380" /><di:waypoint x="1870" y="2490" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_exhausted_di" bpmnElement="Flow_FX_exhausted"><di:waypoint x="1995" y="2355" /><di:waypoint x="1995" y="2440" /><di:waypoint x="2045" y="2440" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_default_di" bpmnElement="Flow_FX_default"><di:waypoint x="2020" y="2330" /><di:waypoint x="2070" y="2330" /><di:waypoint x="2070" y="2285" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_b1_di" bpmnElement="Flow_FX_b1"><di:waypoint x="1820" y="2530" /><di:waypoint x="1770" y="2530" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_b2_di" bpmnElement="Flow_FX_b2"><di:waypoint x="1670" y="2530" /><di:waypoint x="1620" y="2530" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_back_di" bpmnElement="Flow_FX_back"><di:waypoint x="1570" y="2490" /><di:waypoint x="1570" y="2365" /><di:waypoint x="1625" y="2365" /><di:waypoint x="1625" y="2340" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_notified_di" bpmnElement="Flow_FX_notified"><di:waypoint x="2145" y="2440" /><di:waypoint x="2170" y="2440" /><di:waypoint x="2170" y="2260" /><di:waypoint x="2095" y="2260" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FX_join_di" bpmnElement="Flow_FX_join"><di:waypoint x="2070" y="2235" /><di:waypoint x="2070" y="2222" /><di:waypoint x="2020" y="2222" /><di:waypoint x="2020" y="2210" /></bpmndi:BPMNEdge>
+      </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn2:definitions>

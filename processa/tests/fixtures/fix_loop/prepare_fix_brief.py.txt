@@ -1,0 +1,38 @@
+# Software Development: the brief a fix round gives the coding agent, from the failed criteria the verdict step read.
+_n = int(task_data.get("fix_round") or 0) + 1
+_limit = int(task_data.get("fix_limit") or 3)
+_wi = context_docname
+_pr = (frappe.db.get_value("Work Item", _wi, "pr_link") or "").strip()
+
+_lines = [
+    "Change request from the Testing Agent: fix round " + str(_n) + " of " + str(_limit) + " for " + _wi + ".",
+    "The Testing Agent ran the acceptance criteria on the pull request " + _pr + " and the criteria below failed. "
+    "These failing criteria are the changes requested: fix only what they need, on the same branch, so the same pull request is updated. "
+    "Do not start over and do not redo what already passes. Call read_work_item and read_pull_request for the full context. "
+    "The Testing Agent runs again on your new commit.",
+    "",
+]
+for _e in task_data.get("failed_criteria") or []:
+    _lines.append("FAILED: " + str(_e.get("criterion") or ""))
+    if _e.get("failing_assertion"):
+        _lines.append("  Failing assertion: " + str(_e["failing_assertion"]))
+    if _e.get("failing_step"):
+        _lines.append("  Failing step: " + str(_e["failing_step"]))
+    if _e.get("reason"):
+        _lines.append("  What happened: " + str(_e["reason"]))
+    _ev = []
+    for _k, _label in (("video", "video"), ("failed_video", "failed try video"), ("screenshot", "screenshot"), ("trace", "trace")):
+        if _e.get(_k):
+            _ev.append(_label + " " + str(_e[_k]))
+    if _ev:
+        _lines.append("  Evidence: " + " | ".join(_ev))
+    _lines.append("")
+if task_data.get("pr_comment_url"):
+    _lines.append("The full Testing Agent comment: " + str(task_data["pr_comment_url"]))
+_tried = task_data.get("fix_history") or []
+if _tried:
+    _lines.append("Earlier fix rounds, which did not clear these criteria:")
+    for _t in _tried:
+        _lines.append("  Round " + str(_t.get("round")) + ": " + str(_t.get("outcome")))
+
+result["fix_instruction"] = "\n".join(_lines)[:6000]

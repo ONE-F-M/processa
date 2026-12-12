@@ -1,0 +1,22 @@
+# Software Development: count the fix round that just ran and keep what it did. A round whose agent errored, timed out or gave no answer
+# still counts, and its outcome says so, so the message to the assignee can name it.
+_n = int(task_data.get("fix_round") or 0) + 1
+_got = task_data.get("fix_result")
+_agent = str(task_data.get("fix_agent") or "")
+# A delegation answered in the call has state and text or error; one that finished later is the agent's own answer, or a2a_state and a2a_error.
+if not isinstance(_got, dict):
+    _outcome = "did not finish (errored or timed out): no answer"
+elif _got.get("a2a_state") or _got.get("error") or (_got.get("state") and _got.get("state") != "completed"):
+    _why = _got.get("a2a_error") or _got.get("error") or _got.get("text") or _got.get("a2a_state") or _got.get("state")
+    _outcome = "did not finish (errored or timed out): " + str(_why or "no reason given")[:300]
+else:
+    _outcome = "finished: " + str(_got.get("text") or "")[:300]
+
+_history = []
+for _t in task_data.get("fix_history") or []:
+    _history.append(_t)
+_history.append({"round": _n, "agent": _agent, "outcome": _outcome})
+result["fix_round"] = _n
+result["fix_history"] = _history
+_safe = _outcome.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+frappe.get_doc("Work Item", context_docname).add_comment("Comment", "<b>Testing Agent</b><br>Fix round " + str(_n) + " (" + _agent + ") " + _safe)

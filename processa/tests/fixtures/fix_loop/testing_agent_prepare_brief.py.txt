@@ -1,0 +1,25 @@
+# Software Development - build the brief the Testing Agent is delegated: the work item's description with its AC lines,
+# the pull request, and the app and branch the sandbox needs. Runs on the Work Item the pull request belongs to.
+import re
+
+_html = doc.description or ""
+_html = re.sub(r"<br\s*/?>|</p>|</li>|</div>|</h\d>", "\n", _html, flags=re.I)
+_text = re.sub(r"<[^>]+>", "", _html)
+for _a, _b in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"), ("&nbsp;", " "), ("&amp;", "&")):
+    _text = _text.replace(_a, _b)
+_text = re.sub(r"\n\s*\n+", "\n", _text).strip()
+
+result["work_item"] = doc.name
+result["pull_request"] = (doc.pr_link or "").strip()
+result["target_app"] = (doc.target_app or "").strip()
+result["git_branch"] = (doc.git_branch or "").strip()
+result["instruction"] = (
+    "Test the pull request " + result["pull_request"] + " for " + doc.name + ".\n\n"
+    "Acceptance criteria and notes from the Work Item:\n" + _text[:6000]
+)
+
+# A re-test after a fix round names the run it repeats, so the Testing Agent reuses that run's criteria, seeded data and specs.
+if int(task_data.get("fix_round") or 0) > 0:
+    _earlier = (frappe.db.get_value("Work Item", doc.name, "test_run") or "").strip()
+    if _earlier:
+        result["instruction"] += "\n\nRe-test of " + _earlier + ": reuse its criteria, seeded data and specs on the new commit."

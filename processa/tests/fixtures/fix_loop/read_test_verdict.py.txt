@@ -1,0 +1,94 @@
+# Software Development: read the Testing Agent's verdict for this Work Item and decide whether the coding agent gets a fix round.
+# fix_needed: a fix round runs. fix_exhausted: the rounds are used up and the assignee is told. Both stay false for a verdict that is
+# not Fail, that is not from this run, or for a Work Item no coding agent built.
+import re
+
+_LIMIT = 3
+_CODING = ["Dev Agent", "Frontend Agent", "Mobile App Agent"]
+
+
+def _id(text):
+    _m = re.match(r"^\s*(AC\s*\d+)", str(text or ""), re.I)
+    return re.sub(r"\s+", "", _m.group(1)).upper() if _m else str(text or "").strip()[:40].upper()
+
+
+def _esc(text):
+    return str(text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _link(label, url):
+    return '<a href="' + str(url).replace('"', "%22") + '">' + label + "</a>"
+
+
+_wi = context_docname
+_ta = frappe.get_all("A2A Task", filters={"caller_instance": instance.name, "bpmn_id": "Activity_TA_Delegate"}, fields=["name"], order_by="creation desc", limit_page_length=1)
+_task = _ta[0].name if _ta else ""
+_round = int(task_data.get("fix_round") or 0)
+_item = frappe.db.get_value("Work Item", _wi, ["test_verdict", "test_run", "orchestrator"], as_dict=True) or {}
+_verdict = (_item.get("test_verdict") or "Not tested") if _task and _item.get("test_run") == _task else "Error"
+
+result["fix_limit"] = _LIMIT
+result["fix_round"] = _round
+result["test_outcome"] = _verdict
+result["fix_needed"] = False
+result["fix_exhausted"] = False
+result["fix_agent"] = ""
+result["failed_criteria"] = []
+
+if _verdict == "Pass" and _round:
+    frappe.get_doc("Work Item", _wi).add_comment("Comment", "<b>Testing Agent</b><br>The criteria passed after " + str(_round) + (" fix round." if _round == 1 else " fix rounds."))
+elif _verdict == "Fail" and (task_data.get("orchestrator") or _item.get("orchestrator")):
+    _rows = frappe.get_all("Agent Delegation", filters={"reference_doctype": "Work Item", "reference_name": _wi, "worker_agent": ["in", _CODING]}, fields=["worker_agent"], order_by="creation desc", limit_page_length=1)
+    if not _rows:
+        frappe.get_doc("Work Item", _wi).add_comment("Comment", "<b>Testing Agent</b><br>Some criteria failed, but no Dev Agent, Frontend Agent or Mobile App Agent delegation was found for this Work Item, so no fix round started.")
+    else:
+        result["fix_agent"] = _rows[0].worker_agent
+        _answer = frappe.parse_json(frappe.db.get_value("A2A Task", _task, "result") or "{}") or {}
+        _inst = frappe.db.get_value("A2A Task", _task, "instance")
+        _links = {}
+        if _inst:
+            _up = frappe.get_all("Agent Sandbox Run", filters={"caller_instance": _inst, "action": "upload_videos"}, fields=["result"], order_by="creation desc", limit_page_length=1)
+            if _up and _up[0].result:
+                for _u in (frappe.parse_json(_up[0].result) or {}).get("uploads") or []:
+                    if _u.get("url"):
+                        _kind = "failed_video" if _u.get("attempt") == "failed" else (_u.get("kind") or "video")
+                        _links.setdefault(_id(_u.get("criterion")), {})[_kind] = _u["url"]
+        _failed = []
+        for _v in _answer.get("verdict") or []:
+            if _v.get("result") == "Fail":
+                _e = {
+                    "criterion": str(_v.get("criterion") or "")[:600],
+                    "failing_assertion": str(_v.get("failing_assertion") or "")[:1500],
+                    "failing_step": str(_v.get("failing_step") or "")[:300],
+                    "reason": str(_v.get("reason") or "")[:600],
+                }
+                _e.update(_links.get(_id(_v.get("criterion"))) or {})
+                _failed.append(_e)
+        result["failed_criteria"] = _failed
+        result["pr_comment_url"] = _answer.get("pr_comment_url") or ""
+        if _round < _LIMIT:
+            result["fix_needed"] = True
+        else:
+            result["fix_exhausted"] = True
+            _html = ["<b>Testing Agent: fix rounds used up</b>", "The coding agent had " + str(_LIMIT) + " fix rounds and these criteria still fail on the latest commit:", "<ul>"]
+            for _e in _failed:
+                _li = "<li>" + _esc(_e["criterion"][:300])
+                if _e["failing_assertion"]:
+                    _li += "<br>Failing assertion: " + _esc(_e["failing_assertion"][:400])
+                if _e["failing_step"]:
+                    _li += "<br>Failing step: " + _esc(_e["failing_step"])
+                _ev = []
+                for _k, _label in (("video", "video"), ("failed_video", "failed try video"), ("screenshot", "screenshot"), ("trace", "trace")):
+                    if _e.get(_k):
+                        _ev.append(_link(_label, _e[_k]))
+                if _ev:
+                    _li += "<br>Evidence: " + " | ".join(_ev)
+                _html.append(_li + "</li>")
+            _html.append("</ul><b>What was tried</b><ul>")
+            for _t in task_data.get("fix_history") or []:
+                _html.append("<li>Round " + str(_t.get("round")) + " (" + _esc(_t.get("agent")) + "): " + _esc(_t.get("outcome")) + "</li>")
+            _html.append("</ul>")
+            if result["pr_comment_url"]:
+                _html.append(_link("The last Testing Agent comment on the pull request", result["pr_comment_url"]) + "<br>")
+            _html.append("The process carries on to the reviewer.")
+            frappe.get_doc("Work Item", _wi).add_comment("Comment", "".join(_html))
