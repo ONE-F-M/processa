@@ -513,3 +513,6 @@ processa.patches.v1_0.testing_agent_reports_the_coding_agents_unit_tests #10-12-
 processa.patches.v1_0.testing_agent_routes_to_opus_only_when_hard #10-12-2026 the Testing Agent runs on Opus only for a pull request that is hard to test, retries on Opus only when Sonnet struggled, and both agents get an effort
 processa.patches.v1_0.testing_agent_flaky_spec_is_could_not_test #12-12-2026 a spec that failed once and passed on the rerun makes its criterion Could not test, and a flaky base spec no longer reads as also passing on the base
 processa.patches.v1_0.prepare_pr_comment_passes_failed_try_video #12-12-2026 the PR comment gets the failed try video link of a flaky criterion next to the passed try link
+processa.patches.v1_0.testing_agent_reads_tests_not_run #12-12-2026 the Testing Agent reports a coding-agent run with no matching test file as none matched, not as unreadable
+processa.patches.v1_0.dev_agent_result_reports_tests_not_run #12-12-2026 the Dev Agent A2A result reports a run with no matching test file as not run, not as passed
+processa.patches.v1_0.testing_agent_reads_given_when_then_criteria #12-12-2026 the Testing Agent numbers the Given/When/Then blocks under Acceptance Criteria and stops at the next heading, so Notes bullets are not criteria
