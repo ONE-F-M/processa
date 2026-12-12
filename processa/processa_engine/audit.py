@@ -77,10 +77,11 @@ def apply_bpmn_workflow_state(
 	doc_status_hint: str = "",
 	only_allow_role: str = "",
 	triggered_by: str = None,
+	migrating: bool = False,
 ) -> None:
 	"""Move a document to *target_state* the way frappe.model.workflow.apply_workflow does, for the apply_workflow service task.
 	Checks only_allow_role, the transition and self-approval; with no active Workflow it falls back to _apply_docstatus_directly.
-	*triggered_by* stands in for session.user when the engine runs in a background worker."""
+	*triggered_by* stands in for session.user in a worker; *migrating* skips mandatory and link checks."""
 	from frappe.model.workflow import get_workflow_name, get_workflow, has_approval_access
 	from frappe.model.docstatus import DocStatus
 
@@ -95,6 +96,9 @@ def apply_bpmn_workflow_state(
 			)
 
 	doc = frappe.get_doc(doctype, docname)
+	if migrating:
+		doc.flags.ignore_mandatory = True
+		doc.flags.ignore_links = True
 
 	# get_workflow raises when no Workflow is active, so check the name first.
 	workflow_name = get_workflow_name(doctype)
