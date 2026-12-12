@@ -132,7 +132,7 @@ def run_step(code, world, data):
 			"frappe": world.frappe,
 			"task_data": data,
 			"result": result,
-			"context_docname": "WI-1",
+			"context_docname": "ITEM-1",
 			"instance": SimpleNamespace(name="PI-1"),
 		},
 	)
@@ -141,7 +141,7 @@ def run_step(code, world, data):
 
 def process(world, verdicts, fixer=None, orchestrator=1):
 	"""Drive the loop as the map does. verdicts[i] is what the (i+1)th Testing Agent run decides."""
-	data = {"orchestrator": orchestrator, "work_item": "WI-1", "pull_request": world.item["pr_link"]}
+	data = {"orchestrator": orchestrator, "work_item": "ITEM-1", "pull_request": world.item["pr_link"]}
 	runs = fixes = 0
 	fixer = fixer or (lambda n: {"state": "completed", "text": "pushed a fix"})
 	while True:
@@ -244,7 +244,7 @@ class TestRounds(unittest.TestCase):
 		)
 		body = base64.b64decode(node.get("{http://spiffworkflow.org/bpmn/schema/1.0/core}emailBody")).decode()
 		doc = SimpleNamespace(
-			name="WI-1",
+			name="ITEM-1",
 			title="T",
 			test_verdict="Fail",
 			pr_reviewer_user="a@b",

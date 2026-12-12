@@ -258,7 +258,7 @@ class TestBrief(unittest.TestCase):
 	def brief(self, fix_round, test_run):
 		out = {}
 		item = SimpleNamespace(
-			name="WI-1",
+			name="ITEM-1",
 			description="<p>Acceptance criteria</p><p>AC1 x</p>",
 			pr_link="https://github.com/ONE-F-M/x/pull/7",
 			target_app="x",
