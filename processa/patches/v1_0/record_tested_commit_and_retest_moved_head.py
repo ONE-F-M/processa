@@ -5,6 +5,8 @@ Stored records change, each by exact-anchor replace, and a record that already h
 - Testing Agent: Prepare PR Comment: the commit the sandbox checked out (not the head read before the run) is shown short
   in the comment and passed on as tested_sha;
 - Testing Agent: Comment on the Work Item: shows it and writes it to Work Item.test_head_sha;
+- Set PR Link: a Work Item that gets a PR link and has no verdict is marked Not tested (the script writes with db.set_value,
+  which skips the Work Item controller);
 - Software Development: Compare Tested Commit (new): before Pending Review, compares the PR head with the tested commit;
 - the active Software Development map: Request Review leads to a github get_pull_request step, that script and a gateway.
   A moved head sends the process back to the Testing Agent brief once; an unreadable head sets Not tested and carries on."""
@@ -34,6 +36,12 @@ WI_NEW = '''    _sha = str(task_data.get("tested_sha") or task_data.get("head_sh
         _text += "<br>Tested commit: " + _sha[:8]
     frappe.get_doc("Work Item", _wi).add_comment("Comment", _text)
     frappe.db.set_value("Work Item", _wi, {"test_verdict": _overall, "test_run": context_docname, "test_head_sha": _sha})
+'''
+
+SET_PR_LINK = "Set PR Link"
+SET_OLD = '    frappe.db.set_value("Work Item", context_docname, "pr_link", pr_url)\n'
+SET_NEW = SET_OLD + '''    if not frappe.db.get_value("Work Item", context_docname, "test_verdict"):
+        frappe.db.set_value("Work Item", context_docname, "test_verdict", "Not tested")
 '''
 
 COMPARE = "Software Development: Compare Tested Commit"
@@ -111,6 +119,13 @@ def work_item_comment(script):
 	return script.replace(WI_OLD, WI_NEW)
 
 
+def set_pr_link(script):
+	"""The script marking a Work Item Not tested when it gets a PR link, or None when it does or is not the text this expects."""
+	if not script or "Not tested" in script or script.count(SET_OLD) != 1:
+		return None
+	return script.replace(SET_OLD, SET_NEW)
+
+
 def map_xml(xml):
 	"""The map with the head comparison before Pending Review, or None when it has it or is not the map this expects."""
 	anchors = (_FLOW_OLD, _PENDING_NODE, _PENDING_IN, _BRIEF_IN, _PLANE_END)
@@ -124,7 +139,7 @@ def map_xml(xml):
 
 
 def execute():
-	for name, change in ((COMMENT, prepare_pr_comment), (WORK_ITEM_COMMENT, work_item_comment)):
+	for name, change in ((COMMENT, prepare_pr_comment), (WORK_ITEM_COMMENT, work_item_comment), (SET_PR_LINK, set_pr_link)):
 		if frappe.db.exists("Server Script", name) and (new := change(frappe.db.get_value("Server Script", name, "script"))):
 			frappe.db.set_value("Server Script", name, "script", new)
 	_save_compare_script()

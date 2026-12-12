@@ -93,6 +93,36 @@ class TestTestedCommitInTheComments(unittest.TestCase):
 			self.assertIsNone(change("result = {}\n"))
 
 
+SET_PR_LINK_SCRIPT = """if pr_url:
+    frappe.db.set_value("Work Item", context_docname, "pr_link", pr_url)
+    import re
+
+    _m = re.match(r"https?://github\\.com/([^/\\s]+)/([^/\\s]+?)(?:\\.git)?/pull/\\d+", pr_url)
+"""
+
+
+class TestSetPrLink(unittest.TestCase):
+	def run_set(self, verdict):
+		frappe = MagicMock()
+		frappe.db.get_value.return_value = verdict
+		run_script(p.set_pr_link(SET_PR_LINK_SCRIPT), {}, frappe=frappe, pr_url="https://github.com/ONE-F-M/one_fm/pull/9", context_docname="WI-1")
+		return frappe
+
+	def test_a_new_pr_link_with_no_verdict_marks_the_work_item_not_tested(self):
+		frappe = self.run_set("")
+		frappe.db.set_value.assert_any_call("Work Item", "WI-1", "test_verdict", "Not tested")
+
+	def test_an_existing_verdict_is_kept(self):
+		frappe = self.run_set("Pass")
+		self.assertEqual([c.args[2] for c in frappe.db.set_value.call_args_list], ["pr_link"])
+
+	def test_the_script_is_patched_once_and_an_unexpected_script_is_left_alone(self):
+		new = p.set_pr_link(SET_PR_LINK_SCRIPT)
+		compile(new, "script", "exec")
+		self.assertIsNone(p.set_pr_link(new))
+		self.assertIsNone(p.set_pr_link("if pr_url:\n    pass\n"))
+
+
 class TestCompareTestedCommit(unittest.TestCase):
 	def compare(self, head, tested, **task):
 		frappe = MagicMock()
