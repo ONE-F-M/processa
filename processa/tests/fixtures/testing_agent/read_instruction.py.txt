@@ -1,0 +1,140 @@
+# Testing Agent - read the A2A Task's instruction and fix the values the later steps share.
+import re
+
+if context_doctype != "A2A Task" or not context_docname:
+    frappe.throw("Testing Agent: expected an A2A Task as this instance's context, got " + str(context_doctype) + " " + str(context_docname))
+payload = frappe.parse_json(doc.request_payload or "{}") or {}
+instruction = (payload.get("instruction") or "").strip()
+if not instruction:
+    frappe.throw("Testing Agent: A2A Task " + str(context_docname) + " has no instruction in its request_payload to work from.")
+
+pr_url = (payload.get("pr_url") or payload.get("pull_request") or "").strip()
+_m = re.match(r"https?://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)", pr_url)
+pr_number = (str(payload.get("pr_number") or "") or (_m.group(3) if _m else "")).strip()
+if not pr_number.isdigit():
+    frappe.throw("Testing Agent: the instruction names no pull request number (pr_number, or a github.com pull request URL).")
+work_item = (payload.get("work_item") or "").strip()
+target_app = (payload.get("target_app") or "").strip()
+if not target_app and work_item:
+    target_app = (frappe.db.get_value("Work Item", work_item, "git_repo") or "").strip() if frappe.get_meta("Work Item").has_field("git_repo") else ""
+
+# One criterion per AC block: the "AC<n>" line plus the Given/When/Then lines under it, in the reporter's words.
+criteria = []
+_current = None
+for _line in (l.strip() for l in instruction.splitlines()):
+    if re.match(r"^AC\s*\d+\b(?!\.\d)", _line, re.I):
+        _current = [_line]
+        criteria.append(_current)
+    elif _current is not None and re.match(r"^(Given|When|Then|And)\b", _line, re.I):
+        _current.append(_line)
+    elif not _line:
+        _current = None
+criteria = [" | ".join(c) for c in criteria]
+
+# The criteria are the Work Item's own: same count, same order, same wording. The orchestrator's list above is used only when the
+# Work Item has none of its own (free text), and then the run is marked "derived". Both go on the run before any spec is written.
+_AC = re.compile(r"^\s*(?:[-*•]\s*)?\**AC\s*\d+\**\s*(?:[:)\-]|\.(?!\d))\s*(.+?)\s*$", re.I)
+_ITEM = re.compile(r"^(\s*)(?:[-*•]|\d+[.)])\s+(.+?)\s*$")
+_SUB = re.compile(r"^\s*(?:AC\s*\d+\.\d+|\d+\.\d+|\(?[a-z][.)]\s|(?:Given|When|Then|And)\b)", re.I)
+_SUBID = re.compile(r"^(?:AC\s*\d+\.\d+|\d+\.\d+|\(?[a-z][.)])\s*[:\-]?\s*", re.I)
+
+
+def _own_criteria(_html):
+    _html = re.sub(r"<br\s*/?>|</p>|</div>|</h\d>", "\n", _html or "", flags=re.I)
+    _depth = 0
+    _parts = []
+    for _t in re.split(r"(</?(?:ul|ol|li)\b[^>]*>)", _html, flags=re.I):
+        _n = _t.lower()
+        if _n.startswith("<ul") or _n.startswith("<ol"):
+            _depth += 1
+        elif _n.startswith("</ul") or _n.startswith("</ol"):
+            _depth = max(0, _depth - 1)
+        elif _n.startswith("<li"):
+            _parts.append("\n" + "  " * max(0, _depth - 1) + "- ")
+        elif _n.startswith("</li"):
+            _parts.append("\n")
+        else:
+            _parts.append(_t)
+    _text = re.sub(r"<[^>]+>", "", "".join(_parts))
+    for _a, _b in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"), ("&nbsp;", " "), ("&amp;", "&")):
+        _text = _text.replace(_a, _b)
+    _lines = _text.split("\n")
+    _numbered = [_l for _l in _lines if _AC.match(_l)]
+    _base = 0
+    if not _numbered:
+        _head = [_i for _i, _l in enumerate(_lines) if re.search(r"acceptance criteria", _l, re.I) and not _ITEM.match(_l)]
+        if not _head:
+            return []
+        _lines = _lines[_head[0] + 1:]
+        _items = [len(_ITEM.match(_l).group(1)) for _l in _lines if _ITEM.match(_l)]
+        _base = min(_items) if _items else 0
+    _found = []
+    for _l in _lines:
+        _s = _l.strip()
+        _m = _AC.match(_l) if _numbered else _ITEM.match(_l)
+        if _m and (_numbered or len(_m.group(1)) <= _base):
+            _found.append([(_m.group(1) if _numbered else _m.group(2)).strip()])
+        elif not _s:
+            if _numbered:
+                _found.append(None)
+        elif _found and _found[-1] is not None and (_SUB.match(_l) or _ITEM.match(_l)):
+            _found[-1].append(_ITEM.match(_l).group(2).strip() if _ITEM.match(_l) else _s)
+        elif not _numbered and _found:
+            break
+    _out = []
+    for _c in [_x for _x in _found if _x]:
+        _n = len(_out) + 1
+        _entry = "AC" + str(_n) + " " + _c[0]
+        _k = 0
+        for _sub in _c[1:]:
+            if re.match(r"^(Given|When|Then|And)\b", _sub, re.I):
+                _entry += " | " + _sub
+            else:
+                _k += 1
+                _entry += " | AC" + str(_n) + "." + str(_k) + " " + _SUBID.sub("", _sub)
+        _out.append(_entry)
+    return _out
+
+
+_own = _own_criteria(frappe.db.get_value("Work Item", work_item, "description") if work_item else "")
+_asked = len(criteria)
+criteria_source = "instruction"
+if _own:
+    criteria = _own
+    criteria_source = "work_item"
+elif work_item:
+    criteria_source = "derived"
+result["criteria_source"] = criteria_source
+result["criteria_check"] = {"work_item_count": len(_own), "orchestrator_count": _asked, "mismatch": bool(_own) and len(_own) != _asked}
+# The Work Item's own words, for the step that numbers the criteria when the instruction has no AC lines.
+_wi_text = ""
+if work_item:
+    _wi_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", frappe.db.get_value("Work Item", work_item, "description") or "")).strip()[:6000]
+result["work_item_text"] = _wi_text
+result["escalated"] = False
+# Publishing (the PR comment and the Work Item comment) is on unless the request says otherwise: payload "publish": false, or a line "Publish: off".
+_pub = payload.get("publish")
+if _pub is None:
+    _pm = re.search(r"^\s*publish\s*[:=]\s*(\w+)", instruction, re.I | re.M)
+    _pub = _pm.group(1) if _pm else True
+result["publish"] = str(_pub).strip().lower() not in ("false", "no", "off", "0", "none")
+# An eval must never post to GitHub or change a Work Item, whatever the request says.
+if (frappe.flags.get("eval_origin") or {}).get("eval_run"):
+    result["publish"] = False
+result["pr_url"] = pr_url
+result["pr_number"] = int(pr_number)
+result["head_sha"] = (payload.get("head_sha") or "").strip()
+result["work_item"] = work_item
+result["target_app"] = target_app
+result["work_item_description"] = instruction[:1000]
+result["criteria"] = criteria
+result["criteria_count"] = len(criteria)
+result["run_id"] = "ta-" + re.sub(r"[^A-Za-z0-9]", "", str(context_docname))[-24:]
+# No password lives in process data: it would be copied into the activity log and the saved workflow state. Processa derives
+# it from the run id when prepare_site is dispatched, and can derive the same one again for the spec steps.
+result["instruction"] = (
+    "Work Item: " + work_item + "\nPull request: " + pr_url + " (#" + pr_number + ")\n"
+    + ("Criteria:\n" + "\n".join(criteria) + "\n\n" if criteria else "No AC lines were given: number the criteria from the Work Item.\n\n")
+    + instruction
+)
+result["needs_tools"] = False
