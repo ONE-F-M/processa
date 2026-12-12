@@ -125,7 +125,7 @@ class TestPatches(unittest.TestCase):
 			("Server Script", p.READ_INSTRUCTION, "script"): STAGED_READ,
 			("Server Script", p.COMMENT, "script"): STAGED_COMMENT,
 		}
-		with patch.object(earlier, "frappe") as frappe:
+		with patch.object(p, "frappe") as frappe:
 			frappe.db.exists.return_value = True
 			frappe.db.get_value.side_effect = lambda doctype, name, field: store[(doctype, name, field)]
 			p.execute()

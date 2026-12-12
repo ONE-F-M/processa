@@ -9,11 +9,12 @@ Two stored Server Scripts change, each by exact-anchor replace:
 
 A script is left alone when it already has the change or does not have the lines the change goes on."""
 
+import frappe
+
 from processa.patches.v1_0.testing_agent_criteria_are_the_work_items_own import (
 	COMMENT,
 	COMMENT_ADD,
 	READ_INSTRUCTION,
-	_save,
 )
 
 READ_OLD = '''_own = _own_criteria(frappe.db.get_value("Work Item", work_item, "description") if work_item else "")
@@ -91,5 +92,6 @@ def pr_comment(script):
 
 
 def execute():
-	_save("Server Script", READ_INSTRUCTION, "script", read_instruction)
-	_save("Server Script", COMMENT, "script", pr_comment)
+	for name, change in ((READ_INSTRUCTION, read_instruction), (COMMENT, pr_comment)):
+		if frappe.db.exists("Server Script", name) and (new := change(frappe.db.get_value("Server Script", name, "script"))):
+			frappe.db.set_value("Server Script", name, "script", new)
