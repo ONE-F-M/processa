@@ -517,3 +517,4 @@ processa.patches.v1_0.testing_agent_reads_tests_not_run #12-12-2026 the Testing 
 processa.patches.v1_0.dev_agent_result_reports_tests_not_run #12-12-2026 the Dev Agent A2A result reports a run with no matching test file as not run, not as passed
 processa.patches.v1_0.testing_agent_reads_given_when_then_criteria #12-12-2026 the Testing Agent numbers the Given/When/Then blocks under Acceptance Criteria and stops at the next heading, so Notes bullets are not criteria
 processa.patches.v1_0.record_tested_commit_and_retest_moved_head #10-12-2026 the Work Item records the tested commit, the comments show it short, and the Software Development map compares the PR head with it before Pending Review and tests again once when it moved
+processa.patches.v1_0.testing_agent_failed_criteria_carry_screenshot_and_trace #12-12-2026 a failed criterion carries its failing step, screenshot and trace into the PR comment, and the map skips the upload when no spec ran
