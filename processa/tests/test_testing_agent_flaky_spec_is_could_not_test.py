@@ -5,10 +5,11 @@ import json
 import os
 import unittest
 from types import SimpleNamespace
+from typing import ClassVar
 from unittest.mock import patch
 
 from processa.patches.v1_0 import prepare_pr_comment_passes_failed_try_video as comment_patch
-from processa.patches.v1_0 import testing_agent_flaky_spec_is_could_not_test as verdict_patch
+from processa.patches.v1_0 import testing_agent_counts_a_flaky_spec_as_not_tested as verdict_patch
 from processa.processa_connectors.operations import github as gh
 
 HERE = os.path.join(os.path.dirname(__file__), "fixtures", "testing_agent")
@@ -51,7 +52,12 @@ def decide(script, head, base=None, criteria=CRITERIA):
 	if base is not None:
 		runs["run_specs_on_base"] = {"results": base}
 	result = {}
-	env = {"instance": SimpleNamespace(name="i"), "frappe": FakeFrappe(runs), "task_data": {"criteria": criteria}, "result": result}
+	env = {
+		"instance": SimpleNamespace(name="i"),
+		"frappe": FakeFrappe(runs),
+		"task_data": {"criteria": criteria},
+		"result": result,
+	}
 	exec(script, env)
 	return result
 
@@ -99,7 +105,9 @@ class TestVerdict(unittest.TestCase):
 	def test_a_spec_that_is_flaky_on_the_base_is_not_also_passing_on_the_base(self):
 		head, base = [spec("AC1", "passed")], [spec("AC1", "flaky")]
 		self.assertEqual(row(decide(VERDICT, head, base, CRITERIA[:1]), "AC1")["result"], "Pass")
-		self.assertEqual(row(decide(VERDICT_LIVE, head, base, CRITERIA[:1]), "AC1")["result"], "Could not test")
+		self.assertEqual(
+			row(decide(VERDICT_LIVE, head, base, CRITERIA[:1]), "AC1")["result"], "Could not test"
+		)
 
 	def test_a_spec_that_passes_on_the_base_is_still_not_proof_of_the_change(self):
 		out = decide(VERDICT, [spec("AC1", "passed")], [spec("AC1", "passed")], CRITERIA[:1])
@@ -114,7 +122,12 @@ class TestComment(unittest.TestCase):
 	def run_script(self, script, uploads, verdict):
 		result = {}
 		runs = {"upload_videos": {"uploads": uploads}}
-		env = {"instance": SimpleNamespace(name="i"), "frappe": FakeFrappe(runs), "task_data": {"verdict": verdict}, "result": result}
+		env = {
+			"instance": SimpleNamespace(name="i"),
+			"frappe": FakeFrappe(runs),
+			"task_data": {"verdict": verdict},
+			"result": result,
+		}
 		exec(script, env)
 		return json.loads(result["comment_verdict_json"]), result
 
@@ -127,7 +140,9 @@ class TestComment(unittest.TestCase):
 			{"criterion": "AC1", "url": "https://x/passed"},
 			{"criterion": "AC1", "url": "https://x/failed", "attempt": "failed"},
 		]
-		rows, result = self.run_script(COMMENT, uploads, [{"criterion": "AC1 x", "result": "Could not test", "reason": "r"}])
+		rows, result = self.run_script(
+			COMMENT, uploads, [{"criterion": "AC1 x", "result": "Could not test", "reason": "r"}]
+		)
 		self.assertEqual(rows[0]["video_url"], "https://x/passed")
 		self.assertEqual(rows[0]["failed_video_url"], "https://x/failed")
 		self.assertEqual(result["videos_linked"], 1)
@@ -135,16 +150,23 @@ class TestComment(unittest.TestCase):
 	def test_a_run_without_a_failed_try_is_built_as_before(self):
 		uploads = [{"criterion": "AC1", "url": "https://x/passed"}]
 		verdict = [{"criterion": "AC1 x", "result": "Pass", "reason": "ok"}]
-		self.assertEqual(self.run_script(COMMENT, uploads, verdict), self.run_script(COMMENT_LIVE, uploads, verdict))
+		self.assertEqual(
+			self.run_script(COMMENT, uploads, verdict), self.run_script(COMMENT_LIVE, uploads, verdict)
+		)
 
 	def test_the_stored_script_lets_the_failed_try_overwrite_the_passed_one(self):
-		uploads = [{"criterion": "AC1", "url": "https://x/passed"}, {"criterion": "AC1", "url": "https://x/failed", "attempt": "failed"}]
-		rows, _ = self.run_script(COMMENT_LIVE, uploads, [{"criterion": "AC1 x", "result": "Could not test", "reason": "r"}])
+		uploads = [
+			{"criterion": "AC1", "url": "https://x/passed"},
+			{"criterion": "AC1", "url": "https://x/failed", "attempt": "failed"},
+		]
+		rows, _ = self.run_script(
+			COMMENT_LIVE, uploads, [{"criterion": "AC1 x", "result": "Could not test", "reason": "r"}]
+		)
 		self.assertEqual(rows[0]["video_url"], "https://x/failed")
 
 
 class TestRender(unittest.TestCase):
-	FLAKY = {
+	FLAKY: ClassVar[dict] = {
 		"criterion": "AC1 Given a, When b, Then c",
 		"result": "Could not test",
 		"evidence": "Failed once, passed on the rerun.",
@@ -173,11 +195,18 @@ class TestPatch(unittest.TestCase):
 		return frappe.db
 
 	def test_each_stores_its_patched_script(self):
-		self.run_patch(verdict_patch, VERDICT_LIVE).set_value.assert_called_once_with("Server Script", verdict_patch.NAME, "script", VERDICT)
-		self.run_patch(comment_patch, COMMENT_LIVE).set_value.assert_called_once_with("Server Script", comment_patch.NAME, "script", COMMENT)
+		self.run_patch(verdict_patch, VERDICT_LIVE).set_value.assert_called_once_with(
+			"Server Script", verdict_patch.NAME, "script", VERDICT
+		)
+		self.run_patch(comment_patch, COMMENT_LIVE).set_value.assert_called_once_with(
+			"Server Script", comment_patch.NAME, "script", COMMENT
+		)
 
 	def test_running_twice_or_on_a_missing_or_hand_edited_script_changes_nothing(self):
-		for module, patched, live in ((verdict_patch, VERDICT, VERDICT_LIVE), (comment_patch, COMMENT, COMMENT_LIVE)):
+		for module, patched, live in (
+			(verdict_patch, VERDICT, VERDICT_LIVE),
+			(comment_patch, COMMENT, COMMENT_LIVE),
+		):
 			edited = live.replace(module.EDITS[0][0], "# edited\n")
 			for stored in (patched, None, edited):
 				self.run_patch(module, stored).set_value.assert_not_called()
