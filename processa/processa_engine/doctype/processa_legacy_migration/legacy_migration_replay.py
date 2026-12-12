@@ -547,7 +547,7 @@ def _old_variables(old_wf) -> dict:
 
 
 def _spec_workflow(spec: dict):
-	return bpmn_engine.get_serializer().deserialize_json(json.dumps(spec))
+	return bpmn_engine.get_serializer().deserialize_json(json.dumps(bpmn_engine.to_current_format(spec)))
 
 
 def _element_ids(wf) -> set:

@@ -55,8 +55,10 @@ from processa.processa_engine.engine.script_engine import (
 from processa.processa_engine.engine.serializer import (
 	create_workflow,
 	get_serializer,
+	migrate_state,
 	restore_workflow,
 	serialize_workflow,
+	to_current_format,
 )
 
 __all__ = [
@@ -97,6 +99,7 @@ __all__ = [
 	"get_task_display_name",
 	"get_task_type_label",
 	"json_safe_doc_fields",
+	"migrate_state",
 	"notify_adhoc_activation",
 	"parse_bpmn",
 	"refresh_context_doc",
@@ -105,4 +108,5 @@ __all__ = [
 	"send_message",
 	"serialize_workflow",
 	"spiff_patches",
+	"to_current_format",
 ]
