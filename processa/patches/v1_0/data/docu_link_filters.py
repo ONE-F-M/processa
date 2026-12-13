@@ -53,7 +53,7 @@ def filter_problems(label, target, raw):
 	problems = []
 	number = 0
 	for row in rows:
-		number += 1
+		number = number + 1
 		where = "'" + label + "' filter " + str(number) + ": "
 		if not isinstance(row, list) or len(row) != 4:
 			problems.append(where + "write it as [DocType, fieldname, operator, value].")
@@ -140,7 +140,9 @@ else:
 	problems = []
 	for change in changes:
 		label = change.get("fieldname") or "?"
-		problems += filter_problems(label, (change.get("options") or "").strip(), change.get("link_filters"))
+		problems = problems + filter_problems(
+			label, (change.get("options") or "").strip(), change.get("link_filters")
+		)
 	if problems:
 		frappe.throw("<br>".join(problems))
 	if confirm:
