@@ -179,6 +179,19 @@ class TestRetryFailedStep(InstanceControlTestCase):
 		)
 		self.assertEqual(_actions(instance.name, "Retried"), 1)
 
+	def test_a_retry_releases_a_stuck_engine_gate(self):
+		instance = self._errored()
+		frappe.db.set_value("BPMN Process Instance", instance.name, "engine_in_progress", 1)
+		_set_script('result["quotient"] = 1 / 1')
+
+		instances.retry_failed_step(instance.name, reason="script fixed")
+
+		instance.reload()
+		self.assertEqual(instance.status, "Active")
+		self.assertEqual(int(instance.engine_in_progress or 0), 0)
+		gate = frappe.db.get_value("BPMN Process Instance", instance.name, "engine_in_progress")
+		self.assertEqual(int(gate or 0), 0)
+
 	def test_a_still_broken_script_stays_errored_under_a_new_reference(self):
 		instance = self._errored()
 		before = _actions(instance.name, "Errored")

@@ -60,6 +60,47 @@ class TestRuntimeFailureHandling(FrappeTestCase):
 		self.assertEqual(kwargs.get("action"), "Errored")
 		self.assertEqual(kwargs["data"]["reference_id"], ref_id)
 
+	def test_record_runtime_failure_releases_the_engine_gate_in_the_database(self):
+		inst = self._make_instance()
+		inst.engine_in_progress = 1
+		inst.db_insert()
+		with patch.object(frappe.db, "commit"), \
+			patch("processa.processa_engine.runtime.failures.log_task"), \
+			patch.object(frappe, "log_error") as m_err:
+			try:
+				raise ValueError("boom")
+			except Exception:
+				ref_id = record_runtime_failure(inst, phase="advance")
+
+		status, gate = frappe.db.get_value(
+			"BPMN Process Instance", inst.name, ["status", "engine_in_progress"]
+		)
+		self.assertEqual(status, "Errored")
+		self.assertEqual(int(gate or 0), 0)
+		self.assertRegex(ref_id, r"^[0-9A-F]{12}$")
+		self.assertIn(ref_id, m_err.call_args.kwargs["title"])
+
+	def test_record_runtime_failure_clears_the_gate_before_it_commits(self):
+		inst = self._make_instance()
+		inst.engine_in_progress = 1
+		calls = []
+		with patch.object(frappe.db, "set_value", side_effect=lambda *a, **k: calls.append(("set", a, k))), \
+			patch.object(frappe.db, "commit", side_effect=lambda: calls.append(("commit",))), \
+			patch("processa.processa_engine.runtime.failures.log_task"):
+			try:
+				raise ValueError("boom")
+			except Exception:
+				record_runtime_failure(inst, phase="advance")
+
+		gate_write = (
+			"set",
+			("BPMN Process Instance", inst.name, "engine_in_progress", 0),
+			{"update_modified": False},
+		)
+		self.assertIn(gate_write, calls)
+		self.assertLess(calls.index(gate_write), calls.index(("commit",)))
+		self.assertEqual(inst.engine_in_progress, 0)
+
 	def test_record_runtime_failure_writes_admin_error_log(self):
 		inst = self._make_instance()
 		with patch.object(frappe.db, "set_value"), \
