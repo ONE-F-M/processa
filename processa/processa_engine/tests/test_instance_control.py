@@ -196,7 +196,9 @@ class TestRetryFailedStep(InstanceControlTestCase):
 			# What every engine pass ends with: persist_workflow's db_update writes the in-memory fields back.
 			doc.db_update()
 
-		with patch("processa.processa_engine.runtime.advance._run_from_saved_state", side_effect=run_and_save):
+		with patch(
+			"processa.processa_engine.runtime.advance._run_from_saved_state", side_effect=run_and_save
+		):
 			instances.retry_failed_step(instance.name, reason="script fixed")
 
 		status, gate = frappe.db.get_value(
