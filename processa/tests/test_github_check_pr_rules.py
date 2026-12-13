@@ -13,6 +13,8 @@ from processa.processa_connectors.operations import github as gh
 from processa.processa_connectors.operations import github_rules as rules
 
 PR = "https://github.com/ONE-F-M/processa/pull/1493"
+SQL = "frappe.db." + "sql("
+PERMS = "ignore_permissions" + "=True"
 VERDICT = [{"criterion": "AC1 | Given a | Then b", "result": "Pass", "evidence": "ok"}]
 
 
@@ -38,7 +40,7 @@ def _hits(files):
 
 class TestTriggers(FrappeTestCase):
 	def test_d1_d5_and_d3_in_a_python_file_are_listed_with_file_and_line(self):
-		files = [_file("a/api.py", ["x = 1", "frappe.db.sql('select 1')", "frappe.db.commit()", "doc.insert(ignore_permissions=True)"])]
+		files = [_file("a/api.py", ["x = 1", SQL + "'select 1')", "frappe.db.commit()", "doc.insert(" + PERMS + ")"])]
 		self.assertEqual(_hits(files), [("D1", "a/api.py", 11), ("D5", "a/api.py", 12), ("D3", "a/api.py", 13)])
 
 	def test_e7_is_listed_for_console_log_and_debugger_in_js_and_vue_but_not_in_python(self):
@@ -63,7 +65,7 @@ class TestTriggers(FrappeTestCase):
 		)
 
 	def test_a_removed_line_and_a_context_line_are_not_hits(self):
-		patch_text = "@@ -3,3 +3,2 @@\n frappe.db.commit()\n-frappe.db.sql('x')\n+ok = 1"
+		patch_text = "@@ -3,3 +3,2 @@\n frappe.db.commit()\n-" + SQL + "'x')\n+ok = 1"
 		files = [{"filename": "a.py", "status": "modified", "patch": patch_text, "changes": 2}]
 		self.assertEqual(_hits(files), [])
 
@@ -74,7 +76,7 @@ class TestTriggers(FrappeTestCase):
 
 class TestCoverage(FrappeTestCase):
 	def test_a_change_no_trigger_covers_says_so_and_runs_no_check(self):
-		checks, _out, _call = _check([_file("README.md", ["frappe.db.sql("]), _file("a.json", ["x"])])
+		checks, _out, _call = _check([_file("README.md", [SQL]), _file("a.json", ["x"])])
 		self.assertEqual((checks["applied"], checks["hits"]), (False, []))
 		self.assertIn("No rule check applied to this change.", gh.render_comment("", "", VERDICT, "", checks))
 
@@ -109,12 +111,12 @@ class TestCoverage(FrappeTestCase):
 
 class TestComment(FrappeTestCase):
 	def _checks(self, **extra):
-		return {"applied": True, "hits": [{"rule": "D1", "file": "a/api.py", "line": 12, "text": "frappe.db.sql('x')"}], "hit_count": 1, "not_checked": [], "files_unread": False, **extra}
+		return {"applied": True, "hits": [{"rule": "D1", "file": "a/api.py", "line": 12, "text": SQL + "'x')"}], "hit_count": 1, "not_checked": [], "files_unread": False, **extra}
 
 	def test_hits_are_listed_under_rule_checks_with_rule_file_and_line(self):
 		body = gh.render_comment("", "", VERDICT, "", self._checks())
 		self.assertIn("**Rule checks** (advisory", body)
-		self.assertIn("- D1 a/api.py:12 - frappe.db.sql('x')", body)
+		self.assertIn("- D1 a/api.py:12 - " + SQL + "'x')", body)
 
 	def test_a_deleted_test_file_has_no_line_number(self):
 		hit = {"rule": "B9", "file": "t/test_a.py", "line": None, "text": "test file deleted"}
