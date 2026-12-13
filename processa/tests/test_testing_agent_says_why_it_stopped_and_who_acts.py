@@ -408,5 +408,163 @@ class TestPatch(unittest.TestCase):
 			approve.assert_not_called()
 
 
+class RunRecords:
+	"""Fake AI Agent Run and Agent Sandbox Run rows, answering get_all as the database would."""
+
+	def __init__(self, ai=(), sandbox=(), head=None, base=None):
+		self.ai, self.sandbox, self.head, self.base = list(ai), list(sandbox), head, base
+		self.frappe = MagicMock()
+		self.frappe.parse_json = json.loads
+		self.frappe.get_all.side_effect = self.get_all
+		self.frappe.db.get_value.return_value = "inst-1"
+
+	def get_all(self, doctype, filters=None, **kwargs):
+		filters = filters or {}
+		if doctype == "AI Agent Run":
+			checker = filters.get("bpmn_id") == "assertion_checker"
+			return [
+				r
+				for r in self.ai
+				if (r.bpmn_id == "assertion_checker") == checker and (checker or r.status == "Error")
+			]
+		action = filters.get("action")
+		spec_results = {"run_specs": self.head, "run_specs_on_base": self.base}
+		if action:
+			return (
+				[row(result=json.dumps({"results": spec_results[action]}))]
+				if spec_results.get(action)
+				else []
+			)
+		return self.sandbox
+
+	def verdict(self):
+		env = {
+			"frappe": self.frappe,
+			"instance": row(name="inst-1"),
+			"result": {},
+			"task_data": {
+				"criteria": ["AC1 Open the page"],
+				"criteria_triage": [{"id": "AC1", "label": "ui", "reason": ""}],
+			},
+		}
+		with patch.object(stop_reason, "frappe", self.frappe):
+			exec(patched("Testing Agent: Compute Verdict"), env)
+		return env["result"]["verdict"][0]
+
+	def no_report(self, label="Testing Agent"):
+		with patch.object(stop_reason, "frappe", self.frappe):
+			return stop_reason.no_report_text("A2A-1", label)
+
+
+def ai_error(code, message="", step="test_sonnet"):
+	return row(
+		status="Error", error_code=code, error_message=message, bpmn_label="", bpmn_id=step, final_output=""
+	)
+
+
+def checker_rejecting(criterion):
+	return row(
+		status="Success",
+		error_code=None,
+		error_message=None,
+		bpmn_label="",
+		bpmn_id="assertion_checker",
+		final_output=f"REJECTED | {criterion}: x | too vague",
+	)
+
+
+def sandbox_row(action, state="completed", error=""):
+	return row(action=action, state=state, error_message=error)
+
+
+SETUP = [sandbox_row("prepare_site"), sandbox_row("checkout_pr_head")]
+SPEC = [*SETUP, sandbox_row("write_spec")]
+
+
+class TestFromRunRecords(unittest.TestCase):
+	"""One run per reason_detail, from the rows the sandbox and the engine leave behind to the verdict entry."""
+
+	def detail(self, records):
+		entry = records.verdict()
+		self.assertEqual((entry["result"], entry["reason_kind"]), ("Could not test", "agent_failure"))
+		return entry["reason_detail"]
+
+	def test_the_tool_call_limit_was_reached(self):
+		self.assertEqual(
+			self.detail(RunRecords(ai=[ai_error("TURN_CAP_REACHED")], sandbox=SPEC)),
+			"tool-call limit reached",
+		)
+
+	def test_the_model_timed_out(self):
+		self.assertEqual(self.detail(RunRecords(ai=[ai_error("TIMEOUT")], sandbox=SPEC)), "model timed out")
+
+	def test_the_assertion_checker_rejected_the_assertions_three_times(self):
+		checker = [checker_rejecting("AC1")] * 3
+		self.assertEqual(
+			self.detail(RunRecords(ai=checker, sandbox=SETUP)), "assertions rejected three times"
+		)
+
+	def test_the_sandbox_container_was_lost(self):
+		self.assertEqual(
+			self.detail(RunRecords(sandbox=[*SETUP, sandbox_row("write_spec", "stale")])),
+			"sandbox container lost",
+		)
+		self.assertEqual(
+			self.detail(RunRecords(sandbox=[*SETUP, sandbox_row("run_specs", "timed_out")])),
+			"sandbox container lost",
+		)
+
+	def test_no_spec_was_written(self):
+		self.assertEqual(self.detail(RunRecords(sandbox=SETUP)), "no spec written")
+
+	def test_the_spec_also_passes_on_the_base(self):
+		passed = [{"criterion": "AC1", "status": "passed"}]
+		self.assertEqual(
+			self.detail(RunRecords(sandbox=SPEC, head=passed, base=passed)), "spec also passes on the base"
+		)
+
+	def test_a_stop_outside_the_list_is_other_with_the_raw_message(self):
+		message = "write_spec failed twice in a row with the same error: test.setTimeout(240000) is longer than the 90000 ms a spec may take."
+		records = RunRecords(ai=[ai_error("REPEATED_TOOL_ERROR", message)], sandbox=SPEC)
+		entry = records.verdict()
+		self.assertEqual(entry["reason_detail"], "other")
+		self.assertIn("setTimeout(240000)", entry["reason"])
+
+	def test_a_failed_prepare_site_is_environment_with_the_error_from_its_row(self):
+		records = RunRecords(
+			sandbox=[sandbox_row("prepare_site", "failed", "bench build failed: out of memory")]
+		)
+		entry = records.verdict()
+		self.assertEqual((entry["reason_kind"], "reason_detail" in entry), ("environment", False))
+		self.assertIn("out of memory", entry["reason"])
+
+	def test_a_prepare_site_that_failed_and_was_retried_to_success_is_not_environment(self):
+		retried = [
+			sandbox_row("prepare_site", "failed", "flaky"),
+			sandbox_row("prepare_site"),
+			sandbox_row("checkout_pr_head"),
+		]
+		self.assertEqual(self.detail(RunRecords(sandbox=retried)), "no spec written")
+
+	def test_a_failed_checkout_after_a_good_prepare_site_is_environment(self):
+		failed = [sandbox_row("prepare_site"), sandbox_row("checkout_pr_head", "failed", "migrate failed")]
+		entry = RunRecords(sandbox=failed).verdict()
+		self.assertEqual(entry["reason_kind"], "environment")
+		self.assertIn("migrate failed", entry["reason"])
+
+	def test_the_no_report_text_comes_from_the_same_rows(self):
+		text = RunRecords(ai=[ai_error("TURN_CAP_REACHED")], sandbox=SPEC).no_report()
+		self.assertEqual(
+			text,
+			"The Testing Agent stopped after write_spec: the agent used all its tool calls before it finished.",
+		)
+		self.assertNotIn(FALLBACK, text)
+
+	def test_a_run_with_no_rows_at_all_says_the_records_could_not_be_read(self):
+		self.assertEqual(
+			RunRecords().no_report("Dev Agent"), "The run records could not be read. Run id: inst-1."
+		)
+
+
 if __name__ == "__main__":
 	unittest.main()
