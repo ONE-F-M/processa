@@ -2,8 +2,6 @@
 # For license information, please see license.txt
 """Docu handles a field change Customize Form refuses instead of losing the whole save behind it."""
 
-import json
-
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.tests.utils import FrappeTestCase
@@ -75,7 +73,8 @@ def _custom_ir(fieldtype: str, options: str = "") -> str:
 	field = {"fieldname": RESIDENCY, "label": "Company Residency", "fieldtype": fieldtype}
 	if options:
 		field["options"] = options
-	return frappe.as_json({"doctype_name": CUSTOM_DT, "fields": [{"fieldname": "title", "label": "Title", "fieldtype": "Data"}, field]})
+	title = {"fieldname": "title", "label": "Title", "fieldtype": "Data"}
+	return frappe.as_json({"doctype_name": CUSTOM_DT, "fields": [title, field]})
 
 
 class TestStoredValuesMustFitTheNewType(FrappeTestCase):
@@ -88,10 +87,10 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 	@staticmethod
 	def _drop():
 		if frappe.db.exists("DocType", CUSTOM_DT):
-			frappe.delete_doc("DocType", CUSTOM_DT, force=True, ignore_permissions=True)  # perms: test fixture
+			frappe.delete_doc("DocType", CUSTOM_DT, force=True)
 			frappe.db.commit()
 		# Deleting a custom DocType can leave its table, and so its rows, behind for the next test.
-		frappe.db.sql_ddl(f"drop table if exists `tab{CUSTOM_DT}`")
+		frappe.db.sql_ddl("drop table if exists `tabDocu Unfit Value Probe`")
 		frappe.clear_cache(doctype=CUSTOM_DT)
 
 	@classmethod
@@ -105,11 +104,16 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 				"custom": 1,
 				"fields": [
 					{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
-					{"fieldname": RESIDENCY, "fieldtype": fieldtype, "label": "Company Residency", "options": options},
+					{
+						"fieldname": RESIDENCY,
+						"fieldtype": fieldtype,
+						"label": "Company Residency",
+						"options": options,
+					},
 				],
 				"permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1}],
 			}
-		).insert(ignore_permissions=True)  # perms: test fixture
+		).insert()
 		frappe.db.commit()
 
 	@staticmethod
@@ -117,7 +121,7 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 		doc = frappe.get_doc({"doctype": CUSTOM_DT, "title": "Probe"})
 		if value is not None:
 			doc.set(RESIDENCY, value)
-		doc.insert(ignore_permissions=True)  # perms: test fixture
+		doc.insert()
 		frappe.db.commit()
 		return doc.name
 
@@ -134,9 +138,7 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 			apply_doctype(_custom_ir("Check"), confirm=1)
 
 		message = str(refused.exception)
-		logged = frappe.local.message_log[-1]
-		logged = json.loads(logged) if isinstance(logged, str) else logged
-		self.assertEqual(logged.get("title"), "Field type cannot change")
+		self.assertEqual(frappe.local.message_log[-1].get("title"), "Field type cannot change")
 		self.assertIn("Company Residency", message)
 		self.assertIn("is a Select field and cannot become Check", message)
 		self.assertIn("2 record(s)", message)
@@ -152,6 +154,10 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 		self._create("Data")
 		zero = self._record("0")
 		one = self._record("1")
+		never_set = self._record(None)
+		blank = self._record("0")
+		frappe.db.set_value(CUSTOM_DT, blank, RESIDENCY, "", update_modified=False)
+		frappe.db.commit()
 
 		apply_doctype(_custom_ir("Check"), confirm=1)
 
@@ -159,6 +165,23 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 		self.assertEqual(self._fieldtype(), "Check")
 		self.assertEqual(frappe.db.get_value(CUSTOM_DT, zero, RESIDENCY), 0)
 		self.assertEqual(frappe.db.get_value(CUSTOM_DT, one, RESIDENCY), 1)
+		# A Check column cannot be empty, so the empty records take 0 before the column changes.
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, never_set, RESIDENCY), 0)
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, blank, RESIDENCY), 0)
+
+	def test_blank_text_is_cleared_when_a_field_becomes_a_date(self):
+		self._create("Data")
+		dated = self._record("2026-01-31")
+		blank = self._record("x")
+		frappe.db.set_value(CUSTOM_DT, blank, RESIDENCY, "", update_modified=False)
+		frappe.db.commit()
+
+		apply_doctype(_custom_ir("Date"), confirm=1)
+
+		frappe.clear_cache(doctype=CUSTOM_DT)
+		self.assertEqual(self._fieldtype(), "Date")
+		self.assertEqual(str(frappe.db.get_value(CUSTOM_DT, dated, RESIDENCY)), "2026-01-31")
+		self.assertIsNone(frappe.db.get_value(CUSTOM_DT, blank, RESIDENCY))
 
 	def test_a_change_between_text_types_is_not_checked(self):
 		self._create("Data")
