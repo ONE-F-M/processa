@@ -385,6 +385,8 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 	)
 	if customizes:
 		recreate = _refused_type_changes(name, fields)
+	elif frappe.db.exists("DocType", name) and frappe.db.get_value("DocType", name, "custom"):
+		_refused_unfit_values(name, fields)
 
 	child_tables: list[str] = []
 	skipped: list[dict] = []
@@ -471,6 +473,77 @@ def _refused_type_changes(doctype: str, fields: list) -> list:
 			title=_("Field type cannot change"),
 		)
 	return recreate
+
+
+_STORED_AS_NUMBER_OR_TIME = ("int", "decimal", "date", "datetime", "time")
+
+
+def _value_fits(value, column: str, fieldtype: str) -> bool:
+	"""True when one stored value can live in a column of this kind; empty always can."""
+	from decimal import Decimal, InvalidOperation
+
+	from frappe.utils import getdate, to_timedelta
+
+	if value is None or (isinstance(value, str) and not value.strip()):
+		return True
+	try:
+		if column in ("int", "decimal"):
+			number = Decimal(str(value).strip())
+			if not number.is_finite():
+				return False
+			if column == "decimal":
+				return True
+			if number != number.to_integral_value():
+				return False
+			return number in (0, 1) if fieldtype == "Check" else True
+		if column == "date":
+			getdate(value)
+		elif column == "datetime":
+			get_datetime(value)
+		else:
+			to_timedelta(value)
+		return True
+	except (InvalidOperation, ValueError, TypeError, OverflowError):
+		return False
+	except Exception:
+		# The date parsers raise their own error types for text that is not a date.
+		return False
+
+
+def _refused_unfit_values(doctype: str, fields: list) -> None:
+	"""Throw, before anything is written, when stored values cannot live in a field's new number or date type."""
+	meta = frappe.get_meta(doctype)
+	if meta.issingle:
+		return
+	for field in fields:
+		fieldname = (field.get("fieldname") or "").strip()
+		current = meta.get_field(fieldname)
+		wanted = field.get("fieldtype")
+		if not current or not wanted or wanted == current.fieldtype:
+			continue
+		column = (frappe.db.type_map.get(wanted) or ("",))[0]
+		if column not in _STORED_AS_NUMBER_OR_TIME or not frappe.db.has_column(doctype, fieldname):
+			continue
+		rows = frappe.get_all(
+			doctype,
+			filters={fieldname: ["is", "set"]},
+			fields=["name", fieldname],
+			order_by="name asc",
+			limit_page_length=0,
+		)
+		misfits = [r.name for r in rows if not _value_fits(r.get(fieldname), column, wanted)]
+		if not misfits:
+			continue
+		shown = ", ".join(misfits[:5])
+		if len(misfits) > 5:
+			shown += ", " + _("and {0} more").format(len(misfits) - 5)
+		frappe.throw(
+			_(
+				"{0} ({1}) is a {2} field and cannot become {3}: {4} record(s) hold a value a {3} field cannot store: {5}. "
+				"Correct or clear the value in those records first, or add a new {3} field and keep the old one."
+			).format(current.label or fieldname, fieldname, current.fieldtype, wanted, len(misfits), shown),
+			title=_("Field type cannot change"),
+		)
 
 
 def _recreate_custom_fields(doctype: str, recreate: list) -> None:
