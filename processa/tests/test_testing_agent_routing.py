@@ -237,5 +237,3 @@ class TestPatch(unittest.TestCase):
 		with mock.patch.object(p, "frappe", fake):
 			p.execute()
 		self.assertEqual(set_calls, [])
-
-# Run by the Testing Agent acceptance suite.

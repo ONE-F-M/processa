@@ -56,5 +56,3 @@ class TestThePatch(unittest.TestCase):
 		self.assertIsNone(patch_.measure(""))
 		self.assertIsNone(patch_.measure(None))
 		self.assertIsNone(patch_.measure("edited by hand"))
-
-# Run by the Testing Agent acceptance suite.
