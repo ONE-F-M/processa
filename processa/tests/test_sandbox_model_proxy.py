@@ -226,3 +226,5 @@ class TestModelModeOnTheMap(unittest.TestCase):
 		self.assertIn("<script>Sandbox Tool: Model Mode</script>", new)
 		self.assertIsNone(patch.map_xml(new))
 		self.assertIsNone(patch.map_xml(self.MAP.replace("sandbox_tools", "other")))
+
+# Run by the Testing Agent acceptance suite.

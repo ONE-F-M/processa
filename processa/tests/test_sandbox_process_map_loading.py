@@ -169,3 +169,5 @@ class TestLoadProcessMapOnTheMap(unittest.TestCase):
 		self.assertIn("&quot;required&quot;: [&quot;process_id&quot;]", new)
 		self.assertIsNone(patch.map_xml(new))
 		self.assertIsNone(patch.map_xml(""))
+
+# Run by the Testing Agent acceptance suite.
