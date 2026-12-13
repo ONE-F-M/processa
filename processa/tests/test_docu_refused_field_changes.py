@@ -69,10 +69,12 @@ CUSTOM_DT = "Docu Unfit Value Probe"
 RESIDENCY = "company_residency"
 
 
-def _custom_ir(fieldtype: str, options: str = "") -> str:
+def _custom_ir(fieldtype: str, options: str = "", default: str = "") -> str:
 	field = {"fieldname": RESIDENCY, "label": "Company Residency", "fieldtype": fieldtype}
 	if options:
 		field["options"] = options
+	if default:
+		field["default"] = default
 	title = {"fieldname": "title", "label": "Title", "fieldtype": "Data"}
 	return frappe.as_json({"doctype_name": CUSTOM_DT, "fields": [title, field]})
 
@@ -168,6 +170,34 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 		# A Check column cannot be empty, so the empty records take 0 before the column changes.
 		self.assertEqual(frappe.db.get_value(CUSTOM_DT, never_set, RESIDENCY), 0)
 		self.assertEqual(frappe.db.get_value(CUSTOM_DT, blank, RESIDENCY), 0)
+
+	def test_empty_values_take_the_field_default_when_there_is_one(self):
+		self._create("Data")
+		never_set = self._record(None)
+		blank = self._record("3")
+		kept = self._record("4")
+		frappe.db.set_value(CUSTOM_DT, blank, RESIDENCY, "", update_modified=False)
+		frappe.db.commit()
+
+		apply_doctype(_custom_ir("Int", default="7"), confirm=1)
+
+		frappe.clear_cache(doctype=CUSTOM_DT)
+		self.assertEqual(self._fieldtype(), "Int")
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, never_set, RESIDENCY), 7)
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, blank, RESIDENCY), 7)
+		# A stored value that converts is not touched.
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, kept, RESIDENCY), 4)
+
+	def test_a_refused_change_does_not_fill_the_empty_records(self):
+		self._create("Select", "No\nYes")
+		self._record("Yes")
+		never_set = self._record(None)
+
+		with self.assertRaises(frappe.ValidationError):
+			apply_doctype(_custom_ir("Check"), confirm=1)
+
+		self.assertEqual(self._fieldtype(), "Select")
+		self.assertIsNone(frappe.db.get_value(CUSTOM_DT, never_set, RESIDENCY))
 
 	def test_blank_text_is_cleared_when_a_field_becomes_a_date(self):
 		self._create("Data")
