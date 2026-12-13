@@ -49,7 +49,10 @@ def run_facts(instance: str, replay_errors=None) -> dict:
 		limit_page_length=1000,
 	)
 	checker = frappe.get_all(
-		"AI Agent Run", filters={"instance": instance, "bpmn_id": CHECKER_STEP}, fields=["final_output"], limit_page_length=100
+		"AI Agent Run",
+		filters={"instance": instance, "bpmn_id": CHECKER_STEP},
+		fields=["final_output"],
+		limit_page_length=100,
 	)
 	rejections = {}
 	for run in checker:
@@ -62,7 +65,9 @@ def run_facts(instance: str, replay_errors=None) -> dict:
 		"setup_error": (setup[-1].action, setup[-1].error_message or "") if setup else None,
 		"spec_written": any(r.action == "write_spec" for r in sandbox),
 		"rejections": rejections,
-		"last_step": sandbox[-1].action if sandbox else (model[0].bpmn_label or model[0].bpmn_id if model else ""),
+		"last_step": sandbox[-1].action
+		if sandbox
+		else (model[0].bpmn_label or model[0].bpmn_id if model else ""),
 		"replay_errors": list(replay_errors or []),
 		"has_records": bool(sandbox or model or checker),
 	}
@@ -83,9 +88,14 @@ def explain(facts: dict, criterion_id: str, own_reason: str) -> tuple:
 		action, error = facts["setup_error"]
 		return "environment", "", f"The test site could not be set up ({action}): {error[:300]}"
 	detail = (
-		"sandbox container lost" if facts.get("lost")
+		"sandbox container lost"
+		if facts.get("lost")
 		else model_detail(facts.get("model"))
-		or ("assertions rejected three times" if facts.get("rejections", {}).get(criterion_id, 0) >= REJECTIONS else "")
+		or (
+			"assertions rejected three times"
+			if facts.get("rejections", {}).get(criterion_id, 0) >= REJECTIONS
+			else ""
+		)
 		or ("" if facts.get("spec_written", True) else "no spec written")
 	)
 	if detail:
@@ -103,12 +113,18 @@ def no_report_text(a2a_task: str, label: str, verdict=None) -> str:
 	if not facts.get("has_records"):
 		return f"The run records could not be read. Run id: {instance or a2a_task}."
 	if facts["setup_error"]:
-		reason = f"the test site could not be set up ({facts['setup_error'][0]}): {facts['setup_error'][1][:300]}"
+		reason = (
+			f"the test site could not be set up ({facts['setup_error'][0]}): {facts['setup_error'][1][:300]}"
+		)
 	elif facts["lost"]:
 		reason = DETAILS["sandbox container lost"]
 	elif facts["model"]:
 		detail = model_detail(facts["model"])
-		reason = DETAILS[detail] if detail else f"{facts['model'].error_code}: {(facts['model'].error_message or '')[:300]}"
+		reason = (
+			DETAILS[detail]
+			if detail
+			else f"{facts['model'].error_code}: {(facts['model'].error_message or '')[:300]}"
+		)
 	elif verdict:
 		return f"The {label} ran no test: no criterion could be tested here."
 	else:
@@ -124,8 +140,12 @@ def work_item_lines(work_item: str, verdict: list, overall: str) -> str:
 	kinds = [v.get("reason_kind") for v in rows]
 	kind = next((k for k in ("agent_failure", "environment", "not_testable") if k in kinds), "agent_failure")
 	lines = [
-		"<br>" + frappe.utils.escape_html(re.sub(r"^\s*(AC\s*\d+).*$", r"\1", str(v.get("criterion") or ""), flags=re.S))
-		+ ": " + frappe.utils.escape_html(str(v.get("reason") or "")[:200])
+		"<br>"
+		+ frappe.utils.escape_html(
+			re.sub(r"^\s*(AC\s*\d+).*$", r"\1", str(v.get("criterion") or ""), flags=re.S)
+		)
+		+ ": "
+		+ frappe.utils.escape_html(str(v.get("reason") or "")[:200])
 		for v in rows[:5]
 	]
 	assignee = frappe.db.get_value("Work Item", work_item, "assignee_user")

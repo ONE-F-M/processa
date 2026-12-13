@@ -28,8 +28,14 @@ def _no_report(old_text, label, report_expression, verdict):
 
 EDITS = {
 	"Testing Agent: Compute Verdict": [
-		("import re\n\n_criteria = task_data.get(\"criteria\") or []\n", f"import re\n\n{IMPORT}\n\n_criteria = task_data.get(\"criteria\") or []\n"),
-		("verdict = []\n_own = 0\n", 'verdict = []\n_own = 0\n_facts = stop_reason.run_facts(instance.name, task_data.get("replay_errors")) if instance else {}\n'),
+		(
+			'import re\n\n_criteria = task_data.get("criteria") or []\n',
+			f'import re\n\n{IMPORT}\n\n_criteria = task_data.get("criteria") or []\n',
+		),
+		(
+			"verdict = []\n_own = 0\n",
+			'verdict = []\n_own = 0\n_facts = stop_reason.run_facts(instance.name, task_data.get("replay_errors")) if instance else {}\n',
+		),
 		('    _kind = ""\n    _fail = ""\n', '    _kind = ""\n    _detail = ""\n    _fail = ""\n'),
 		(
 			'            _res, _why, _is_own, _kind = "Could not test", "The pull request\'s unit tests were not run.", True, "agent_failure"\n',
@@ -53,19 +59,34 @@ EDITS = {
 			'        _detail = "spec also passes on the base"\n'
 			'        _why = "Its changed-behavior spec also passes on the base code, so it does not prove the change."\n',
 		),
-		('    if _kind:\n        _entry["reason_kind"] = _kind\n', '    if _kind:\n        _entry["reason_kind"] = _kind\n    if _detail:\n        _entry["reason_detail"] = _detail\n'),
+		(
+			'    if _kind:\n        _entry["reason_kind"] = _kind\n',
+			'    if _kind:\n        _entry["reason_kind"] = _kind\n    if _detail:\n        _entry["reason_detail"] = _detail\n',
+		),
 	],
 	"Testing Agent Write A2A Result": _no_report(
-		"The Testing Agent finished but produced no report.", "Testing Agent", '(testing_agent_report or "").strip()', 'task_data.get("verdict")'
+		"The Testing Agent finished but produced no report.",
+		"Testing Agent",
+		'(testing_agent_report or "").strip()',
+		'task_data.get("verdict")',
 	),
 	"Dev Agent Write A2A Result": _no_report(
-		"The Dev Agent finished but produced no report.", "Dev Agent", '(dev_agent_result or "").strip()', "None"
+		"The Dev Agent finished but produced no report.",
+		"Dev Agent",
+		'(dev_agent_result or "").strip()',
+		"None",
 	),
 	"Frontend Agent: Answer the Caller": _no_report(
-		"The Frontend Agent finished but produced no report.", "Frontend Agent", '(task_data.get("ai_result") or "").strip()', "None"
+		"The Frontend Agent finished but produced no report.",
+		"Frontend Agent",
+		'(task_data.get("ai_result") or "").strip()',
+		"None",
 	),
 	"Mobile App Agent: Answer the Caller": _no_report(
-		"The Mobile App Agent finished but produced no report.", "Mobile App Agent", '(task_data.get("ai_result") or "").strip()', "None"
+		"The Mobile App Agent finished but produced no report.",
+		"Mobile App Agent",
+		'(task_data.get("ai_result") or "").strip()',
+		"None",
 	),
 	"Testing Agent: Prepare PR Comment": [
 		(
@@ -76,7 +97,7 @@ EDITS = {
 	"Testing Agent: Comment on the Work Item": [
 		(
 			'    frappe.get_doc("Work Item", _wi).add_comment("Comment", _text)\n',
-			f'    {IMPORT}\n\n    _text += stop_reason.work_item_lines(_wi, _verdict, _overall)\n'
+			f"    {IMPORT}\n\n    _text += stop_reason.work_item_lines(_wi, _verdict, _overall)\n"
 			'    frappe.get_doc("Work Item", _wi).add_comment("Comment", _text)\n',
 		),
 	],
@@ -99,18 +120,31 @@ def edited(script, name):
 
 def execute():
 	for name in EDITS:
-		if frappe.db.exists("Server Script", name) and (new := edited(frappe.db.get_value("Server Script", name, "script"), name)):
+		if frappe.db.exists("Server Script", name) and (
+			new := edited(frappe.db.get_value("Server Script", name, "script"), name)
+		):
 			frappe.db.set_value("Server Script", name, "script", new)
 	_approve_imports()
 
 
 def _approve_imports():
-	for model in frappe.get_all("BPMN Process Model", filters={"is_active": 1}, fields=["process_name", "bpmn_xml"]):
+	for model in frappe.get_all(
+		"BPMN Process Model", filters={"is_active": 1}, fields=["process_name", "bpmn_xml"]
+	):
 		if not model.process_name:
 			continue
-		for label, code, allowed, bpmn_id, server_script in script_task_sources(model.bpmn_xml, model.process_name):
-			if server_script not in EDITS or not [f for f in inspect_script(code, allowed) if f["category"] not in NOT_APPROVABLE]:
+		for label, code, allowed, bpmn_id, server_script in script_task_sources(
+			model.bpmn_xml, model.process_name
+		):
+			if server_script not in EDITS or not [
+				f for f in inspect_script(code, allowed) if f["category"] not in NOT_APPROVABLE
+			]:
 				continue
-			asked = {"process_name": model.process_name, "script_task": bpmn_id, "server_script": server_script, "status": "Approved"}
+			asked = {
+				"process_name": model.process_name,
+				"script_task": bpmn_id,
+				"server_script": server_script,
+				"status": "Approved",
+			}
 			if not frappe.db.exists("Script Approval Request", asked):
 				approve(model.process_name, bpmn_id, label, server_script)

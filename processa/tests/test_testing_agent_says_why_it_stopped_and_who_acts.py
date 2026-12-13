@@ -37,8 +37,14 @@ def row(**fields):
 
 def facts(**over):
 	base = {
-		"model": None, "lost": False, "setup_error": None, "spec_written": True, "rejections": {}, "last_step": "write_spec",
-		"replay_errors": [], "has_records": True,
+		"model": None,
+		"lost": False,
+		"setup_error": None,
+		"spec_written": True,
+		"rejections": {},
+		"last_step": "write_spec",
+		"replay_errors": [],
+		"has_records": True,
 	}
 	return {**base, **over}
 
@@ -59,8 +65,13 @@ def compute(run_facts, head=None, base=None, label="ui"):
 
 	frappe.get_all.side_effect = get_all
 	env = {
-		"frappe": frappe, "instance": row(name="inst-1"), "result": {},
-		"task_data": {"criteria": ["AC1 Open the page"], "criteria_triage": [{"id": "AC1", "label": label, "reason": ""}]},
+		"frappe": frappe,
+		"instance": row(name="inst-1"),
+		"result": {},
+		"task_data": {
+			"criteria": ["AC1 Open the page"],
+			"criteria_triage": [{"id": "AC1", "label": label, "reason": ""}],
+		},
 	}
 	with patch.object(stop_reason, "run_facts", return_value=run_facts):
 		exec(patched("Testing Agent: Compute Verdict"), env)
@@ -70,14 +81,21 @@ def compute(run_facts, head=None, base=None, label="ui"):
 class TestReasonDetailOnTheVerdict(unittest.TestCase):
 	def test_tool_call_limit_reached(self):
 		entry = compute(facts(model=model("TURN_CAP_REACHED")))
-		self.assertEqual((entry["reason_kind"], entry["reason_detail"]), ("agent_failure", "tool-call limit reached"))
+		self.assertEqual(
+			(entry["reason_kind"], entry["reason_detail"]), ("agent_failure", "tool-call limit reached")
+		)
 
 	def test_model_timed_out(self):
 		self.assertEqual(compute(facts(model=model("TIMEOUT")))["reason_detail"], "model timed out")
-		self.assertEqual(compute(facts(model=model("FAILED_MODEL_CALL", "Request timed out")))["reason_detail"], "model timed out")
+		self.assertEqual(
+			compute(facts(model=model("FAILED_MODEL_CALL", "Request timed out")))["reason_detail"],
+			"model timed out",
+		)
 
 	def test_assertions_rejected_three_times(self):
-		self.assertEqual(compute(facts(rejections={"AC1": 3}))["reason_detail"], "assertions rejected three times")
+		self.assertEqual(
+			compute(facts(rejections={"AC1": 3}))["reason_detail"], "assertions rejected three times"
+		)
 		self.assertEqual(compute(facts(rejections={"AC1": 2}))["reason_detail"], "other")
 
 	def test_sandbox_container_lost(self):
@@ -90,18 +108,23 @@ class TestReasonDetailOnTheVerdict(unittest.TestCase):
 		passed = [{"criterion": "AC1", "status": "passed"}]
 		entry = compute(facts(), head=passed, base=passed)
 		self.assertEqual(
-			(entry["result"], entry["reason_kind"], entry["reason_detail"]), ("Could not test", "agent_failure", "spec also passes on the base")
+			(entry["result"], entry["reason_kind"], entry["reason_detail"]),
+			("Could not test", "agent_failure", "spec also passes on the base"),
 		)
 
 	def test_a_cause_outside_the_list_is_other_with_the_raw_message(self):
-		entry = compute(facts(model=model("REPEATED_TOOL_ERROR", "write_spec failed twice: setTimeout is too long")))
+		entry = compute(
+			facts(model=model("REPEATED_TOOL_ERROR", "write_spec failed twice: setTimeout is too long"))
+		)
 		self.assertEqual(entry["reason_detail"], "other")
 		self.assertIn("REPEATED_TOOL_ERROR", entry["reason"])
 		self.assertIn("setTimeout is too long", entry["reason"])
 
 	def test_all_specs_skipped_is_other_and_keeps_its_reason(self):
 		entry = compute(facts(), head=[{"criterion": "AC1", "status": "skipped"}])
-		self.assertEqual((entry["reason_detail"], entry["reason"]), ("other", "All of its specs were skipped."))
+		self.assertEqual(
+			(entry["reason_detail"], entry["reason"]), ("other", "All of its specs were skipped.")
+		)
 
 	def test_a_failed_prepare_site_is_environment_with_the_steps_error(self):
 		entry = compute(facts(setup_error=("prepare_site", "bench build failed: out of memory")))
@@ -120,14 +143,26 @@ class TestRunFacts(unittest.TestCase):
 		def get_all(doctype, filters=None, **kwargs):
 			if doctype == "Agent Sandbox Run":
 				return sandbox_runs
-			return [r for r in ai_runs if (r.bpmn_id == "assertion_checker") == (filters.get("bpmn_id") == "assertion_checker")]
+			return [
+				r
+				for r in ai_runs
+				if (r.bpmn_id == "assertion_checker") == (filters.get("bpmn_id") == "assertion_checker")
+			]
 
 		with patch.object(stop_reason, "frappe") as frappe:
 			frappe.get_all.side_effect = get_all
 			return stop_reason.run_facts("inst-1")
 
 	def test_it_reads_the_failed_step_the_lost_container_and_the_setup_error(self):
-		ai = [row(error_code="TURN_CAP_REACHED", error_message="cap", bpmn_label="Test", bpmn_id="test_sonnet", final_output="")]
+		ai = [
+			row(
+				error_code="TURN_CAP_REACHED",
+				error_message="cap",
+				bpmn_label="Test",
+				bpmn_id="test_sonnet",
+				final_output="",
+			)
+		]
 		sandbox = [
 			row(action="prepare_site", state="failed", error_message="no space"),
 			row(action="write_spec", state="stale", error_message=""),
@@ -135,12 +170,16 @@ class TestRunFacts(unittest.TestCase):
 		out = self.facts(ai, sandbox)
 		self.assertEqual(out["model"].error_code, "TURN_CAP_REACHED")
 		self.assertEqual(
-			(out["lost"], out["setup_error"], out["spec_written"], out["last_step"]), (True, ("prepare_site", "no space"), True, "write_spec")
+			(out["lost"], out["setup_error"], out["spec_written"], out["last_step"]),
+			(True, ("prepare_site", "no space"), True, "write_spec"),
 		)
 
 	def test_it_counts_the_runs_of_the_checker_that_rejected_each_criterion(self):
 		rejected = row(
-			error_code=None, error_message=None, bpmn_label="", bpmn_id="assertion_checker",
+			error_code=None,
+			error_message=None,
+			bpmn_label="",
+			bpmn_id="assertion_checker",
 			final_output="REJECTED | AC1: x | too vague\nAPPROVED | AC2: y",
 		)
 		self.assertEqual(self.facts([rejected, rejected, rejected], [])["rejections"], {"AC1": 3})
@@ -151,7 +190,10 @@ class TestRunFacts(unittest.TestCase):
 
 class TestNoReportText(unittest.TestCase):
 	def text(self, run_facts, verdict=None, instance="inst-1"):
-		with patch.object(stop_reason, "frappe") as frappe, patch.object(stop_reason, "run_facts", return_value=run_facts):
+		with (
+			patch.object(stop_reason, "frappe") as frappe,
+			patch.object(stop_reason, "run_facts", return_value=run_facts),
+		):
 			frappe.db.get_value.return_value = instance
 			return stop_reason.no_report_text("A2A-1", "Testing Agent", verdict)
 
@@ -167,10 +209,15 @@ class TestNoReportText(unittest.TestCase):
 
 	def test_a_lost_container_and_a_failed_setup_are_named(self):
 		self.assertIn("sandbox container was lost", self.text(facts(lost=True)))
-		self.assertIn("could not be set up (checkout_pr_head): boom", self.text(facts(setup_error=("checkout_pr_head", "boom"))))
+		self.assertIn(
+			"could not be set up (checkout_pr_head): boom",
+			self.text(facts(setup_error=("checkout_pr_head", "boom"))),
+		)
 
 	def test_unreadable_records_say_so_and_give_the_run_id(self):
-		self.assertEqual(self.text({"has_records": False}), "The run records could not be read. Run id: inst-1.")
+		self.assertEqual(
+			self.text({"has_records": False}), "The run records could not be read. Run id: inst-1."
+		)
 
 	def test_a_run_with_no_instance_gives_the_task_as_the_run_id(self):
 		self.assertEqual(self.text({}, instance=None), "The run records could not be read. Run id: A2A-1.")
@@ -217,31 +264,49 @@ class TestResultScripts(unittest.TestCase):
 			self.assertNotIn(FALLBACK, patched(name))
 
 
-class TestComments(unittest.TestCase):
-	VERDICT = [
-		{
-			"criterion": "AC1 Open the page", "result": "Could not test", "reason_kind": "agent_failure",
-			"reason": "Stopped because the agent used all its tool calls before it finished.", "reason_detail": "tool-call limit reached",
-		},
-		{"criterion": "AC2 Save", "result": "Could not test", "reason": "The test site could not be set up.", "reason_kind": "environment"},
-	]
+COULD_NOT_TEST = [
+	{
+		"criterion": "AC1 Open the page",
+		"result": "Could not test",
+		"reason_kind": "agent_failure",
+		"reason": "Stopped because the agent used all its tool calls before it finished.",
+		"reason_detail": "tool-call limit reached",
+	},
+	{
+		"criterion": "AC2 Save",
+		"result": "Could not test",
+		"reason": "The test site could not be set up.",
+		"reason_kind": "environment",
+	},
+]
 
+
+class TestComments(unittest.TestCase):
 	def lines(self, overall, verdict=None, assignee="dev@example.com"):
 		with patch.object(stop_reason, "frappe") as frappe:
 			frappe.db.get_value.return_value = assignee
 			frappe.utils.get_fullname.return_value = "Dana Developer"
 			frappe.utils.escape_html.side_effect = lambda text: text
-			return stop_reason.work_item_lines("ITEM-1", verdict or self.VERDICT, overall)
+			return stop_reason.work_item_lines("ITEM-1", verdict or COULD_NOT_TEST, overall)
 
 	def test_the_comment_names_the_assignee_the_reasons_and_one_next_step(self):
 		text = self.lines("Could not test")
 		self.assertIn("AC1: Stopped because the agent used all its tool calls", text)
-		self.assertIn("Dana Developer: Run the test again, and tell Kartik if it stops the same way twice.", text)
+		self.assertIn(
+			"Dana Developer: Run the test again, and tell Kartik if it stops the same way twice.", text
+		)
 
 	def test_the_next_step_follows_reason_kind(self):
-		env = [{"criterion": "AC1 x", "result": "Could not test", "reason": "r", "reason_kind": "environment"}]
-		hand = [{"criterion": "AC1 x", "result": "Could not test", "reason": "r", "reason_kind": "not_testable"}]
-		self.assertIn("Fix the sandbox setup or the seed data, then run the test again.", self.lines("Could not test", env))
+		env = [
+			{"criterion": "AC1 x", "result": "Could not test", "reason": "r", "reason_kind": "environment"}
+		]
+		hand = [
+			{"criterion": "AC1 x", "result": "Could not test", "reason": "r", "reason_kind": "not_testable"}
+		]
+		self.assertIn(
+			"Fix the sandbox setup or the seed data, then run the test again.",
+			self.lines("Could not test", env),
+		)
 		self.assertIn("Check the criterion by hand.", self.lines("Could not test", hand))
 
 	def test_a_work_item_with_no_assignee_says_so(self):
@@ -254,11 +319,19 @@ class TestComments(unittest.TestCase):
 	def test_the_pr_comment_row_carries_reason_detail_and_says_it_in_words(self):
 		frappe = MagicMock()
 		frappe.get_all.return_value = []
-		env = {"frappe": frappe, "instance": None, "result": {}, "task_data": {"verdict": self.VERDICT[:1], "head_sha": "abc"}}
+		env = {
+			"frappe": frappe,
+			"instance": None,
+			"result": {},
+			"task_data": {"verdict": COULD_NOT_TEST[:1], "head_sha": "abc"},
+		}
 		exec(patched("Testing Agent: Prepare PR Comment"), env)
 		entry = json.loads(env["result"]["comment_verdict_json"])[0]
 		self.assertEqual(entry["reason_detail"], "tool-call limit reached")
-		self.assertIn("**Stopped because:** the agent used all its tool calls before it finished.", gh.render_comment("s", "r", [entry]))
+		self.assertIn(
+			"**Stopped because:** the agent used all its tool calls before it finished.",
+			gh.render_comment("s", "r", [entry]),
+		)
 
 	def test_a_row_with_no_detail_gets_no_stopped_because_line(self):
 		row_without = {"criterion": "AC1 x", "result": "Could not test", "reason": "r"}
@@ -267,17 +340,31 @@ class TestComments(unittest.TestCase):
 
 class TestScoreboardCausesAreUnchanged(unittest.TestCase):
 	def test_reason_detail_changes_no_cause(self):
-		for kind, expected in (("agent_failure", "agent_error"), ("not_testable", "not_testable_here"), ("environment", "environment")):
+		for kind, expected in (
+			("agent_failure", "agent_error"),
+			("not_testable", "not_testable_here"),
+			("environment", "environment"),
+		):
 			plain = {"result": "Could not test", "reason": "r", "reason_kind": kind}
-			self.assertEqual(scoreboard.cause_of({**plain, "reason_detail": "other"}), scoreboard.cause_of(plain))
+			self.assertEqual(
+				scoreboard.cause_of({**plain, "reason_detail": "other"}), scoreboard.cause_of(plain)
+			)
 			self.assertEqual(scoreboard.cause_of(plain), expected)
 
 	def test_a_lost_container_is_still_container_lost(self):
-		entry = {"result": "Could not test", "reason": "r", "reason_kind": "agent_failure", "reason_detail": "sandbox container lost"}
+		entry = {
+			"result": "Could not test",
+			"reason": "r",
+			"reason_kind": "agent_failure",
+			"reason_detail": "sandbox container lost",
+		}
 		self.assertEqual(scoreboard.cause_of(entry, container_lost=True), "container_lost")
 
 	def test_the_causes_are_the_same_six(self):
-		self.assertEqual(scoreboard.CAUSES, ("passed", "real_failure", "environment", "not_testable_here", "agent_error", "container_lost"))
+		self.assertEqual(
+			scoreboard.CAUSES,
+			("passed", "real_failure", "environment", "not_testable_here", "agent_error", "container_lost"),
+		)
 
 
 class TestPatch(unittest.TestCase):
@@ -299,7 +386,10 @@ class TestPatch(unittest.TestCase):
 		approve.assert_called_once()
 
 	def test_a_script_task_that_imports_the_module_is_approved_once(self):
-		tasks = [("Label", "code", {}, "task_1", "Testing Agent: Compute Verdict"), ("Other", "code", {}, "task_2", "Unrelated Script")]
+		tasks = [
+			("Label", "code", {}, "task_1", "Testing Agent: Compute Verdict"),
+			("Other", "code", {}, "task_2", "Unrelated Script"),
+		]
 		with (
 			patch.object(p, "frappe") as frappe,
 			patch.object(p, "script_task_sources", return_value=tasks),
@@ -309,7 +399,9 @@ class TestPatch(unittest.TestCase):
 			frappe.get_all.return_value = [row(process_name="Testing Agent", bpmn_xml="<x/>")]
 			frappe.db.exists.return_value = False
 			p._approve_imports()
-			approve.assert_called_once_with("Testing Agent", "task_1", "Label", "Testing Agent: Compute Verdict")
+			approve.assert_called_once_with(
+				"Testing Agent", "task_1", "Label", "Testing Agent: Compute Verdict"
+			)
 			approve.reset_mock()
 			frappe.db.exists.return_value = True
 			p._approve_imports()
