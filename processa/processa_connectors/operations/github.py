@@ -25,7 +25,6 @@ REASON_LIMIT = 600  # what happened, for a Could not test
 CHECKED_LIMIT = 800
 FAILING_LIMIT = 1500
 MIN_EVIDENCE = 300  # a section is cut no shorter than this when the comment is too long
-RULE_HITS_SHOWN = 50
 _PR_URL = re.compile(r"\Ahttps://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/(\d+)/?\Z")
 _RESULTS = ("Pass", "Fail", "Could not test")
 _KIND_TEXT = {
@@ -150,35 +149,11 @@ def _section(v, evidence_limit):
 	return "\n".join(lines)
 
 
-def _rule_check_lines(rule_checks):
-	"""The Rule checks section: each hit with its rule, file and line, the files GitHub sent no patch for, or that no rule applied."""
-	lines = ["**Rule checks** (advisory: the result above is unchanged)", ""]
-	if not rule_checks.get("applied"):
-		return [*lines, "No rule check applied to this change."]
-	hits = rule_checks.get("hits") or []
-	for hit in hits[:RULE_HITS_SHOWN]:
-		where = f"{hit.get('file')}:{hit.get('line')}" if hit.get("line") else str(hit.get("file"))
-		lines.append(f"- {_safe(hit.get('rule'), 10)} {_safe(where, 200)} - {_safe(_cell(hit.get('text'), 100), 100)}")
-	unlisted = rule_checks.get("hit_count", len(hits)) - min(len(hits), RULE_HITS_SHOWN)
-	if unlisted > 0:
-		lines.append(f"- {unlisted} more hits not listed")
-	if not hits:
-		lines.append("No rule hits in the changed lines.")
-	not_checked = rule_checks.get("not_checked") or []
-	if not_checked:
-		names = ", ".join(_safe(name, 200) for name in not_checked[:10])
-		more = f" and {len(not_checked) - 10} more" if len(not_checked) > 10 else ""
-		lines += ["", f"Not checked, GitHub returned no patch text: {names}{more}"]
-	if rule_checks.get("files_unread"):
-		lines += ["", "Files past the page limit were not read."]
-	return lines
-
-
-def render_comment(summary, routing_reason, verdict, run_id="", rule_checks=None):
+def render_comment(summary, routing_reason, verdict, run_id=""):
 	"""The comment text: a first line 'Acceptance test: X of Y criteria passed'; the routing line; a table of criterion id and result;
-	the Rule checks section when rule_checks is given; then one expandable section per criterion with the full criterion, what was
-	checked, what happened, the failing assertion and the video URL on its own line. A comment over MAX_BODY is shortened by cutting
-	the longest sections first, and says so. No traces are linked."""
+	then one expandable section per criterion with the full criterion, what was checked, what happened, the failing assertion and
+	the video URL on its own line. A comment over MAX_BODY is shortened by cutting the longest sections first, and says so. No traces
+	are linked."""
 	rows = [v for v in verdict if isinstance(v, dict)]
 	passed = len([v for v in rows if v.get("result") == "Pass"])
 	head = [f"Acceptance test: {passed} of {len(rows)} criteria passed", ""]
@@ -193,8 +168,6 @@ def render_comment(summary, routing_reason, verdict, run_id="", rule_checks=None
 		head += [_cell(summary, 600), ""]
 	head += ["| Criterion | Result |", "|---|---|"]
 	head += [f"| {_criterion_id(v.get('criterion'))} | {_result(v)} |" for v in rows]
-	if rule_checks is not None:
-		head += ["", *_rule_check_lines(rule_checks)]
 	marker = f"<!-- testing-agent run:{re.sub(r'[^A-Za-z0-9_-]', '', str(run_id))} -->" if run_id else ""
 	limits = [_limit_for(v) for v in rows]
 	sections = [_section(v, limit) for v, limit in zip(rows, limits, strict=True)]
@@ -269,21 +242,15 @@ def _existing_comment(base, marker, token):
 	return None
 
 
-def pr_parts(pr_url):
-	"""(owner, repo, number) of a pull request link of an allowed owner."""
-	match = _PR_URL.match(str(pr_url or "").strip())
+def post_pr_comment(params, ctx):
+	"""Post (or update) the verdict comment on a pull request. params: pr_url, verdict (a list of criterion/result/evidence/video_url),
+	summary, routing_reason, run_id. Returns the comment's url and id."""
+	match = _PR_URL.match(str(params.get("pr_url") or "").strip())
 	if not match:
 		raise GitHubCommentError("pr_url must be a https://github.com/<owner>/<repo>/pull/<number> link.")
 	owner, repo, number = match.groups()
 	if owner not in ALLOWED_OWNERS:
 		raise GitHubCommentError(f"Comments are only posted on pull requests of {', '.join(ALLOWED_OWNERS)}, not {owner}.")
-	return owner, repo, number
-
-
-def post_pr_comment(params, ctx):
-	"""Post (or update) the verdict comment on a pull request. params: pr_url, verdict (a list of criterion/result/evidence/video_url),
-	summary, routing_reason, run_id, rule_checks (the check_pr_rules JSON). Returns the comment's url and id."""
-	owner, repo, number = pr_parts(params.get("pr_url"))
 	verdict = params.get("verdict")
 	if isinstance(verdict, str):
 		try:
@@ -292,16 +259,8 @@ def post_pr_comment(params, ctx):
 			raise GitHubCommentError("verdict must be a JSON list.") from None
 	if not isinstance(verdict, list) or not verdict:
 		raise GitHubCommentError("verdict is required: a list with one entry per criterion.")
-	rule_checks = params.get("rule_checks") or None
-	if isinstance(rule_checks, str):
-		try:
-			rule_checks = json.loads(rule_checks)
-		except ValueError:
-			raise GitHubCommentError("rule_checks must be JSON.") from None
-	if rule_checks is not None and not isinstance(rule_checks, dict):
-		raise GitHubCommentError("rule_checks must be the check_pr_rules result.")
 	run_id = re.sub(r"[^A-Za-z0-9_-]", "", str(params.get("run_id") or ""))
-	body = render_comment(params.get("summary"), params.get("routing_reason"), verdict, run_id, rule_checks)
+	body = render_comment(params.get("summary"), params.get("routing_reason"), verdict, run_id)
 	token = _token()
 	base = f"{API}/repos/{owner}/{repo}/issues/{number}"
 	existing = _existing_comment(base, f"<!-- testing-agent run:{run_id} -->", token) if run_id else None

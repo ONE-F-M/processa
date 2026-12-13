@@ -30,7 +30,6 @@ GITHUB_CONNECTOR = {
 				{"name": "summary", "label": "Summary", "type": "Text", "required": False, "help": "One line shown under the first line."},
 				{"name": "routing_reason", "label": "Routing reason", "type": "Text", "required": False, "help": "Why the PR went to Sonnet or Opus."},
 				{"name": "run_id", "label": "Run id", "type": "String", "required": False, "help": "Makes a rerun edit the same comment."},
-				{"name": "rule_checks", "label": "Rule checks", "type": "Text", "required": False, "help": "The rule_checks JSON from check_pr_rules. Adds a Rule checks section; the result is unchanged."},
 			],
 		}
 	],
@@ -139,23 +138,6 @@ REPO_READ_OPERATIONS = [
 	},
 ]
 GITHUB_CONNECTOR["operations"].extend(REPO_READ_OPERATIONS)
-
-GITHUB_CONNECTOR["operations"].append(
-	{
-		"value": "check_pr_rules",
-		"label": "Check a pull request against the house rules",
-		"description": (
-			"Reads the lines the pull request adds and lists the house-rule hits (D1, D3, D5, E7, B9) with file and line, the files GitHub "
-			"sent no patch for, and whether any rule applied. Advisory: it never posts or reviews."
-		),
-		"executionType": "Python Handler",
-		"handlerPath": "processa.processa_connectors.operations.github_rules.check_pr_rules",
-		"output": {"rule_checks": "The result as JSON, for post_pr_comment", "hit_count": "How many hits were found"},
-		"fields": [
-			{"name": "pr_url", "label": "Pull request URL", "type": "String", "required": True, "help": "https://github.com/<owner>/<repo>/pull/<number>"},
-		],
-	}
-)
 
 
 def execute():
