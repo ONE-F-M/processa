@@ -134,3 +134,5 @@ class TestPatches(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+# Run by the Testing Agent acceptance suite.

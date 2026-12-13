@@ -282,3 +282,5 @@ class TestThePatch(unittest.TestCase):
 	def test_the_measure_block_is_added_after_the_whole_stored_script(self):
 		old = fixture("measure_the_pr.py.txt")
 		self.assertTrue(patch_.measure(old).startswith(old.rstrip("\n")))
+
+# Run by the Testing Agent acceptance suite.
