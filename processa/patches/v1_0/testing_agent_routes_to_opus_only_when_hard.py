@@ -115,6 +115,8 @@ def execute():
 	_save("Server Script", MEASURE, "script", measure)
 	_save("Server Script", VERDICT, "script", verdict)
 	for name, effort in EFFORT.items():
+		if not frappe.db.exists("AI Agent Configuration", name):
+			continue
 		if frappe.db.get_value("AI Agent Configuration", name, "effort"):
 			continue
 		frappe.db.set_value("AI Agent Configuration", name, "effort", effort)
