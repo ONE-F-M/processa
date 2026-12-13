@@ -11,6 +11,7 @@ import re
 import frappe
 import requests
 
+from processa.agents_sandbox import stop_reason
 from processa.processa_connectors.operations import http as http_ops
 
 API = "https://api.github.com"
@@ -123,6 +124,8 @@ def _section(v, evidence_limit):
 	kind = _KIND_TEXT.get(v.get("reason_kind"))
 	if kind:
 		lines += [f"**Why it could not be tested:** {kind}.", ""]
+	if v.get("reason_detail") in stop_reason.DETAILS:
+		lines += [f"**Stopped because:** {stop_reason.DETAILS[v['reason_detail']]}.", ""]
 	failing = str(v.get("failing_assertion") or "").strip()
 	if failing and result == "Fail":
 		lines += ["**Failing assertion**", "", _fence(failing[:FAILING_LIMIT]), ""]

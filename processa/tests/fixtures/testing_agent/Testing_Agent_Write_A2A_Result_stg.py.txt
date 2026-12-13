@@ -1,0 +1,25 @@
+# Testing Agent - report the outcome to the A2A Task and complete it.
+_text = (testing_agent_report or "").strip() or "The Testing Agent finished but produced no report."
+_verdict = task_data.get("verdict") or []
+_skipped = [v for v in _verdict if v.get("triage_label") and v["triage_label"] not in ("ui", "api")]
+_summary = "Acceptance test: " + str(task_data.get("criteria_passed") or 0) + " of " + str(task_data.get("criteria_total") or 0) + " criteria passed"
+if _skipped:
+    _summary = "Acceptance test: " + str(task_data.get("criteria_passed") or 0) + " of " + str(len(_verdict) - len(_skipped)) + " testable criteria passed, " + str(len(_skipped)) + " not testable here"
+_answer = {
+    "text": _text,
+    "summary": _summary,
+    "routing_reason": task_data.get("routing_reason"),
+    "verdict": task_data.get("verdict"),
+    "failing_criteria": [v.get("criterion") for v in (task_data.get("verdict") or []) if v.get("result") == "Fail"],
+    "pr_comment_url": task_data.get("pr_comment_url"),
+    "publishing": "on" if task_data.get("publish") is not False else "off",
+    "pr_head_sha": task_data.get("head_sha"),
+}
+frappe.db.set_value("A2A Task", context_docname, {
+    "result": frappe.as_json(_answer),
+    "status_message": _answer["summary"],
+    "state": "completed",
+})
+result["answered"] = True
+from processa.a2a import delegation
+delegation.sync_from_task(frappe.get_doc("A2A Task", context_docname))
