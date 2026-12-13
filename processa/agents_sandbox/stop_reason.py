@@ -58,7 +58,8 @@ def run_facts(instance: str, replay_errors=None) -> dict:
 	for run in checker:
 		for criterion in {re.sub(r"\s+", "", m).upper() for m in _REJECTED.findall(run.final_output or "")}:
 			rejections[criterion] = rejections.get(criterion, 0) + 1
-	setup = [r for r in sandbox if r.action in SETUP_ACTIONS and r.state == "failed"]
+	latest_setup = {r.action: r for r in sandbox if r.action in SETUP_ACTIONS}
+	setup = [r for r in latest_setup.values() if r.state == "failed"]
 	return {
 		"model": model[0] if model else None,
 		"lost": any(r.state in LOST_STATES for r in sandbox),
