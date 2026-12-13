@@ -76,7 +76,7 @@ class TestRuntimeFailureHandling(FrappeTestCase):
 			"BPMN Process Instance", inst.name, ["status", "engine_in_progress"]
 		)
 		self.assertEqual(status, "Errored")
-		self.assertEqual(int(gate or 0), 0)
+		self.assertEqual(gate, 0)
 		self.assertRegex(ref_id, r"^[0-9A-F]{12}$")
 		self.assertIn(ref_id, m_err.call_args.kwargs["title"])
 

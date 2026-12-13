@@ -205,7 +205,7 @@ class TestRetryFailedStep(InstanceControlTestCase):
 			"BPMN Process Instance", instance.name, ["status", "engine_in_progress"]
 		)
 		self.assertEqual(status, "Active")
-		self.assertEqual(int(gate or 0), 0)
+		self.assertEqual(gate, 0)
 
 	def test_a_still_broken_script_stays_errored_under_a_new_reference(self):
 		instance = self._errored()
