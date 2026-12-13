@@ -71,6 +71,9 @@ def retry_failed_step(instance_name: str, reason: str = "") -> dict:
 			)
 		)
 
+	# A failed task action can leave the gate committed as 1. db_set also updates the loaded doc, which the
+	# retry's save would otherwise write back.
+	instance.db_set("engine_in_progress", 0, update_modified=False)
 	instance.retry_failed_step()
 	instance.log_operator_action("Retried", reason)
 	return {"instance": instance_name, "status": instance.status}
