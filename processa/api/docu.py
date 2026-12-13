@@ -34,6 +34,7 @@ from processa.ai_agent_registry.definitions.docu.tools import (
 	DOCTYPE_SETTING_FLAGS,
 	DOCTYPE_SETTING_INTS,
 	DOCTYPE_SETTING_STRS,
+	fit_stored_values,
 	read_doctype_definition as _read_doctype_ir,
 )
 from processa.ai_agent_registry.definitions.docu.validators import (
@@ -377,14 +378,13 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 			)
 
 	# 4) Type changes Customize Form refuses: a Docu-owned empty field is recreated, the rest are refused here.
-	recreate = []
 	customizes = (
 		frappe.db.exists("DocType", name)
 		and not frappe.db.get_value("DocType", name, "issingle")
 		and not _reconciles_in_place(name)
 	)
-	if customizes:
-		recreate = _refused_type_changes(name, fields)
+	recreate = _refused_type_changes(name, fields) if customizes else []
+	fit_stored_values(name, fields)
 
 	child_tables: list[str] = []
 	skipped: list[dict] = []

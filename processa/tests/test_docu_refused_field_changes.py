@@ -65,6 +65,141 @@ class TestRefusedTypeChange(FrappeTestCase):
 		self.assertEqual(frappe.get_meta(DOCTYPE).get_field(FIELDNAME).fieldtype, "Data")
 
 
+CUSTOM_DT = "Docu Unfit Value Probe"
+RESIDENCY = "company_residency"
+
+
+def _custom_ir(fieldtype: str, options: str = "") -> str:
+	field = {"fieldname": RESIDENCY, "label": "Company Residency", "fieldtype": fieldtype}
+	if options:
+		field["options"] = options
+	title = {"fieldname": "title", "label": "Title", "fieldtype": "Data"}
+	return frappe.as_json({"doctype_name": CUSTOM_DT, "fields": [title, field]})
+
+
+class TestStoredValuesMustFitTheNewType(FrappeTestCase):
+	"""A column change commits the DocType save, so a misfit must be refused before anything is written."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+		self._drop()
+
+	@staticmethod
+	def _drop():
+		if frappe.db.exists("DocType", CUSTOM_DT):
+			frappe.delete_doc("DocType", CUSTOM_DT, force=True)
+			frappe.db.commit()
+		# Deleting a custom DocType can leave its table, and so its rows, behind for the next test.
+		frappe.db.sql_ddl("drop table if exists `tabDocu Unfit Value Probe`")
+		frappe.clear_cache(doctype=CUSTOM_DT)
+
+	@classmethod
+	def _create(cls, fieldtype: str, options: str = ""):
+		cls._drop()
+		frappe.get_doc(
+			{
+				"doctype": "DocType",
+				"name": CUSTOM_DT,
+				"module": "Processa Engine",
+				"custom": 1,
+				"fields": [
+					{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+					{
+						"fieldname": RESIDENCY,
+						"fieldtype": fieldtype,
+						"label": "Company Residency",
+						"options": options,
+					},
+				],
+				"permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1}],
+			}
+		).insert()
+		frappe.db.commit()
+
+	@staticmethod
+	def _record(value) -> str:
+		doc = frappe.get_doc({"doctype": CUSTOM_DT, "title": "Probe"})
+		if value is not None:
+			doc.set(RESIDENCY, value)
+		doc.insert()
+		frappe.db.commit()
+		return doc.name
+
+	@staticmethod
+	def _fieldtype() -> str:
+		return frappe.db.get_value("DocField", {"parent": CUSTOM_DT, "fieldname": RESIDENCY}, "fieldtype")
+
+	def test_values_that_do_not_fit_a_check_are_refused_naming_the_records(self):
+		self._create("Select", "No\nYes")
+		no = self._record("No")
+		yes = self._record("Yes")
+
+		with self.assertRaises(frappe.ValidationError) as refused:
+			apply_doctype(_custom_ir("Check"), confirm=1)
+
+		message = str(refused.exception)
+		self.assertEqual(frappe.local.message_log[-1].get("title"), "Field type cannot change")
+		self.assertIn("Company Residency", message)
+		self.assertIn("is a Select field and cannot become Check", message)
+		self.assertIn("2 record(s)", message)
+		self.assertIn(no, message)
+		self.assertIn(yes, message)
+		self.assertNotIn("Traceback", message)
+		# Nothing was written: the definition and the stored words are as they were.
+		self.assertEqual(self._fieldtype(), "Select")
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, no, RESIDENCY), "No")
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, yes, RESIDENCY), "Yes")
+
+	def test_empty_zero_and_one_become_a_check(self):
+		self._create("Data")
+		zero = self._record("0")
+		one = self._record("1")
+		never_set = self._record(None)
+		blank = self._record("0")
+		frappe.db.set_value(CUSTOM_DT, blank, RESIDENCY, "", update_modified=False)
+		frappe.db.commit()
+
+		apply_doctype(_custom_ir("Check"), confirm=1)
+
+		frappe.clear_cache(doctype=CUSTOM_DT)
+		self.assertEqual(self._fieldtype(), "Check")
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, zero, RESIDENCY), 0)
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, one, RESIDENCY), 1)
+		# A Check column cannot be empty, so the empty records take 0 before the column changes.
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, never_set, RESIDENCY), 0)
+		self.assertEqual(frappe.db.get_value(CUSTOM_DT, blank, RESIDENCY), 0)
+
+	def test_blank_text_is_cleared_when_a_field_becomes_a_date(self):
+		self._create("Data")
+		dated = self._record("2026-01-31")
+		blank = self._record("x")
+		frappe.db.set_value(CUSTOM_DT, blank, RESIDENCY, "", update_modified=False)
+		frappe.db.commit()
+
+		apply_doctype(_custom_ir("Date"), confirm=1)
+
+		frappe.clear_cache(doctype=CUSTOM_DT)
+		self.assertEqual(self._fieldtype(), "Date")
+		self.assertEqual(str(frappe.db.get_value(CUSTOM_DT, dated, RESIDENCY)), "2026-01-31")
+		self.assertIsNone(frappe.db.get_value(CUSTOM_DT, blank, RESIDENCY))
+
+	def test_a_change_between_text_types_is_not_checked(self):
+		self._create("Data")
+		self._record("No")
+
+		apply_doctype(_custom_ir("Select", "No\nYes"), confirm=1)
+
+		self.assertEqual(self._fieldtype(), "Select")
+
+	def test_a_type_change_with_no_records_still_applies(self):
+		self._create("Select", "No\nYes")
+
+		apply_doctype(_custom_ir("Check"), confirm=1)
+
+		frappe.clear_cache(doctype=CUSTOM_DT)
+		self.assertEqual(self._fieldtype(), "Check")
+
+
 class TestNoParallelField(FrappeTestCase):
 	def tearDown(self):
 		# A field created by mistake commits its ALTER TABLE, so it is removed explicitly.

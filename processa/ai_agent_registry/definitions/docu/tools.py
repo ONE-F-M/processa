@@ -4,8 +4,12 @@ docu's form builder reads and diffs through the same functions.
 """
 
 import json
+import re
+from datetime import datetime
 
 import frappe
+from frappe import _
+from frappe.utils import cint, flt
 
 from processa.ai_agent_registry.definitions.docu.validators import validate_doctype_ir
 from processa.ai_agent_registry.definitions.shared.helpers import tool_envelope
@@ -226,3 +230,106 @@ def diff_ir(original: dict, modified: dict) -> dict:
 		lines.append(f"~ change '{c['fieldname']}' ({attrs})")
 
 	return {"added": added, "removed": removed, "changed": changed, "summary": "\n".join(lines)}
+
+
+TEXT_COLUMNS = ("varchar", "text", "longtext")
+TYPED_COLUMNS = ("int", "bigint", "decimal", "date", "datetime", "time")
+# Frappe creates these columns as "not null", so an empty value cannot stay empty.
+NOT_NULL_FIELDTYPES = ("Check", "Int", "Currency", "Float", "Percent")
+INT_LIMITS = {"int": 2**31 - 1, "bigint": 2**63 - 1}
+WHOLE_NUMBER = re.compile(r"[+-]?[0-9]+")
+DECIMAL_NUMBER = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)")
+DATE_FORMATS = ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S.%f")
+TIME_FORMATS = ("%H:%M", "%H:%M:%S", "%H:%M:%S.%f")
+
+
+def fit_stored_values(doctype: str, fields: list) -> None:
+	"""For each text field of a custom DocType that becomes a number or date type, refuse stored values
+	that cannot convert, then settle the empty ones. Runs before the save, whose column change commits."""
+	meta = frappe.get_meta(doctype) if frappe.db.get_value("DocType", doctype, "custom") else None
+	if not meta or meta.issingle:
+		return
+	changes = []
+	for field in fields:
+		fieldname = (field.get("fieldname") or "").strip()
+		current = meta.get_field(fieldname)
+		wanted = field.get("fieldtype") or ""
+		if (
+			current
+			and wanted != current.fieldtype
+			and _column_type(wanted) in TYPED_COLUMNS
+			and _column_type(current.fieldtype) in TEXT_COLUMNS
+			and frappe.db.has_column(doctype, fieldname)
+		):
+			changes.append((current, field))
+	for current, field in changes:
+		_refuse_misfits(doctype, current, field["fieldtype"])
+	for current, field in changes:
+		_settle_empty_values(doctype, current.fieldname, field)
+
+
+def _column_type(fieldtype: str) -> str:
+	return (frappe.db.type_map.get(fieldtype) or ("",))[0]
+
+
+def _refuse_misfits(doctype: str, current, wanted: str) -> None:
+	"""Throw, naming up to five records, when a stored value cannot live in the field's new type."""
+	fieldname = current.fieldname
+	stored = frappe.get_all(doctype, filters={fieldname: ["is", "set"]}, pluck=fieldname, distinct=True)
+	misfits = [value for value in stored if not _value_fits(value, wanted)]
+	if not misfits:
+		return
+	holding = {fieldname: ["in", misfits]}
+	count = frappe.db.count(doctype, holding)
+	names = []
+	if frappe.has_permission(doctype, "read"):
+		names = frappe.get_list(doctype, filters=holding, pluck="name", order_by="name asc", limit=5)
+	shown = ", ".join(names)
+	if names and count > len(names):
+		shown += ", " + _("and {0} more").format(count - len(names))
+	frappe.throw(
+		_(
+			"{0} ({1}) is a {2} field and cannot become {3}: {4} record(s) hold a value a {3} field cannot store. {5}"
+			"Correct or clear the value in those records first, or add a new {3} field and keep the old one."
+		).format(
+			current.label or fieldname,
+			fieldname,
+			current.fieldtype,
+			wanted,
+			count,
+			_("They are: {0}.").format(shown) + " " if names else "",
+		),
+		title=_("Field type cannot change"),
+	)
+
+
+def _value_fits(value: str, fieldtype: str) -> bool:
+	"""True when MariaDB converts the stored text to the field type's column; stricter than MariaDB where unsure."""
+	text = value.strip(" ")
+	column, size = frappe.db.type_map[fieldtype]
+	if column in INT_LIMITS:
+		if not WHOLE_NUMBER.fullmatch(text):
+			return False
+		return int(text) in (0, 1) if fieldtype == "Check" else abs(int(text)) <= INT_LIMITS[column]
+	if column == "decimal":
+		digits, places = size.split(",")
+		return bool(DECIMAL_NUMBER.fullmatch(text)) and abs(float(text)) < 10 ** (int(digits) - int(places))
+	return any(_parses(text, fmt) for fmt in (TIME_FORMATS if column == "time" else DATE_FORMATS))
+
+
+def _parses(text: str, fmt: str) -> bool:
+	try:
+		datetime.strptime(text, fmt)
+	except ValueError:
+		return False
+	return True
+
+
+def _settle_empty_values(doctype: str, fieldname: str, field: dict) -> None:
+	"""Empty values take the field's default, 0 without one, where the new column cannot be empty; else NULL."""
+	if field["fieldtype"] not in NOT_NULL_FIELDTYPES:
+		frappe.db.set_value(doctype, {fieldname: ""}, fieldname, None, update_modified=False)
+		return
+	to_number = cint if _column_type(field["fieldtype"]) == "int" else flt
+	fill = to_number(field.get("default"))
+	frappe.db.set_value(doctype, {fieldname: ["is", "not set"]}, fieldname, fill, update_modified=False)
