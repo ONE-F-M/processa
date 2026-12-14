@@ -1,0 +1,457 @@
+# LuCrusher – Tool Scan Codebase  (bpmn_id: scan_codebase_for_process)
+# Self-contained (split globals/locals — see the patch docstring). Returns a
+# TRIMMED scan to the LLM and stashes the FULL result in the turn store.
+#
+# The filesystem primitives (walking apps/, reading hooks.py, finding
+# @frappe.whitelist() defs) come from processa.ai_agent_registry.definitions.lucrusher.tools: the script
+# security gate permanently forbids os / glob / open() in a Server Script. That
+# module returns RAW structure only — every keyword, score, threshold, ranking
+# and narrative below is LuCrusher's own analysis and lives here.
+from processa.processa_engine.agent_runtime.turn_state import get_turn, update_turn
+
+# A word in this many DocType names names a family (HD Ticket ...), so it weighs like a generic word.
+_LCR_FAMILY_SIZE = 8
+
+
+def _lucrusher_scan_codebase(frappe, process_elements, page_titles):
+    import json
+    import re
+    import unicodedata
+
+    _codebase = import_script("LuCrusher: Lib Codebase")
+
+    _STOP_WORDS = frozenset([
+        "a", "an", "the", "in", "on", "at", "to", "for", "of", "and", "or",
+        "is", "are", "was", "were", "be", "been", "being", "have", "has",
+        "had", "do", "does", "did", "will", "would", "could", "should",
+        "may", "might", "shall", "can", "need", "this", "that", "these",
+        "those", "it", "its", "from", "by", "with", "about", "into",
+        "during", "before", "after", "up", "down", "out", "off", "over",
+        "under", "then", "once", "as", "all", "each", "new", "get", "set",
+    ])
+    _SCORE_THRESHOLD = 0.6
+    # Words that name a whole family of DocTypes weigh a quarter of any other word.
+    _GENERIC_WORDS = frozenset("maintenance management settings setting item items type entry log list template request record detail details status master group rule config create generate update review validate fetch calculate evaluate trigger initialize populate configure execute aggregate initiate".split())
+    _GENERIC_WEIGHT = 0.25
+    _family_words = set()
+
+    def _normalize_text(text):
+        text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+        text = re.sub(r"[^a-z0-9\s]", " ", text.lower())
+        return re.sub(r"\s+", " ", text).strip()
+
+    def _extract_keywords(text):
+        out = set()
+        for w in _normalize_text(text).split():
+            if len(w) >= 2 and w not in _STOP_WORDS:
+                out.add(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w)
+        return out
+
+    def _overlap_score(kw_a, kw_b, by_target=False):
+        # Containment-style similarity: rewards one full name appearing inside
+        # the other ("Leave Application" inside "Submit Leave Application").
+        if not kw_a or not kw_b:
+            return 0.0
+        intersection = kw_a & kw_b
+        # A step that holds a DocType's whole name ("Visa" in "Visa Request") matches it outright.
+        if by_target and kw_b <= kw_a and not kw_b <= _GENERIC_WORDS:
+            return 1.0
+        if all(w in _GENERIC_WORDS or w in _family_words for w in intersection):
+            return 0.0
+
+        def _weight(words):
+            return sum(_GENERIC_WEIGHT if w in _GENERIC_WORDS else 1.0 for w in words)
+
+        # A shared family word counts for little, but still counts in full in the name it belongs to.
+        shared = sum(_GENERIC_WEIGHT if w in _GENERIC_WORDS or w in _family_words else 1.0 for w in intersection)
+        # A DocType is scored on how much of its own name the element covers.
+        denominator = _weight(kw_b) if by_target else min(_weight(kw_a), _weight(kw_b))
+        return shared / denominator
+
+    def _best_match(elem_kw_pairs, target_kws, extra_kws=None, by_target=False):
+        # Returns (best_score, [elements that cleared the threshold], [words they share with the target]).
+        best_score = 0.0
+        best_elements = []
+        words = set()
+        for elem, elem_kws in elem_kw_pairs:
+            score = _overlap_score(elem_kws, target_kws, by_target)
+            if extra_kws:
+                alt = _overlap_score(elem_kws, extra_kws)
+                if alt > score:
+                    score = alt
+            if score >= _SCORE_THRESHOLD:
+                if score > best_score:
+                    best_score = score
+                best_elements.append(elem)
+                words.update(elem_kws & (target_kws | (extra_kws or set())))
+        return best_score, best_elements, sorted(words)
+
+    def _build_codebase_summary(elements, matched_doctypes, matched_hooks, controller_classes,
+                                whitelisted_methods, apps_scanned):
+        lines = []
+        lines.append("Scanned " + str(len(apps_scanned)) + " app(s): " + ", ".join(apps_scanned) + ".")
+        lines.append("Analysed " + str(len(elements)) + " process element(s).")
+        lines.append(counts_line)
+        lines.append("")
+
+        if matched_doctypes:
+            lines.append("### DocTypes matched (" + str(len(matched_doctypes)) + ")")
+            for dt in matched_doctypes[:20]:
+                hit_str = ", ".join(['"' + str(e) + '"' for e in dt["matched_elements"][:3]])
+                lines.append("  • **" + dt["doctype"] + "** (" + str(dt["app"]) + "): " + dt["reason"] + "; via: " + hit_str)
+            if len(matched_doctypes) > 20:
+                lines.append("  … and " + str(len(matched_doctypes) - 20) + " more DocTypes")
+            lines.append("")
+        else:
+            lines.append(no_match_reason)
+            lines.append("")
+
+        if missing_doctypes:
+            lines.append(frappe._("Not listed, because they no longer exist on this site: {0}.").format(", ".join(missing_doctypes)))
+            lines.append("")
+        if skipped_pages:
+            lines.append(frappe._("Skipped Lucidchart page titles, which name parts of the map rather than steps: {0}.").format(
+                ", ".join(skipped_pages)))
+            lines.append("")
+
+        if controller_classes:
+            lines.append("### Controller classes found (" + str(len(controller_classes)) + ")")
+            for cc in controller_classes[:15]:
+                lines.append("  • `" + cc["class"] + "` → `" + cc["file"] + "`")
+            lines.append("")
+
+        if matched_hooks:
+            lines.append("### Hooks matched (" + str(len(matched_hooks)) + ")")
+            by_type = {}
+            for h in matched_hooks:
+                by_type.setdefault(h["hook_type"], []).append(h)
+            for htype, items in by_type.items():
+                lines.append("  **" + htype + "** (" + str(len(items)) + "):")
+                for h in items[:6]:
+                    dt_part = " [" + h["doctype"] + "]" if h["doctype"] else ""
+                    event_part = " on *" + str(h["event"]) + "*" if h["event"] != "class_override" else ""
+                    lines.append("    • `" + str(h["method"]) + "`" + dt_part + event_part)
+                if len(items) > 6:
+                    lines.append("    … and " + str(len(items) - 6) + " more")
+            lines.append("")
+        else:
+            lines.append("No matching hooks found.")
+            lines.append("")
+
+        if whitelisted_methods:
+            lines.append("### @frappe.whitelist() methods found (" + str(len(whitelisted_methods)) + ")")
+            for m in whitelisted_methods[:15]:
+                lines.append("  • `" + m["function"] + "` in `" + m["file"] + ":" + str(m["line"]) + "`")
+            lines.append("")
+
+        return "\n".join(lines)
+
+    def _empty(elements, summary, error=None):
+        return {
+            "process_elements": elements,
+            "doctypes_found": [],
+            "hooks_found": [],
+            "controller_classes": [],
+            "whitelisted_methods": [],
+            "summary": summary,
+            "apps_scanned": [],
+            "error": error,
+        }
+
+    # ── 0. Validate input ─────────────────────────────────────────────────────
+    raw_elements = process_elements or []
+    if isinstance(raw_elements, str):
+        try:
+            decoded = json.loads(raw_elements)
+            raw_elements = decoded if isinstance(decoded, list) else [raw_elements]
+        except Exception:
+            raw_elements = [raw_elements]
+    elements = [str(e).strip() for e in raw_elements if str(e).strip()]
+    elements, skipped_pages = _lucrusher_split_page_titles(elements, page_titles, _normalize_text)
+    if not elements:
+        return _empty(raw_elements, frappe._("No process elements supplied.") if not skipped_pages
+                      else frappe._("Only Lucidchart page titles were supplied; give the steps inside the pages."))
+
+    # ── 1. Raw index (cached an hour by the shared module) ────────────────────
+    try:
+        index = _codebase.get_codebase_index()
+    except Exception as exc:
+        frappe.log_error(title="LuCrusher — Codebase Index Error", message=frappe.get_traceback())
+        return _empty(elements, "Failed to build codebase index: " + str(exc), str(exc))
+
+    # A child table lives inside its parent and is never the process itself.
+    all_doctypes = [dt for dt in index["doctypes"] if not dt.get("istable")]
+    all_hooks = index["hooks"]
+    _family_words.update(_lucrusher_family_words(all_doctypes, _extract_keywords, _LCR_FAMILY_SIZE))
+    apps_scanned = index["apps_scanned"]
+
+    # ── 2. Keyword sets ───────────────────────────────────────────────────────
+    elem_kw_pairs = [(e, _extract_keywords(e)) for e in elements]
+    all_elem_kws = set()
+    for _e, kws in elem_kw_pairs:
+        all_elem_kws.update(kws)
+
+    # ── 3. DocTypes ───────────────────────────────────────────────────────────
+    matched_doctypes = []
+    matched_dt_names = set()
+    for dt in all_doctypes:
+        best_score, best_elements, best_words = _best_match(elem_kw_pairs, _extract_keywords(dt["name"]), None, True)
+        if best_elements:
+            matched_doctypes.append({
+                "doctype": dt["name"],
+                "app": dt["app"],
+                "module": dt["module"],
+                "file": dt["file"],
+                "py_file": dt["py_file"],
+                "py_exists": dt.get("py_exists"),
+                "matched_elements": best_elements,
+                "matched_words": best_words,
+                "score": round(best_score, 3),
+                "reason": frappe._("words {0}; score {1}").format(", ".join(best_words), round(best_score, 2)),
+            })
+            matched_dt_names.add(dt["name"].lower())
+    matched_doctypes, missing_doctypes = _lucrusher_split_missing(frappe, matched_doctypes)
+    matched_doctypes.sort(key=lambda x: x["score"], reverse=True)
+    _lcr_all_doctypes = matched_doctypes
+    matched_doctypes = matched_doctypes[:60]
+
+    # ── 4. Hooks ──────────────────────────────────────────────────────────────
+    matched_hooks = []
+    for hook in all_hooks:
+        doctype = hook.get("doctype") or ""
+        method = hook.get("method") or ""
+        if doctype == "*":
+            continue
+        fn_name = method.split(".")[-1] if method else ""
+        hook_kws = _extract_keywords(doctype + " " + fn_name)
+        doctype_kws = _extract_keywords(doctype)
+        best_score, best_elements, _hook_words = _best_match(elem_kw_pairs, hook_kws, doctype_kws or None)
+        # Structurally related: a hook on an already-matched DocType counts even
+        # when its own text overlap is weak.
+        if doctype.lower() and doctype.lower() in matched_dt_names and not best_elements:
+            best_elements = ["(via matched DocType)"]
+            best_score = _SCORE_THRESHOLD
+        if best_elements:
+            matched_hooks.append({
+                "hook_type": hook["hook_type"],
+                "doctype": doctype,
+                "event": hook["event"],
+                "method": method,
+                "app": hook["app"],
+                "matched_elements": best_elements,
+                "score": round(best_score, 3),
+            })
+    matched_hooks.sort(key=lambda x: x["score"], reverse=True)
+    _lcr_hooks_total = len(matched_hooks)
+    matched_hooks = matched_hooks[:120]
+
+    # ── 5. Controller files ───────────────────────────────────────────────────
+    controller_classes = []
+    for dt in _lcr_all_doctypes:
+        if not dt["app"] or not dt.get("py_exists"):
+            continue
+        pascal = "".join([w.title() for w in dt["doctype"].split()])
+        controller_classes.append({
+            "class": pascal,
+            "doctype": dt["doctype"],
+            "file": dt["py_file"],
+            "app": dt["app"],
+            "matched_elements": dt["matched_elements"],
+            "score": dt["score"],
+        })
+    controller_classes.sort(key=lambda x: x["score"], reverse=True)
+    _lcr_controllers_total = len(controller_classes)
+    controller_classes = controller_classes[:30]
+
+    # ── 6. @frappe.whitelist() methods ────────────────────────────────────────
+    # Bounded twice over: only apps that contributed matched DocTypes or hooks,
+    # and only files whose path mentions one of the element keywords.
+    apps_to_scan = set()
+    for dt in matched_doctypes[:25]:
+        if dt["app"]:
+            apps_to_scan.add(dt["app"])
+    for hook in matched_hooks[:40]:
+        if hook["app"]:
+            apps_to_scan.add(hook["app"])
+
+    whitelisted_methods = []
+    try:
+        candidates = _codebase.find_whitelisted_methods(sorted(apps_to_scan), all_elem_kws)
+    except Exception:
+        frappe.log_error(
+            title="LuCrusher — @frappe.whitelist() scan failed",
+            message=frappe.get_traceback(),
+        )
+        candidates = []
+    for entry in candidates:
+        best_score, best_elements, _method_words = _best_match(elem_kw_pairs, _extract_keywords(entry["function"]))
+        if best_elements:
+            hit = dict(entry)
+            hit["matched_elements"] = best_elements
+            hit["score"] = round(best_score, 3)
+            whitelisted_methods.append(hit)
+    whitelisted_methods.sort(key=lambda x: x["score"], reverse=True)
+    _lcr_methods_total = len(whitelisted_methods)
+    whitelisted_methods = whitelisted_methods[:60]
+
+    counts = {
+        "doctypes": len(_lcr_all_doctypes),
+        "hooks": _lcr_hooks_total,
+        "controllers": _lcr_controllers_total,
+        "whitelisted_methods": _lcr_methods_total,
+    }
+    shown = {
+        "doctypes": len(matched_doctypes),
+        "hooks": len(matched_hooks),
+        "controllers": len(controller_classes),
+        "whitelisted_methods": len(whitelisted_methods),
+    }
+    _lcr_parts = []
+    for _lcr_label, _lcr_key in (("DocTypes", "doctypes"), ("hooks", "hooks"),
+                                 ("controllers", "controllers"),
+                                 ("whitelisted methods", "whitelisted_methods")):
+        _lcr_parts.append(_lcr_label + " " + str(shown[_lcr_key]) + " of " + str(counts[_lcr_key]) + " shown")
+    counts_line = str(len(apps_scanned)) + " apps scanned; " + "; ".join(_lcr_parts)
+
+    no_match_reason = "" if matched_doctypes else _lucrusher_no_match_reason(frappe, elements)
+
+    summary = _build_codebase_summary(
+        elements, matched_doctypes, matched_hooks, controller_classes,
+        whitelisted_methods, apps_scanned,
+    )
+
+    # Both spellings of each key are returned — the frontend panels and the
+    # trimmer below read either.
+    return {
+        "process_elements": elements,
+        "doctypes_found": matched_doctypes,
+        "matched_doctypes": matched_doctypes,
+        "hooks_found": matched_hooks,
+        "controller_classes": controller_classes,
+        "controller_files": controller_classes,
+        "whitelisted_methods": whitelisted_methods,
+        "whitelist_methods": whitelisted_methods,
+        "summary": summary,
+        "apps_scanned": apps_scanned,
+        "counts": counts,
+        "shown": shown,
+        "counts_line": counts_line,
+        "skipped_page_titles": skipped_pages,
+        "no_match_reason": no_match_reason,
+        "missing_doctypes": missing_doctypes,
+        "error": None,
+    }
+
+
+def _lucrusher_split_page_titles(elements, page_titles, normalize):
+    """The elements that are not Lucidchart page titles, and the ones that are."""
+    page_keys = set([normalize(str(t)) for t in page_titles])
+    kept, skipped = [], []
+    for e in elements:
+        if normalize(e) in page_keys:
+            skipped.append(e)
+        else:
+            kept.append(e)
+    return kept, skipped
+
+
+def _lucrusher_split_missing(frappe, matched):
+    """The matches whose DocType exists on this site, and the names of those that no longer do."""
+    kept, missing = [], []
+    for dt in matched:
+        if frappe.db.exists("DocType", dt["doctype"]):
+            kept.append(dt)
+        else:
+            missing.append(dt["doctype"])
+    return kept, missing
+
+
+def _lucrusher_family_words(doctypes, extract_keywords, family_size):
+    """Words found in at least family_size DocType names, which name a family rather than one DocType."""
+    count = {}
+    for dt in doctypes:
+        for w in extract_keywords(dt["name"]):
+            count[w] = count.get(w, 0) + 1
+    return set([w for w, n in count.items() if n >= family_size])
+
+
+def _lucrusher_no_match_reason(frappe, elements):
+    """Why nothing matched, and what to check."""
+    quoted = ", ".join(['"' + str(e) + '"' for e in elements[:5]])
+    return frappe._(
+        "0 DocTypes matched: no DocType name shares a specific word with these {0} step(s) ({1}). "
+        "Check that the steps are named as in the process, not as Lucidchart page titles; that the "
+        "DocType exists on this site; and try the DocType's exact name."
+    ).format(len(elements), quoted)
+
+
+def _lucrusher_trim_scan(scan):
+    if not scan or scan.get("error"):
+        return scan
+    trimmed = dict(scan)
+    for key in (
+        "matched_doctypes", "doctypes_found",
+        "hooks_found",
+        "controller_files", "controller_classes",
+        "whitelist_methods", "whitelisted_methods",
+    ):
+        items = scan.get(key) or []
+        if len(items) > 20:
+            trimmed[key] = items[:20]
+            trimmed[key + "_truncated"] = True
+            trimmed[key + "_total"] = len(items)
+    return trimmed
+
+
+_lcr_doc = get_turn(context_docname).get("full_document") or {}
+_lcr_page_titles = [p.get("page_title") for p in (_lcr_doc.get("pages") or [])]
+_lcr_full_scan = _lucrusher_scan_codebase(frappe, task_data.get("process_elements") or [], _lcr_page_titles)
+update_turn(context_docname, full_scan=_lcr_full_scan)
+def _lucrusher_scan_digest(scan):
+    # What the MODEL is shown (WI-002195). The full scan is already in the turn
+    # store (update_turn above) and finalize attaches it to the result itself,
+    # so the model needs the ranked summary and the names it can act on — not
+    # twenty fully-detailed rows per list under two spellings each. Measured:
+    # the trimmed structure ran to 76,893 characters on one call.
+    if not scan or scan.get("error"):
+        return scan
+
+    def _count(key):
+        items = scan.get(key) or []
+        return len(items) if isinstance(items, list) else 0
+
+    top_doctypes = []
+    for dt in (scan.get("matched_doctypes") or [])[:10]:
+        if isinstance(dt, dict):
+            top_doctypes.append({
+                "doctype": dt.get("doctype"),
+                "app": dt.get("app"),
+                "score": dt.get("score"),
+            })
+    top_methods = []
+    for m in (scan.get("whitelisted_methods") or [])[:10]:
+        if isinstance(m, dict):
+            top_methods.append({"function": m.get("function"), "file": m.get("file")})
+
+    return {
+        "summary": scan.get("summary") or "",
+        "counts_line": scan.get("counts_line") or "",
+        "shown": scan.get("shown") or {},
+        "counts": scan.get("counts") or {
+            "doctypes": _count("matched_doctypes"),
+            "hooks": _count("hooks_found"),
+            "controllers": _count("controller_classes"),
+            "whitelisted_methods": _count("whitelisted_methods"),
+        },
+        "top_doctypes": top_doctypes,
+        "top_whitelisted_methods": top_methods,
+        "apps_scanned": scan.get("apps_scanned") or [],
+        "note": (
+            "This is a digest. The full scan is stored for this turn and attached "
+            "to finalize automatically - do not repeat it and do not pass it to finalize."
+        ),
+        "error": None,
+    }
+
+
+result["codebase_scan"] = _lucrusher_scan_digest(_lcr_full_scan)
