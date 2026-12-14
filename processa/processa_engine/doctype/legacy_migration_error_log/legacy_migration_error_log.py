@@ -13,6 +13,8 @@ class LegacyMigrationErrorLog(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		deleted_document: DF.Data | None
+		deleted_old_instance: DF.Data | None
 		document_doctype: DF.Link | None
 		document_name: DF.DynamicLink | None
 		error_message: DF.SmallText | None
