@@ -4,8 +4,7 @@
 # Engine passes triggered by a doc event or a user action run inline in the
 # request. Background work is the AI-only job produced by the park-and-enqueue
 # seam (see test_ai_park_enqueue) and the start of a document that a run
-# without a context document creates inside a job
-# (see test_scheduler_run_queues_document_starts).
+# without a context document creates inside a job.
 
 from __future__ import annotations
 
