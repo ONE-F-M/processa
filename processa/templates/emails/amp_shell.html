@@ -3,11 +3,16 @@
 <head>
   <meta charset="utf-8">
   <script async src="https://cdn.ampproject.org/v0.js"></script>
-  {% if has_actions or is_comment %}
+  {# Link actions render no form, so load amp-form only when a form is on the page (the validator rejects unused extensions) #}
+  {% set has_forms = (has_actions and (simple_actions | selectattr("token") | list or complex_actions)) or is_comment %}
+  {% if has_forms %}
   <script async custom-element="amp-form" src="https://cdn.ampproject.org/v0/amp-form-0.1.js"></script>
+  {% endif %}
+  {% if has_forms or status_url %}
   <script async custom-template="amp-mustache" src="https://cdn.ampproject.org/v0/amp-mustache-0.2.js"></script>
   {% endif %}
-  {% if simple_actions | selectattr("confirm") | list %}
+  {# amp-bind: the armed state of confirm actions and the ampdone state every token form sets on success #}
+  {% if has_actions and not is_comment and simple_actions | selectattr("token") | list %}
   <script async custom-element="amp-bind" src="https://cdn.ampproject.org/v0/amp-bind-0.1.js"></script>
   {% endif %}
   {% if status_url %}
@@ -110,10 +115,16 @@
       margin-top: 24px;
       text-align: center;
     }
+    /* One form per token action: the forms sit side by side like the
+       single row of buttons they replace (the .btn margins give the gap). */
     .action-form {
       display: inline-block;
-      margin-right: 8px;
-      margin-bottom: 8px;
+      vertical-align: top;
+    }
+    /* The tapped form shows the badge or the error across the full width */
+    .action-form.amp-form-submit-success,
+    .action-form.amp-form-submit-error {
+      display: block;
     }
     .btn {
       display: inline-block;
@@ -309,53 +320,49 @@
       {# Action Buttons with live status check #}
       {% if has_actions and not is_comment %}
 
-      {# One form, one submit button per action. Clicking any button
-         replaces the ENTIRE form (all buttons) with the success badge,
-         just like Google Calendar invites. Each button carries its own
-         HMAC token as name="token" value="<token>".
+      {# One small form per token action. Gmail's AMP form submission does
+         not send the tapped submit button's name/value, so each form
+         carries its own HMAC token as <input type="hidden" name="token">
+         and its submit button has no name or value. Forms cannot nest, so
+         the forms (and link actions) sit side by side in a plain .actions
+         wrapper. A successful tap shows the success badge in the tapped
+         form and sets ampdone, which hides the button rows of every form.
          `templated` controls the submit-success/submit-error content:
          amp-mustache forbids nested <template>, so inside the amp-list
          the badge is static. #}
       {% macro action_form(templated) %}
+      {% set has_token_actions = simple_actions | selectattr("token") | list %}
+      <div class="actions">
+      {% for action in simple_actions %}
+      {% if action.token %}
       <form method="post"
             action-xhr="{{ action_endpoint or (site_url + '/api/method/processa.api.email_actions.handle_amp_action') }}"
-            class="actions"{% if not templated %}
-            on="submit:AMP.setState({amperr: ''});submit-error:AMP.setState({amperr: event.response.message.error || ''})"{% endif %}>
-        <div class="tap-row" [hidden]="!!armed">
-        {% for action in simple_actions %}
-        {% if action.token and action.confirm %}
-        <button type="button"
-                on="tap:AMP.setState({armed: '{{ action.key }}'})"
-                class="btn {{ 'btn-primary' if action.primary else 'btn-secondary' }}">
-          {{ action.label }}
-        </button>
-        {% elif action.token %}
-        <button type="submit"
-                name="token"
-                value="{{ action.token | e }}"
-                class="btn {{ 'btn-primary' if action.primary else 'btn-secondary' }}">
-          {{ action.label }}
-        </button>
-        {% else %}
-        <a href="{{ action.url }}"
-           class="btn {{ 'btn-primary' if action.primary else 'btn-secondary' }}"
-           target="_blank">
-          {{ action.label }}
-        </a>
-        {% endif %}
-        {% endfor %}
-        </div>
-        {% for action in simple_actions if action.token and action.confirm %}
-        <div class="tap-row" hidden [hidden]="armed != '{{ action.key }}'">
+            class="action-form"
+            on="{% if not templated %}submit:AMP.setState({amperr: ''});submit-error:AMP.setState({amperr: event.response.message.error || ''});{% endif %}submit-success:AMP.setState({ampdone: true})">
+        <input type="hidden" name="token" value="{{ action.token | e }}">
+        <div class="tap-row" [hidden]="!!armed || ampdone">
+          {% if action.confirm %}
+          <button type="button"
+                  on="tap:AMP.setState({armed: '{{ action.key }}'})"
+                  class="btn {{ 'btn-primary' if action.primary else 'btn-secondary' }}">
+            {{ action.label }}
+          </button>
+          {% else %}
           <button type="submit"
-                  name="token"
-                  value="{{ action.token | e }}"
+                  class="btn {{ 'btn-primary' if action.primary else 'btn-secondary' }}">
+            {{ action.label }}
+          </button>
+          {% endif %}
+        </div>
+        {% if action.confirm %}
+        <div class="tap-row" hidden [hidden]="ampdone || armed != '{{ action.key }}'">
+          <button type="submit"
                   class="btn btn-primary">
             {{ _("Tap again to {0}").format(action.label[:1].lower() ~ action.label[1:]) }}
           </button>
           <button type="button" class="btn btn-secondary" on="tap:AMP.setState({armed: ''})">{{ _("Cancel") }}</button>
         </div>
-        {% endfor %}
+        {% endif %}
         <div submit-success>
           {% if templated %}
           <template type="amp-mustache">
@@ -386,6 +393,17 @@
           {% endif %}
         </div>
       </form>
+      {% else %}
+      <div class="action-form tap-row"{% if has_token_actions %} [hidden]="!!armed || ampdone"{% endif %}>
+        <a href="{{ action.url }}"
+           class="btn {{ 'btn-primary' if action.primary else 'btn-secondary' }}"
+           target="_blank">
+          {{ action.label }}
+        </a>
+      </div>
+      {% endif %}
+      {% endfor %}
+      </div>
       {% endmacro %}
 
       {% if status_url %}
