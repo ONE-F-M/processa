@@ -10,8 +10,8 @@ import frappe
 from processa.patches.v1_0.docu_helpers_move_to_library import uses_library
 from processa.patches.v1_0.logix_helpers_move_to_libraries import (
 	DATA,
-	approve,
-	ensure_library,
+	_approve,
+	_ensure_library,
 	task_scripts,
 	with_libraries_box,
 )
@@ -30,7 +30,7 @@ def execute():
 	model = frappe.db.get_value("BPMN Process Model", MODEL_NAME, ["bpmn_xml", "process_name"], as_dict=True)
 	if not model or not model.process_name:
 		return
-	ensure_library(LIBRARY, (DATA / "lucrusher_lib_codebase.py").read_text())
+	_ensure_library(LIBRARY, (DATA / "lucrusher_lib_codebase.py").read_text())
 	xml = with_libraries_box(model.bpmn_xml or "", BOX_ID, TASK_IDS)
 	if xml != model.bpmn_xml:
 		frappe.db.set_value("BPMN Process Model", MODEL_NAME, "bpmn_xml", xml)
@@ -44,7 +44,7 @@ def execute():
 			frappe.db.set_value("Server Script", name, "script", edited)
 	for task_id in APPROVED_TASKS:
 		if scripts.get(task_id):
-			approve(model.process_name, task_id, scripts[task_id], REASON)
+			_approve(model.process_name, task_id, scripts[task_id], REASON)
 	from processa.api.deploy import compile_process_model
 
 	compile_process_model(MODEL_NAME)

@@ -12,7 +12,7 @@ import frappe
 
 from processa.patches.v1_0.logix_helpers_move_to_libraries import (
 	DATA,
-	ensure_library,
+	_ensure_library,
 	task_scripts,
 	with_libraries_box,
 )
@@ -41,7 +41,7 @@ def execute(moved: tuple = MOVED):
 	model = frappe.db.get_value("BPMN Process Model", MODEL_NAME, ["bpmn_xml", "process_name"], as_dict=True)
 	if not model:
 		return
-	ensure_library(LIBRARY, (DATA / "docu_lib_schema.py").read_text())
+	_ensure_library(LIBRARY, (DATA / "docu_lib_schema.py").read_text())
 	xml = with_libraries_box(model.bpmn_xml or "", BOX_ID, TASK_IDS)
 	if xml != model.bpmn_xml:
 		frappe.db.set_value("BPMN Process Model", MODEL_NAME, "bpmn_xml", xml)
