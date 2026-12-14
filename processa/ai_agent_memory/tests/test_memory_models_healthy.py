@@ -95,9 +95,7 @@ class TestMemoryModelsHealthy(FrappeTestCase):
 		self.assertEqual(self.value("memory_reconcile_model"), KEEP)
 
 	def test_disabled_agent_overrides_are_blanked_too(self):
-		frappe.db.set_value(
-			"AI Agent Configuration", AGENT, {"enabled": 0, "memory_distill_model": DEAD}
-		)
+		frappe.db.set_value("AI Agent Configuration", AGENT, {"enabled": 0, "memory_distill_model": DEAD})
 		P.blank_dead_overrides()
 		self.assertFalse(self.value("memory_distill_model"))
 
@@ -124,9 +122,13 @@ class TestMemoryModelsHealthy(FrappeTestCase):
 			("NO_MEMORY_AGENTS", "long_term_memory", "Enabled"),
 		)
 		for constant, field, bad in cases:
-			with self.subTest(constant), patch.multiple(
-				P, ENTITY_AGENTS=(), PERSONAL_AGENTS=(), NO_MEMORY_AGENTS=(), SCRIPT_MARKERS={}
-			), patch.object(P, constant, (AGENT_ID,)):
+			with (
+				self.subTest(constant),
+				patch.multiple(
+					P, ENTITY_AGENTS=(), PERSONAL_AGENTS=(), NO_MEMORY_AGENTS=(), SCRIPT_MARKERS={}
+				),
+				patch.object(P, constant, (AGENT_ID,)),
+			):
 				frappe.db.set_value("AI Agent Configuration", AGENT, field, bad)
 				with self.assertRaises(frappe.ValidationError):
 					P.check_memory_is_scoped()
@@ -139,19 +141,45 @@ class TestMemoryModelsHealthy(FrappeTestCase):
 			P.check_memory_is_scoped()
 
 	def test_script_without_its_marker_stops_the_patch(self):
-		with patch.multiple(
-			P, ENTITY_AGENTS=(), PERSONAL_AGENTS=(), NO_MEMORY_AGENTS=(), SCRIPT_MARKERS={"Some Script": "marker"}
-		), patch.object(P.frappe.db, "get_value", return_value="code without it"):
+		with (
+			patch.multiple(
+				P,
+				ENTITY_AGENTS=(),
+				PERSONAL_AGENTS=(),
+				NO_MEMORY_AGENTS=(),
+				SCRIPT_MARKERS={"Some Script": "marker"},
+			),
+			patch.object(P.frappe.db, "get_value", return_value="code without it"),
+		):
 			with self.assertRaises(frappe.ValidationError):
 				P.check_memory_is_scoped()
 
-	def test_unhealthy_target_stops_the_patch_before_any_change(self):
+	def test_a_site_without_the_shared_model_clears_dead_defaults_and_finishes(self):
+		self.set_defaults(DEAD)
+		frappe.db.set_value("AI Agent Configuration", AGENT, "memory_distill_model", DEAD)
+		with (
+			patch.object(P, "SHARED_MODEL", f"{PREFIX} missing"),
+			patch.object(P, "check_memory_is_scoped"),
+			patch.object(P, "disable_unused_dead_models") as disable,
+		):
+			P.execute()
+		for field in (DISTILL_DEFAULT, RECONCILE_DEFAULT):
+			self.assertFalse(frappe.db.get_single_value("Processa Settings", field))
+		self.assertFalse(self.value("memory_distill_model"))
+		disable.assert_called_once()
+		self.assertEqual(resolve_memory_model(None, DISTILL_DEFAULT, SHARED), SHARED)
+
+	def test_an_unhealthy_shared_model_clears_dead_defaults(self):
 		frappe.db.set_value("AI Model", SHARED, "health_status", "Unhealthy")
 		self.set_defaults(DEAD)
-		with patch.object(P, "check_memory_is_scoped"):
-			with self.assertRaises(frappe.ValidationError):
-				P.execute()
-		self.assertEqual(frappe.db.get_single_value("Processa Settings", DISTILL_DEFAULT), DEAD)
+		P.repoint_defaults()
+		self.assertFalse(frappe.db.get_single_value("Processa Settings", DISTILL_DEFAULT))
+
+	def test_a_healthy_default_stays_when_the_shared_model_is_missing(self):
+		self.set_defaults(KEEP)
+		with patch.object(P, "SHARED_MODEL", f"{PREFIX} missing"):
+			P.repoint_defaults()
+		self.assertEqual(frappe.db.get_single_value("Processa Settings", DISTILL_DEFAULT), KEEP)
 
 	def test_lumina_style_agent_stops_writing(self):
 		with patch.object(P, "UNSCOPED_AGENT", AGENT):
@@ -161,9 +189,10 @@ class TestMemoryModelsHealthy(FrappeTestCase):
 	def test_execute_runs_every_step_and_a_second_run_changes_nothing(self):
 		self.set_defaults(DEAD)
 		frappe.db.set_value("AI Agent Configuration", AGENT, "memory_distill_model", DEAD)
-		with patch.object(P, "check_memory_is_scoped"), patch.object(
-			P, "disable_unused_dead_models"
-		) as disable:
+		with (
+			patch.object(P, "check_memory_is_scoped"),
+			patch.object(P, "disable_unused_dead_models") as disable,
+		):
 			P.execute()
 			modified = self.value("modified")
 			P.execute()

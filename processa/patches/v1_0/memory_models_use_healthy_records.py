@@ -1,7 +1,8 @@
 """Memory distillation and reconciliation move to a Healthy AI Model, once memory is scoped.
 
 Raises when LuCrusher, Docu, Logix or ProsAlly are not yet scoped per Process or per person,
-so migrate stops instead of letting memory write rows shared with everyone. Idempotent.
+so migrate stops instead of letting memory write rows shared with everyone. A site without a Healthy
+shared model clears its dead defaults instead. Idempotent.
 """
 
 import frappe
@@ -12,7 +13,7 @@ from processa.patches.v1_0.replace_dead_ai_models import (
 	is_healthy,
 )
 
-DASH = "–"
+DASH = "\u2013"
 MODEL_FIELDS = ("memory_distill_model", "memory_reconcile_model")
 SETTING_FIELDS = ("default_memory_distill_model", "default_memory_reconcile_model")
 ENTITY_AGENTS = ("lucrusher",)
@@ -31,9 +32,6 @@ def execute():
 		return
 
 	check_memory_is_scoped()
-	if not is_healthy(SHARED_MODEL):
-		frappe.throw(f"{SHARED_MODEL} is not an enabled, Healthy AI Model")
-
 	repoint_defaults()
 	blank_dead_overrides()
 	stop_unscoped_writes()
@@ -64,9 +62,13 @@ def scope_problems(agent_ids, field, expected):
 
 
 def repoint_defaults():
+	"""Point each memory default that is not Healthy at the shared model, or clear it when that model is not Healthy.
+
+	A cleared default makes each agent distill and reconcile with its own AI Model."""
+	replacement = SHARED_MODEL if is_healthy(SHARED_MODEL) else None
 	for field in SETTING_FIELDS:
 		if not is_healthy(frappe.db.get_single_value("Processa Settings", field)):
-			frappe.db.set_single_value("Processa Settings", field, SHARED_MODEL)
+			frappe.db.set_single_value("Processa Settings", field, replacement)
 
 
 def blank_dead_overrides():

@@ -1,0 +1,145 @@
+# Testing Agent - the verdict, decided from the spec runs and never from what a model says. Pass needs a passing spec on the PR head
+# and, where the criterion has a changed-behavior spec, a failure of it on the base. A Fail never escalates; a Sonnet run that
+# struggled (error, or half or more criteria it could not test for its own reasons) escalates to Opus once.
+import re
+
+_criteria = task_data.get("criteria") or []
+_head = []
+_base = []
+if instance:
+    for _action in ("run_specs", "run_specs_on_base"):
+        _rows = frappe.get_all("Agent Sandbox Run", filters={"caller_instance": instance.name, "action": _action}, fields=["result"], order_by="creation desc", limit_page_length=1)
+        if _rows and _rows[0].result:
+            _entries = (frappe.parse_json(_rows[0].result) or {}).get("results") or []
+            if _action == "run_specs":
+                _head = _entries
+            else:
+                _base = _entries
+
+# The PR's own unit tests, from the last run_pr_tests on this instance.
+_unit = {}
+if instance:
+    _unit_rows = frappe.get_all("Agent Sandbox Run", filters={"caller_instance": instance.name, "action": "run_pr_tests"}, fields=["result"], order_by="creation desc", limit_page_length=1)
+    if _unit_rows and _unit_rows[0].result:
+        _unit = frappe.parse_json(_unit_rows[0].result) or {}
+_unit_ran = bool(_unit)
+_unit_from_coding_agent = False
+_ca = task_data.get("coding_agent_unit") or {}
+if not _unit and _ca.get("reuse") and _ca.get("state") in ("passed", "failed"):
+    _unit = {"outcome": _ca["state"], "failing": [_ca["first_failing"]] if _ca.get("first_failing") else [], "modules": _ca.get("modules") or [], "tests_changed": task_data.get("tests_changed") or []}
+    _unit_from_coding_agent = True
+
+# The assertion lines each spec states for a criterion ("// ASSERT ACn: ... (UI)" or "(server, REST)"), from the specs Write Spec stored.
+_asserted = {}
+if instance:
+    _specs = {}
+    for _w in frappe.get_all("Agent Sandbox Run", filters={"caller_instance": instance.name, "action": "write_spec"}, fields=["request_payload"], order_by="creation asc", limit_page_length=100):
+        _a = (frappe.parse_json(_w.request_payload or "{}") or {}).get("args") or {}
+        if _a.get("file"):
+            _specs[_a["file"]] = _a.get("content") or ""
+    for _text in _specs.values():
+        for _hit in re.finditer(r"//\s*ASSERT\s+(AC\s*\d+)\s*:\s*(.+)", _text, re.I):
+            _asserted.setdefault(re.sub(r"\s+", "", _hit.group(1)).upper(), []).append(re.sub(r"\s+", " ", _hit.group(2)).strip())
+
+_triage = {t["id"]: t for t in (task_data.get("criteria_triage") or [])}
+verdict = []
+_own = 0
+for _c in _criteria or ["(none given)"]:
+    _m = re.match(r"^(AC\s*\d+)", _c.strip(), re.I)
+    _id = re.sub(r"\s+", "", _m.group(1)).upper() if _m else ""
+    _h = [e for e in _head if re.sub(r"\s+", "", str(e.get("criterion") or "")).upper() == _id] if _id else []
+    _b = [e for e in _base if re.sub(r"\s+", "", str(e.get("criterion") or "")).upper() == _id] if _id else []
+    _states = [e.get("status") for e in _h]
+    _kind = ""
+    _fail = ""
+    _tri = _triage.get(_id)
+    if _tri and _tri["label"] == "unit_test":
+        if not _unit:
+            _res, _why, _is_own, _kind = "Could not test", "The pull request's unit tests were not run.", True, "agent_failure"
+        elif _unit.get("outcome") == "failed":
+            _res, _is_own = "Fail", False
+            _fail = ", ".join((_unit.get("failing") or [])[:3]) or "a unit test"
+            _why = "A unit test failed on the PR head: " + _fail
+        elif _unit.get("outcome") == "no_tests":
+            _res, _why, _is_own, _kind = "Could not test", "No test file covers the changed files.", False, "not_testable"
+        elif not _unit.get("tests_changed"):
+            _res, _is_own, _kind = "Could not test", False, "not_testable"
+            _why = "The tests that cover the changed files pass, but the pull request adds or changes none, so they do not prove this criterion."
+        else:
+            _res, _is_own = "Pass", False
+            _why = "The pull request's own tests pass on the head (" + ", ".join(_unit.get("modules") or [])[:150] + "); it changes " + ", ".join(_unit["tests_changed"][:3]) + "."
+    elif _tri and _tri["label"] not in ("ui", "api", "needs_model", "diff_only"):
+        _res, _why, _is_own = "Could not test", _tri["reason"], False
+        _kind = "not_testable"
+    elif not _h:
+        _res, _why, _is_own = "Could not test", "No spec ran for this criterion.", True
+        _kind = "agent_failure"
+    elif "could_not_test" in _states:
+        _res = "Could not test"
+        _why = next((e.get("reason") for e in _h if e.get("status") == "could_not_test" and e.get("reason")), "It cannot be tested here.")
+        _kind = "environment" if str(_why).strip().lower().startswith("environment") else "not_testable"
+        _is_own = False
+    elif "failed" in _states:
+        _res = "Fail"
+        _why = next((e.get("failing_assertion") for e in _h if e.get("status") == "failed" and e.get("failing_assertion")), "A spec failed on the PR head.")
+        _fail = next((e.get("failing_assertion") for e in _h if e.get("status") == "failed" and e.get("failing_assertion")), "")
+        _is_own = False
+    elif not [s for s in _states if s in ("passed", "flaky")]:
+        _res, _why, _is_own = "Could not test", "All of its specs were skipped.", True
+        _kind = "agent_failure"
+    elif _b and [e for e in _b if e.get("status") in ("passed", "flaky")]:
+        _res, _why, _is_own = "Could not test", "Its changed-behavior spec also passes on the base code, so it does not prove the change.", True
+        _kind = "agent_failure"
+    else:
+        _res, _is_own = "Pass", False
+        _why = "Passes on the PR head" + (" and fails on the base." if _b else ".") + (" One spec was flaky." if "flaky" in _states else "")
+        _lines = _asserted.get(_id) or []
+        if _lines:
+            if not [_l for _l in _lines if "(ui" in _l.lower()]:
+                _why += " Checked through the API; no video."
+            _why += " Checked: " + _lines[0][:150] + (" (and " + str(len(_lines) - 1) + " more)" if len(_lines) > 1 else "")
+    if _is_own:
+        _own += 1
+    _entry = {"criterion": _c, "result": _res, "reason": _why}
+    if _tri:
+        _entry["triage_label"] = _tri["label"]
+    _checked = [_l[:200] for _l in (_asserted.get(_id) or [])[:10]]
+    if _checked:
+        _entry["checked"] = _checked
+    if _fail:
+        _entry["failing_assertion"] = _fail
+    if _kind:
+        _entry["reason_kind"] = _kind
+    verdict.append(_entry)
+
+result["verdict"] = verdict
+result["criteria_passed"] = len([v for v in verdict if v["result"] == "Pass"])
+result["criteria_total"] = len(verdict)
+result["could_not_test_own"] = _own
+
+_why_escalate = ""
+_err = task_data.get("test_sonnet_error_code")
+if task_data.get("review_tier") == "sonnet" and not task_data.get("escalated"):
+    if _err:
+        _why_escalate = "the Sonnet run ended with " + str(_err)
+    elif _criteria and _own * 2 >= len(_criteria):
+        _why_escalate = str(_own) + " of " + str(len(_criteria)) + " criteria could not be tested for the run's own reasons"
+result["escalate"] = bool(_why_escalate)
+if _why_escalate:
+    result["review_tier"] = "opus"
+    result["escalated"] = True
+    result["needs_tools"] = False
+    result["routing_reason"] = (task_data.get("routing_reason") or "") + "; escalated to Opus once: " + _why_escalate
+
+# The unit-test line of the report. It is wording only: just the criteria labelled unit_test count towards the verdict.
+for _v in verdict:
+    if _unit_from_coding_agent and _v.get("triage_label") == "unit_test":
+        _v["reason"] = str(_v.get("reason") or "") + " (decided from the coding agent's unit-test run on this commit)"
+        _v["decided_from"] = "coding_agent_run"
+if _unit_ran:
+    if _unit.get("outcome") == "no_tests":
+        result["unit_tests_line"] = "Unit tests: none matched the changed files"
+    else:
+        result["unit_tests_line"] = "Unit tests: " + ("failed" if _unit.get("outcome") == "failed" else "passed") + ", run by the Testing Agent on this commit"
+else:
+    result["unit_tests_line"] = _ca.get("line") or "Unit tests: unknown, the run records could not be read"

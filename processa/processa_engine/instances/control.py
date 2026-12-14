@@ -71,6 +71,8 @@ def retry_failed_step(instance_name: str, reason: str = "") -> dict:
 			)
 		)
 
+	# db_set also clears the gate on the loaded doc, which the retry's save writes back.
+	instance.db_set("engine_in_progress", 0, update_modified=False)
 	instance.retry_failed_step()
 	instance.log_operator_action("Retried", reason)
 	return {"instance": instance_name, "status": instance.status}

@@ -14,7 +14,12 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from processa.api.deploy import compile_process_model
-from processa.processa_engine.timers import process_timer_start_events, timer_start_is_due
+from processa.processa_engine.timers import (
+	TIMER_START_JOB_TIMEOUT,
+	process_timer_start_events,
+	run_timer_start,
+	timer_start_is_due,
+)
 
 TIMER_START_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -57,7 +62,7 @@ class TestTimerStartSweep(FrappeTestCase):
 			frappe.delete_doc("Process", process_name, force=True, ignore_permissions=True)
 		frappe.db.commit()
 
-	def _deploy(self, cycle: str):
+	def _deploy(self, cycle: str, script: str = "timer_ran = True"):
 		suffix = frappe.generate_hash(length=6)
 		process = frappe.get_doc({
 			"doctype": "Process",
@@ -74,7 +79,9 @@ class TestTimerStartSweep(FrappeTestCase):
 			"process_id": process_id,
 			"version": 1,
 			"process_name": process.name,
-			"bpmn_xml": TIMER_START_XML.replace("PROCESS_ID", process_id).replace("CYCLE", cycle),
+			"bpmn_xml": TIMER_START_XML.replace("PROCESS_ID", process_id)
+			.replace("CYCLE", cycle)
+			.replace("timer_ran = True", script),
 		})
 		model.flags.skip_editability_check = True
 		model.insert(ignore_permissions=True)
@@ -102,7 +109,9 @@ class TestTimerStartSweep(FrappeTestCase):
 		start = spec["spec"]["task_specs"]["StartEvent_1"]
 		self.assertEqual(start["event_definition"]["typename"], "NoneEventDefinition")
 
-		process_timer_start_events()
+		with patch("processa.processa_engine.timers.frappe.enqueue"):
+			process_timer_start_events()
+		run_timer_start(self._instances(model.name)[0]["name"])
 
 		instances = self._instances(model.name)
 		self.assertEqual(len(instances), 1)
@@ -121,7 +130,8 @@ class TestTimerStartSweep(FrappeTestCase):
 			update_modified=False,
 		)
 
-		process_timer_start_events()
+		with patch("processa.processa_engine.timers.frappe.enqueue"):
+			process_timer_start_events()
 
 		self.assertEqual(len(self._instances(healthy.name)), 1)
 		self.assertEqual(len(self._instances(broken.name)), 0)
@@ -145,7 +155,9 @@ class TestTimerStartSweep(FrappeTestCase):
 		start = json.loads(model.serialized_spec)["spec"]["task_specs"]["StartEvent_1"]
 		self.assertEqual(start["event_definition"]["typename"], "NoneEventDefinition")
 
-		process_timer_start_events()
+		with patch("processa.processa_engine.timers.frappe.enqueue"):
+			process_timer_start_events()
+		run_timer_start(self._instances(model.name)[0]["name"])
 		self.assertEqual(self._instances(model.name)[0]["status"], "Completed")
 
 	def test_compile_rejects_a_timer_start_event_it_cannot_schedule(self):
@@ -171,7 +183,7 @@ class TestTimerStartSweep(FrappeTestCase):
 		self.assertFalse(timer_start_is_due("", datetime(2026, 9, 9, 13, 16, 0)))
 
 	def _sweep_at(self, now: datetime):
-		"""Sweep at a fixed time, looking only at the models this test deployed."""
+		"""Sweep at a fixed time over this test's models, queueing nothing; returns the patched enqueue."""
 		get_all = frappe.get_all
 		own_models = [model_name for model_name, _ in self.deployed]
 
@@ -183,8 +195,10 @@ class TestTimerStartSweep(FrappeTestCase):
 		with (
 			patch("processa.processa_engine.timers.now_datetime", return_value=now),
 			patch("processa.processa_engine.timers.frappe.get_all", side_effect=get_own_configs),
+			patch("processa.processa_engine.timers.frappe.enqueue") as enqueue,
 		):
 			process_timer_start_events()
+		return enqueue
 
 	def _set_marker(self, model, value):
 		frappe.db.set_value(
@@ -197,6 +211,87 @@ class TestTimerStartSweep(FrappeTestCase):
 
 	def _marker(self, model):
 		return frappe.db.get_value("BPMN Start Event Config", {"parent": model.name}, "last_started_at")
+
+	def _due_hourly_model(self, script: str = "timer_ran = True"):
+		model = self._deploy("0 * * * *", script)
+		self._set_marker(model, "2026-10-27 09:00:05")
+		return model
+
+	def test_check_enqueues_the_start_on_the_long_queue(self):
+		model = self._due_hourly_model()
+		now = datetime(2026, 10, 27, 10, 0, 10)
+
+		enqueue = self._sweep_at(now)
+
+		instances = self._instances(model.name)
+		self.assertEqual(len(instances), 1)
+		self.assertEqual(instances[0]["status"], "Active")
+		self.assertEqual(self._marker(model), now)
+		self.assertEqual(TIMER_START_JOB_TIMEOUT, 4000)
+		enqueue.assert_called_once_with(
+			"processa.processa_engine.timers.run_timer_start",
+			queue="long",
+			timeout=4000,
+			enqueue_after_commit=True,
+			job_id=f"bpmn-timer-start-{instances[0]['name']}",
+			deduplicate=True,
+			instance_name=instances[0]["name"],
+		)
+
+	def test_check_does_not_run_the_map(self):
+		model = self._due_hourly_model()
+
+		self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
+
+		name = self._instances(model.name)[0]["name"]
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), "Active")
+		self.assertFalse(frappe.db.get_value("BPMN Process Instance", name, "workflow_state"))
+		self.assertEqual(frappe.db.count("BPMN Activity Log", {"instance": name}), 0)
+
+	def test_run_timer_start_runs_the_map_to_its_end(self):
+		model = self._due_hourly_model()
+		self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
+		name = self._instances(model.name)[0]["name"]
+
+		run_timer_start(name)
+
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), "Completed")
+
+	def test_run_timer_start_leaves_a_cancelled_or_completed_instance_alone(self):
+		model = self._due_hourly_model()
+		self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
+		name = self._instances(model.name)[0]["name"]
+
+		for status in ("Cancelled", "Completed"):
+			frappe.db.set_value("BPMN Process Instance", name, "status", status, update_modified=False)
+
+			run_timer_start(name)
+
+			self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), status)
+			self.assertFalse(frappe.db.get_value("BPMN Process Instance", name, "workflow_state"))
+
+	def test_later_checks_enqueue_no_second_start_for_the_same_scheduled_time(self):
+		model = self._due_hourly_model()
+
+		first = self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
+		same_minute = self._sweep_at(datetime(2026, 10, 27, 10, 0, 40))
+		next_minute = self._sweep_at(datetime(2026, 10, 27, 10, 1, 10))
+
+		self.assertEqual(len(self._instances(model.name)), 1)
+		self.assertEqual(first.call_count, 1)
+		self.assertEqual(same_minute.call_count, 0)
+		self.assertEqual(next_minute.call_count, 0)
+
+	def test_a_map_whose_script_raises_ends_errored(self):
+		model = self._due_hourly_model("timer_ran = 1 / 0")
+		self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
+		name = self._instances(model.name)[0]["name"]
+
+		# The halt is raised to the caller after the Errored state is committed.
+		with self.assertRaises(frappe.ValidationError):
+			run_timer_start(name)
+
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), "Errored")
 
 	def test_late_check_starts_the_missed_hour(self):
 		model = self._deploy("0 * * * *")

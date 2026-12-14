@@ -16,6 +16,8 @@ from processa.processa_engine.runtime.failures import record_runtime_failure
 
 # Timer Start Events
 
+TIMER_START_JOB_TIMEOUT = 4000
+
 
 def timer_start_is_due(expression: str, now, last_started_at=None) -> bool:
 	"""Whether a Timer Start Event's cycle has come due since it last started a run.
@@ -177,17 +179,34 @@ def _start_timer_instance(model_name: str, config_name: str, now):
 
 	instance.insert(ignore_permissions=True)  # scheduler starts the instance as Administrator
 
+	frappe.db.set_value(
+		"BPMN Start Event Config", config_name, "last_started_at", now, update_modified=False
+	)
+
+	frappe.enqueue(
+		"processa.processa_engine.timers.run_timer_start",
+		queue="long",
+		timeout=TIMER_START_JOB_TIMEOUT,
+		enqueue_after_commit=True,
+		job_id=f"bpmn-timer-start-{instance.name}",
+		deduplicate=True,
+		instance_name=instance.name,
+	)
+	frappe.db.commit()
+
+
+def run_timer_start(instance_name: str):
+	"""Background job: run the map of an Active instance a Timer Start Event created."""
+	instance = frappe.get_doc("BPMN Process Instance", instance_name)
+	if instance.status != "Active":
+		return
+
 	instance.start(
 		initial_data={
 			"triggered_by": "Timer",
 			"trigger_type": "Timer Start Event",
 		}
 	)
-
-	frappe.db.set_value(
-		"BPMN Start Event Config", config_name, "last_started_at", now, update_modified=False
-	)
-	frappe.db.commit()
 
 
 # Timer Catch Events

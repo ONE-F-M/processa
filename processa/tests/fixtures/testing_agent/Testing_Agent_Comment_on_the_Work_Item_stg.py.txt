@@ -1,0 +1,25 @@
+# Testing Agent - after post_pr_comment: comment on the Work Item and record the verdict and the run on it. Runs only when publishing is on.
+_verdict = task_data.get("verdict") or []
+_passed = len([v for v in _verdict if v.get("result") == "Pass"])
+_url = (task_data.get("pr_comment") or {}).get("comment_url") or ""
+result["pr_comment_url"] = _url
+_skipped = [v for v in _verdict if v.get("triage_label") and v["triage_label"] not in ("ui", "api")]
+_testable = [v for v in _verdict if v not in _skipped]
+_overall = "Could not test"
+if [v for v in _verdict if v.get("result") == "Fail"]:
+    _overall = "Fail"
+elif _testable and len([v for v in _testable if v.get("result") == "Pass"]) == len(_testable):
+    _overall = "Pass"
+
+_wi = (task_data.get("work_item") or "").strip()
+if _wi and frappe.db.exists("Work Item", _wi):
+    _text = "<b>Testing Agent</b><br>Acceptance test: " + str(_passed) + " of " + (str(len(_testable)) + " testable criteria passed, " + str(len(_skipped)) + " not testable here" if _skipped else str(len(_verdict)) + " criteria passed") + "."
+    if task_data.get("unit_tests_line"):
+        _text += "<br>" + str(task_data["unit_tests_line"]) + "."
+    if _url:
+        _text += '<br><a href="' + _url + '">The comment on the pull request</a>'
+    else:
+        _text += "<br>The pull request comment could not be posted."
+    frappe.get_doc("Work Item", _wi).add_comment("Comment", _text)
+    frappe.db.set_value("Work Item", _wi, {"test_verdict": _overall, "test_run": context_docname})
+    result["work_item_commented"] = True

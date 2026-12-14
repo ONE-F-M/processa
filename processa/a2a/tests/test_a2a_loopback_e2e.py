@@ -23,12 +23,12 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from processa.a2a import client as a2a_client
+from processa.a2a import client_ops as a2a_client_ops
 from processa.a2a import poller
+from processa.a2a.tests.test_a2a_client_registry import approve, make_client
 from processa.ai_agent_evals.tests.factories import make_agent_configuration
 from processa.api import a2a as a2a_api
-from processa.a2a import client_ops as a2a_client_ops
-from processa.a2a import client as a2a_client
-from processa.a2a.tests.test_a2a_client_registry import approve, make_client
 
 
 class LoopbackTransport:
@@ -82,22 +82,60 @@ class TestA2ALoopback(FrappeTestCase):
 	def tearDown(self):
 		# The poller commits, so rollback cannot undo this suite's fixtures — and
 		# a committed worker stays EXPOSED, publishing a public card and showing
-		# in the agent catalogue. Clear the agents, the client and its user.
-		for agent in (getattr(self, "worker", None), getattr(self, "orchestrator", None)):
-			if agent:
-				frappe.delete_doc(
-					"AI Agent Configuration", agent.name, force=True,
-					ignore_permissions=True, ignore_missing=True,
-				)
+		# in the agent catalogue. Clear the tasks, the agents, the client and its user.
+		agents = [
+			agent.name
+			for agent in (getattr(self, "worker", None), getattr(self, "orchestrator", None))
+			if agent
+		]
+		remote = getattr(self, "remote", None)
+		tasks = frappe.get_all(
+			"A2A Task", filters={"agent_configuration": ["in", agents or [""]]}, pluck="name"
+		)
+		if remote:
+			tasks += frappe.get_all("A2A Task", filters={"remote_agent": remote.name}, pluck="name")
+		for task in set(tasks):
+			frappe.delete_doc(
+				"A2A Task",
+				task,
+				force=True,
+				ignore_permissions=True,  # test teardown removes the fixtures the poller committed
+				ignore_missing=True,
+			)
+		for agent in agents:
+			frappe.delete_doc(
+				"AI Agent Configuration",
+				agent,
+				force=True,
+				ignore_permissions=True,  # test teardown removes the fixtures the poller committed
+				ignore_missing=True,
+			)
 		client = getattr(self, "client", None)
 		if client:
 			user = frappe.db.get_value("A2A Client", client.name, "user")
-			frappe.delete_doc("A2A Client", client.name, force=True, ignore_permissions=True, ignore_missing=True)
+			frappe.delete_doc(
+				"A2A Client",
+				client.name,
+				force=True,
+				ignore_permissions=True,  # test teardown removes the fixtures the poller committed
+				ignore_missing=True,
+			)
 			if user and frappe.db.exists("User", user):
-				frappe.delete_doc("User", user, force=True, ignore_permissions=True, ignore_missing=True)
-		remote = getattr(self, "remote", None)
+				frappe.delete_doc(
+					"User",
+					user,
+					force=True,
+					ignore_permissions=True,  # test teardown removes the fixtures the poller committed
+					ignore_missing=True,
+				)
 		if remote:
-			frappe.delete_doc("A2A Remote Agent", remote.name, force=True, ignore_permissions=True, ignore_missing=True)
+			frappe.delete_doc(
+				"A2A Remote Agent",
+				remote.name,
+				force=True,
+				ignore_permissions=True,  # test teardown removes the fixtures the poller committed
+				ignore_missing=True,
+			)
 		frappe.db.commit()
 		super().tearDown()
 
@@ -187,9 +225,7 @@ class TestA2ALoopback(FrappeTestCase):
 		self.assertEqual(a2a_contract.validate("message", envelope["params"]["message"]), [])
 
 	def test_worker_failure_travels_back_as_a_failed_task(self):
-		with patch(
-			"processa.api.a2a.invoke_agent", side_effect=RuntimeError("boom")
-		):
+		with patch("processa.api.a2a.invoke_agent", side_effect=RuntimeError("boom")):
 			result = self._delegate(self._ctx())
 		self.assertEqual(result["state"], "failed")
 		self.assertEqual(frappe.get_doc("A2A Task", result["a2a_task"]).state, "failed")
@@ -213,9 +249,7 @@ class TestA2ALoopback(FrappeTestCase):
 		# Force the server to answer "working" so the client parks.
 		# Execution now lives in a2a/execute, shared with the same-site
 		# path — stub it there so the server answers "working" and we park.
-		with patch(
-			"processa.a2a.execute.run_for_task", lambda task, config, text: None
-		):
+		with patch("processa.a2a.execute.run_for_task", lambda task, config, text: None):
 			ctx = self._ctx()
 			result = self._delegate(ctx)
 
@@ -232,14 +266,19 @@ class TestA2ALoopback(FrappeTestCase):
 
 		# The poller sees it and wakes the parked process.
 		frappe.db.set_value(
-			"A2A Task", outbound.name, "next_poll_at", frappe.utils.add_to_date(
-				frappe.utils.now_datetime(), seconds=-1
-			), update_modified=False
+			"A2A Task",
+			outbound.name,
+			"next_poll_at",
+			frappe.utils.add_to_date(frappe.utils.now_datetime(), seconds=-1),
+			update_modified=False,
 		)
 		woken = MagicMock()
-		with patch.object(a2a_client, "session", return_value=self.transport), patch(
-			"processa.processa_engine.runtime.ai_jobs.enqueue_wait_resume",
-			woken,
+		with (
+			patch.object(a2a_client, "session", return_value=self.transport),
+			patch(
+				"processa.processa_engine.runtime.ai_jobs.enqueue_wait_resume",
+				woken,
+			),
 		):
 			poller.poll_a2a_tasks()
 

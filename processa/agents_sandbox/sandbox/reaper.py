@@ -118,7 +118,23 @@ def settle_if_dead(run) -> bool:
 		return True
 	if silent_for <= SLOW_SILENCE_SECONDS:
 		return False
+	if _runs_in_a_live_session(run):
+		return False
 	return _settle_from_status(run, _sandbox_status(run))
+
+
+def _runs_in_a_live_session(run) -> bool:
+	"""True when the run is a session command still waiting for its result, in a container that still answers.
+
+	The sandbox service never knows such a run, so asking it would settle a spec run that is simply still going.
+	A dead container is the session reaper's to find, and the deadline still ends the run."""
+	session_name = frappe.db.get_value(
+		sessions.COMMAND, {"run": run.name, "state": ["in", ["pending", "delivered"]]}, "session"
+	)
+	if not session_name:
+		return False
+	state, beat = frappe.db.get_value(sessions.SESSION, session_name, ["state", "last_heartbeat"])
+	return state in sessions.RUNNING_STATES and bool(beat) and _seconds_since(beat) <= SESSION_SILENCE_SECONDS
 
 
 def _settle_from_status(run, job: dict | None) -> bool:

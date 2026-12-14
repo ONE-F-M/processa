@@ -9,14 +9,15 @@ asks a question, or runs out of time.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from processa.a2a import poller
 from processa.a2a import client as a2a_client
+from processa.a2a import poller
 from processa.a2a.tests.test_a2a_client import CARD, wire_task
 
 
@@ -96,9 +97,12 @@ class TestA2APoller(FrappeTestCase):
 
 	def _run_poller(self, patches, enqueue=None):
 		enqueue = enqueue or MagicMock()
-		with patch.multiple(a2a_client, **patches), patch(
-			"processa.processa_engine.runtime.ai_jobs.enqueue_wait_resume",
-			enqueue,
+		with (
+			patch.multiple(a2a_client, **patches),
+			patch(
+				"processa.processa_engine.runtime.ai_jobs.enqueue_wait_resume",
+				enqueue,
+			),
 		):
 			poller.poll_a2a_tasks()
 		return enqueue
@@ -107,9 +111,7 @@ class TestA2APoller(FrappeTestCase):
 		remote = self.remote()
 		task = self.outbound(remote)
 		enqueue = self._run_poller(
-			stub_client(
-				tasks_get=MagicMock(return_value=wire_task(state="completed", text="remote answer"))
-			)
+			stub_client(tasks_get=MagicMock(return_value=wire_task(state="completed", text="remote answer")))
 		)
 		task.reload()
 		self.assertEqual(task.state, "completed")
@@ -120,9 +122,7 @@ class TestA2APoller(FrappeTestCase):
 	def test_failed_remote_wakes_the_process_too(self):
 		remote = self.remote()
 		task = self.outbound(remote)
-		enqueue = self._run_poller(
-			stub_client(tasks_get=MagicMock(return_value=wire_task(state="failed")))
-		)
+		enqueue = self._run_poller(stub_client(tasks_get=MagicMock(return_value=wire_task(state="failed"))))
 		task.reload()
 		self.assertEqual(task.state, "failed")
 		enqueue.assert_called_once()
@@ -144,9 +144,7 @@ class TestA2APoller(FrappeTestCase):
 		task = self.outbound(remote, poll_attempts=10)
 		self._run_poller(stub_client())
 		task.reload()
-		self.assertLessEqual(
-			(get_datetime(task.next_poll_at) - now_datetime()).total_seconds(), 121
-		)
+		self.assertLessEqual((get_datetime(task.next_poll_at) - now_datetime()).total_seconds(), 121)
 
 	def test_deadline_cancels_remotely_and_times_out(self):
 		remote = self.remote()
@@ -159,14 +157,38 @@ class TestA2APoller(FrappeTestCase):
 		cancel.assert_called_once()
 		enqueue.assert_called_once()
 
+	def test_deleted_remote_fails_the_task_once_and_wakes_the_process(self):
+		task = self.outbound(SimpleNamespace(name=f"_Test Poll Remote {frappe.generate_hash(length=8)}"))
+		enqueue = self._run_poller(stub_client())
+		task.reload()
+		self.assertEqual(task.state, "failed")
+		self.assertEqual(task.error_code, poller.REMOTE_AGENT_MISSING)
+		self.assertTrue(task.completed_at)
+		enqueue.assert_called_once()
+		self.assertFalse(frappe.db.exists("Error Log", {"method": f"A2A poll failed: {task.name}"}))
+		# Failed is terminal, so the next run leaves it alone.
+		self._run_poller(stub_client()).assert_not_called()
+
+	def test_deleted_remote_past_its_deadline_times_out(self):
+		task = self.outbound(
+			SimpleNamespace(name=f"_Test Poll Remote {frappe.generate_hash(length=8)}"),
+			deadline=add_to_date(now_datetime(), minutes=-1),
+		)
+		cancel = MagicMock()
+		with patch.object(poller, "_escalate_deadline") as escalate:
+			enqueue = self._run_poller(stub_client(tasks_cancel=cancel))
+		task.reload()
+		self.assertEqual(task.state, "timed-out")
+		cancel.assert_not_called()
+		escalate.assert_called_once()
+		enqueue.assert_called_once()
+
 	def test_revoked_mid_flight_fails_closed(self):
 		remote = self.remote()
 		task = self.outbound(remote)
 		enqueue = self._run_poller(
 			stub_client(
-				tasks_get=MagicMock(
-					side_effect=a2a_client.A2ANotApprovedError("remote agent was revoked")
-				)
+				tasks_get=MagicMock(side_effect=a2a_client.A2ANotApprovedError("remote agent was revoked"))
 			)
 		)
 		task.reload()
@@ -180,24 +202,27 @@ class TestA2APoller(FrappeTestCase):
 		asked = MagicMock()
 		instance = MagicMock()
 		self.enterContext(patch.object(poller, "on_a2a_input_required", asked))
-		with patch.multiple(
-			a2a_client,
-			**stub_client(
-				tasks_get=MagicMock(
-					return_value={
-						"id": "remote-task-1",
-						"kind": "task",
-						"status": {
-							"state": "input-required",
-							"message": {
-								"role": "agent",
-								"parts": [{"kind": "text", "text": "which repo?"}],
+		with (
+			patch.multiple(
+				a2a_client,
+				**stub_client(
+					tasks_get=MagicMock(
+						return_value={
+							"id": "remote-task-1",
+							"kind": "task",
+							"status": {
+								"state": "input-required",
+								"message": {
+									"role": "agent",
+									"parts": [{"kind": "text", "text": "which repo?"}],
+								},
 							},
-						},
-					}
-				)
+						}
+					)
+				),
 			),
-		), patch("frappe.get_doc", side_effect=_get_doc_with(instance, remote)):
+			patch("frappe.get_doc", side_effect=_get_doc_with(instance, remote)),
+		):
 			poller.poll_a2a_tasks()
 		task.reload()
 		self.assertEqual(task.state, "input-required")
