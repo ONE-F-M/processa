@@ -197,7 +197,6 @@ def _start_timer_instance(model_name: str, config_name: str, now):
 
 def run_timer_start(instance_name: str):
 	"""Background job: run the map of an Active instance a Timer Start Event created."""
-	frappe.set_user("Administrator")
 	instance = frappe.get_doc("BPMN Process Instance", instance_name)
 	if instance.status != "Active":
 		return
