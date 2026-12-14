@@ -604,6 +604,8 @@ def delete_linked_bpmn_instances(doc, method: str):
 	if doc.doctype in _INTERNAL_DOCTYPES:
 		return
 
+	_unlink_legacy_migration_logs(doc)
+
 	instances = frappe.get_all(
 		"BPMN Process Instance",
 		filters={
@@ -701,6 +703,7 @@ def delete_linked_bpmn_instances(doc, method: str):
 
 		# BPMN Activity Log links to the instance, so its rows go first or the link check blocks the delete.
 		frappe.db.delete("BPMN Activity Log", {"instance": ["in", doomed]})
+		_unlink_legacy_migration_old_instances(doomed)
 
 		for inst_name in doomed:
 			# System cascade behind a trash the user was allowed to do; a permission failure would leave an orphan.
@@ -721,6 +724,42 @@ def delete_linked_bpmn_instances(doc, method: str):
 					)
 	finally:
 		frappe.flags.bpmn_engine_action = previous_flag
+
+
+def _legacy_migration_log_unlinkable() -> bool:
+	"""False until migrate adds the deleted_* columns, so a delete during a deploy is not broken by this hook."""
+	return "deleted_document" in frappe.db.get_db_table_columns("tabLegacy Migration Error Log")
+
+
+def _unlink_legacy_migration_logs(doc) -> None:
+	"""Turn doc's Legacy Migration Error Log rows into text, so they stop blocking its delete but stay readable.
+
+	The rows are cleared rather than ignored: the migration's map saves it in full, and a dangling Dynamic Link
+	in error_logs would fail that save. A delete refused by another link rolls this back with it."""
+	if not _legacy_migration_log_unlinkable():
+		return
+	log = frappe.qb.DocType("Legacy Migration Error Log")
+	(
+		frappe.qb.update(log)
+		.set(log.deleted_document, doc.name)
+		.set(log.document_name, None)
+		.where(log.document_doctype == doc.doctype)
+		.where(log.document_name == doc.name)
+	).run()
+
+
+def _unlink_legacy_migration_old_instances(doomed: list) -> None:
+	"""Move doomed instances out of Legacy Migration Error Log.old_instance, or their delete falls back to force."""
+	if not _legacy_migration_log_unlinkable():
+		return
+	log = frappe.qb.DocType("Legacy Migration Error Log")
+	# MariaDB applies SET left to right, so deleted_old_instance reads old_instance before it is cleared.
+	(
+		frappe.qb.update(log)
+		.set(log.deleted_old_instance, log.old_instance)
+		.set(log.old_instance, None)
+		.where(log.old_instance.isin(doomed))
+	).run()
 
 
 # Seconds a deploy can take to reach document edits; the index is rebuilt after that.
