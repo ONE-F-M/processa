@@ -354,8 +354,24 @@ def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None
 		frappe.flags._bpmn_instances_just_started = set()
 	frappe.flags._bpmn_instances_just_started.add(f"{doc.doctype}:{doc.name}")
 
-	start_queued_instance(instance.name, run_as_user=frappe.session.user)
+	if frappe.flags.bpmn_queue_document_starts:
+		frappe.enqueue(
+			"processa.processa_engine.triggers.run_queued_start",
+			enqueue_after_commit=True,
+			job_id=f"bpmn-queued-start-{instance.name}",
+			deduplicate=True,
+			instance_name=instance.name,
+			run_as_user=frappe.session.user,
+		)
+	else:
+		start_queued_instance(instance.name, run_as_user=frappe.session.user)
 	return True
+
+
+def run_queued_start(instance_name: str, run_as_user: str | None = None) -> None:
+	"""Background job: start a Queued instance, unless its document was deleted in the meantime."""
+	if frappe.db.exists("BPMN Process Instance", instance_name):
+		start_queued_instance(instance_name, run_as_user=run_as_user)
 
 
 def _start_event_matches(
