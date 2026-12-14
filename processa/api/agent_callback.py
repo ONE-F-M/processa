@@ -164,9 +164,13 @@ _MODEL_API = re.compile(r"\b(429|529)\b|overloaded|rate.?limit", re.IGNORECASE)
 
 def classify_failure(status: str, payload: dict) -> str:
 	"""The retry class of a failed sandbox result: gave-up, policy, code, env or infra."""
+	from processa.agents_sandbox.sandbox.ops import PR_TEMPLATE_REFUSAL
+
 	if status == "tests_passed_no_changes":
 		return "gave-up"
 	text = " ".join(str(payload.get(key) or "") for key in ("error", "pr_error", "stderr_tail")).lower()
+	if PR_TEMPLATE_REFUSAL.lower() in text:
+		return "code"
 	if any(marker in text for marker in _POLICY_MARKERS):
 		return "policy"
 	if _MODEL_API.search(text):
