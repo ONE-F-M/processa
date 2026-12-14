@@ -72,7 +72,7 @@ def execute():
 	if not model or not model.process_name:
 		return
 	for name, file_name in LIBRARIES.items():
-		_ensure_library(name, (DATA / file_name).read_text())
+		ensure_library(name, (DATA / file_name).read_text())
 	xml = with_libraries_box(model.bpmn_xml or "")
 	if xml != model.bpmn_xml:
 		frappe.db.set_value("BPMN Process Model", MODEL_NAME, "bpmn_xml", xml)
@@ -82,7 +82,7 @@ def execute():
 			_edit_script(scripts[task_id], edits)
 	for task_id in APPROVED_TASKS:
 		if scripts.get(task_id):
-			_approve(model.process_name, task_id, scripts[task_id])
+			approve(model.process_name, task_id, scripts[task_id])
 	from processa.api.deploy import compile_process_model
 
 	compile_process_model(MODEL_NAME)
@@ -156,7 +156,7 @@ def task_scripts(xml: str) -> dict:
 	return {task.get("id"): task.get("{" + NS["spiffworkflow"] + "}serverScript") for task in tasks}
 
 
-def _ensure_library(name: str, code: str) -> None:
+def ensure_library(name: str, code: str) -> None:
 	if frappe.db.exists("Server Script", name):
 		if frappe.db.get_value("Server Script", name, "script") != code:
 			frappe.db.set_value("Server Script", name, "script", code)
@@ -186,7 +186,7 @@ def _edit_script(name: str, edits: tuple) -> None:
 	frappe.db.set_value("Server Script", name, "script", edited)
 
 
-def _approve(process: str, task_id: str, server_script: str, reason: str = REASON) -> None:
+def approve(process: str, task_id: str, server_script: str, reason: str = REASON) -> None:
 	if frappe.db.exists(
 		"Script Approval Request",
 		{"process_name": process, "script_task": task_id, "source": "Shipped by patch", "reason": reason},

@@ -7,7 +7,7 @@ map is left alone, and a second run creates nothing twice.
 
 import frappe
 
-from processa.patches.v1_0.logix_helpers_move_to_libraries import _approve, task_scripts
+from processa.patches.v1_0.logix_helpers_move_to_libraries import approve, task_scripts
 from processa.patches.v1_0.prosally_keeps_the_libraries_box import GENERATE_SCRIPT, MODIFY_SCRIPT
 
 MODEL_NAME = "ProsAlly \u2013 Process Modeller (1)"
@@ -20,4 +20,4 @@ def execute():
 		return
 	for task_id, name in task_scripts(model.bpmn_xml or "").items():
 		if name in (GENERATE_SCRIPT, MODIFY_SCRIPT):
-			_approve(model.process_name, task_id, name, REASON)
+			approve(model.process_name, task_id, name, REASON)

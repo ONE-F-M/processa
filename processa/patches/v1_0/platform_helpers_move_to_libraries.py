@@ -10,8 +10,8 @@ import frappe
 from processa.patches.v1_0.docu_helpers_move_to_library import uses_library
 from processa.patches.v1_0.logix_helpers_move_to_libraries import (
 	DATA,
-	_approve,
-	_ensure_library,
+	approve,
+	ensure_library,
 	task_scripts,
 	with_libraries_box,
 )
@@ -51,7 +51,7 @@ def _move(model, box_id, library, task_id, data_file, load, moved, approved_task
 	values = frappe.db.get_value("BPMN Process Model", model, ["bpmn_xml", "process_name"], as_dict=True)
 	if not values or not values.process_name:
 		return
-	_ensure_library(library, (DATA / data_file).read_text())
+	ensure_library(library, (DATA / data_file).read_text())
 	xml = with_libraries_box(values.bpmn_xml or "", box_id, {library: task_id})
 	if xml != values.bpmn_xml:
 		frappe.db.set_value("BPMN Process Model", model, "bpmn_xml", xml)
@@ -65,7 +65,7 @@ def _move(model, box_id, library, task_id, data_file, load, moved, approved_task
 			frappe.db.set_value("Server Script", name, "script", edited)
 	for approved in approved_tasks:
 		if scripts.get(approved):
-			_approve(values.process_name, approved, scripts[approved], reason)
+			approve(values.process_name, approved, scripts[approved], reason)
 	from processa.api.deploy import compile_process_model
 
 	compile_process_model(model)

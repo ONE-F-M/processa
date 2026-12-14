@@ -13,8 +13,8 @@ import frappe
 
 from processa.patches.v1_0.logix_helpers_move_to_libraries import (
 	DATA,
-	_approve,
-	_ensure_library,
+	approve,
+	ensure_library,
 	task_scripts,
 )
 from processa.patches.v1_0.lucrusher_scan_counts_and_matching import apply_edits
@@ -115,7 +115,7 @@ def execute():
 	if not changed and MARKER not in edited:
 		frappe.log_error(title="lucrusher_scan_app_filter: scan script left as it is", message=f"{name}")
 		return
-	_ensure_library(LIBRARY, (DATA / "lucrusher_lib_codebase.py").read_text())
+	ensure_library(LIBRARY, (DATA / "lucrusher_lib_codebase.py").read_text())
 	if changed:
 		frappe.db.set_value("Server Script", name, "script", edited)
 
@@ -130,7 +130,7 @@ def execute():
 
 	for task_id in APPROVED_TASKS:
 		if scripts.get(task_id):
-			_approve(model.process_name, task_id, scripts[task_id], REASON)
+			approve(model.process_name, task_id, scripts[task_id], REASON)
 	from processa.api.deploy import compile_process_model
 
 	compile_process_model(MODEL_NAME)

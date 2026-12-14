@@ -10,8 +10,8 @@ import frappe
 from processa.patches.v1_0.docu_helpers_move_to_library import uses_library
 from processa.patches.v1_0.logix_helpers_move_to_libraries import (
 	DATA,
-	_approve,
-	_ensure_library,
+	approve,
+	ensure_library,
 	task_scripts,
 	with_libraries_box,
 )
@@ -62,7 +62,7 @@ def execute(
 	if not model:
 		return
 	xml = model.bpmn_xml or ""
-	_ensure_library(library, (DATA / data_file).read_text())
+	ensure_library(library, (DATA / data_file).read_text())
 	task_ids = {library: TASK_IDS[library]}
 	boxed = with_libraries_box(xml, BOX_ID, task_ids)
 	if boxed != xml:
@@ -77,7 +77,7 @@ def execute(
 	scripts = task_scripts(boxed)
 	for task_id in approved_tasks:
 		if scripts.get(task_id):
-			_approve(model.process_name, task_id, scripts[task_id], reason)
+			approve(model.process_name, task_id, scripts[task_id], reason)
 	from processa.api.deploy import compile_process_model
 
 	compile_process_model(MODEL_NAME)
