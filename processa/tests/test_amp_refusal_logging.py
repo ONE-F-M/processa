@@ -199,7 +199,8 @@ class TestEmailShowsTheReason(FrappeTestCase):
 		self.assertIn("<amp-list", html)
 		self.assertIn(
 			"on=\"submit:AMP.setState({amperr: ''});"
-			"submit-error:AMP.setState({amperr: event.response.message.error || ''})\"",
+			"submit-error:AMP.setState({amperr: event.response.message.error || ''});"
+			"submit-success:AMP.setState({ampdone: true})\"",
 			html,
 		)
 		self.assertIn(
