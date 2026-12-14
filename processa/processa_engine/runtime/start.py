@@ -73,7 +73,11 @@ def start(instance, initial_data: dict | None = None):
 	)
 
 	previous_flag = frappe.flags.bpmn_engine_action
+	previous_queue_flag = frappe.flags.bpmn_queue_document_starts
 	frappe.flags.bpmn_engine_action = True
+	# A run with no context document inside a background job creates documents in bulk.
+	if not instance.context_doctype and frappe.job:
+		frappe.flags.bpmn_queue_document_starts = True
 	try:
 		if instance.start_event_id:
 			_run_only_start_event(instance, wf)
@@ -82,6 +86,7 @@ def start(instance, initial_data: dict | None = None):
 		fail_runtime(instance, phase="start")
 	finally:
 		frappe.flags.bpmn_engine_action = previous_flag
+		frappe.flags.bpmn_queue_document_starts = previous_queue_flag
 
 	bpmn_engine.clean_doc_from_wf_data(wf)
 	instance.workflow_state = json.dumps(bpmn_engine.serialize_workflow(wf))
