@@ -5,11 +5,15 @@ The script is called the way a browser reaches it, through Frappe's own dispatch
 """
 
 import json
+from pathlib import Path
+from types import CodeType
 
 import frappe
 from frappe.desk.notifications import get_open_count
 from frappe.handler import execute_cmd
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils.safe_exec import FrappeTransformer
+from RestrictedPython import compile_restricted
 
 from processa.api.docu import apply_doctype, get_doctype_schema
 from processa.patches.v1_0 import docu_document_links_scripts as patch
@@ -63,7 +67,20 @@ def link_field(fieldname: str, options: str) -> dict:
 	return {"fieldname": fieldname, "fieldtype": "Link", "label": fieldname, "options": options}
 
 
+def uses_name(code: CodeType, name: str) -> bool:
+	"""True when the compiled code, or any function nested in it, refers to the name."""
+	return name in code.co_names or any(
+		uses_name(const, name) for const in code.co_consts if isinstance(const, CodeType)
+	)
+
+
 class TestDocuDocumentLinks(FrappeTestCase):
+	def test_the_script_has_no_augmented_assignment_the_sandbox_cannot_run(self):
+		# The sandbox turns "x += 1" into a call to _inplacevar_, which Frappe does not provide.
+		source = (Path(patch.__file__).parent / "data" / "docu_document_links.py").read_text()
+		code = compile_restricted(source, filename="<server_script>", mode="exec", policy=FrappeTransformer)
+		self.assertFalse(uses_name(code, "_inplacevar_"))
+
 	def setUp(self):
 		frappe.set_user("Administrator")
 		self.cleanup()

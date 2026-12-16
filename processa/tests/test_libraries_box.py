@@ -8,10 +8,12 @@ from frappe.tests.utils import FrappeTestCase
 from SpiffWorkflow.util.task import TaskState
 
 from processa.ai_agent_registry.definitions.logix.tools import _reviewer_system
+from processa.ai_agent_security.code_checks.script_gate import collect_script_security_violations
 from processa.patches.v1_0 import logix_library_contract_def_only as def_only_patch
 from processa.patches.v1_0 import logix_library_script_contract as contract_patch
 from processa.processa_engine import engine
 from processa.processa_engine.compiler.extensions import extract_script_task_config
+from processa.processa_engine.engine import script_engine
 
 LIBRARIES_MAP = """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -42,6 +44,44 @@ class TestLibrariesBoxRun(FrappeTestCase):
 	def test_library_in_the_box_is_still_known_to_import_script(self):
 		config = extract_script_task_config(LIBRARIES_MAP)
 		self.assertEqual(config["lib"]["serverScript"], "P: Lib Replies")
+
+
+CALLER_MAP = LIBRARIES_MAP.replace(
+	'<bpmn:adHocSubProcess id="libraries"',
+	'<bpmn:scriptTask id="caller" spiffworkflow:serverScript="P: Caller" />\n    <bpmn:adHocSubProcess id="libraries"',
+)
+SCRIPTS = {
+	"P: Caller": 'lib = import_script("P: Lib Replies")\n',
+	"P: Lib Replies": 'def rename(name):\n\tfrappe.db.set_value("ToDo", name, "status", "Closed")\n',
+}
+
+
+def _approved_for_the_caller(process, script_task, server_script):
+	return frozenset({"frappe.db.set_value"}) if script_task == "caller" else frozenset()
+
+
+class TestLibraryApprovalAgrees(FrappeTestCase):
+	def setUp(self):
+		super().setUp()
+		for name, script in SCRIPTS.items():
+			frappe.get_doc(
+				{"doctype": "Server Script", "name": name, "script_type": "API", "script": script}
+			).db_insert()
+
+	def test_loading_a_library_agrees_with_the_deploy_check(self):
+		approvals = patch(
+			"processa.ai_agent_security.code_checks.script_gate.approved_request_names",
+			side_effect=_approved_for_the_caller,
+		)
+		with approvals, patch.object(script_engine, "process_of", return_value="P"):
+			deployable = not collect_script_security_violations(CALLER_MAP, "P")
+			tasks = extract_script_task_config(CALLER_MAP)
+			try:
+				script_engine.make_import_script(frappe._dict(), tasks)("P: Lib Replies")
+				loads = True
+			except frappe.ValidationError:
+				loads = False
+		self.assertEqual(deployable, loads)
 
 
 class TestLogixLibraryContract(FrappeTestCase):

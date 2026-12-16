@@ -87,7 +87,13 @@ def _execution_status(session) -> dict:
 
 
 def _idle_seconds(session) -> float:
-	last = frappe.db.get_value(sessions.COMMAND, {"session": session.name}, "creation", order_by="creation desc")
+	"""Seconds since the session last did anything. It is busy, so 0, while a command still waits for its result: a spec run with video outlasts the idle limit."""
+	if frappe.db.exists(sessions.COMMAND, {"session": session.name, "state": ["in", ["pending", "delivered"]]}):
+		return 0
+	finished = frappe.db.get_value(
+		sessions.COMMAND, {"session": session.name, "done_at": ["is", "set"]}, "done_at", order_by="done_at desc"
+	)
+	last = finished or frappe.db.get_value(sessions.COMMAND, {"session": session.name}, "creation", order_by="creation desc")
 	return _seconds_since(last or session.registered_at or session.started_at)
 
 
@@ -112,7 +118,23 @@ def settle_if_dead(run) -> bool:
 		return True
 	if silent_for <= SLOW_SILENCE_SECONDS:
 		return False
+	if _runs_in_a_live_session(run):
+		return False
 	return _settle_from_status(run, _sandbox_status(run))
+
+
+def _runs_in_a_live_session(run) -> bool:
+	"""True when the run is a session command still waiting for its result, in a container that still answers.
+
+	The sandbox service never knows such a run, so asking it would settle a spec run that is simply still going.
+	A dead container is the session reaper's to find, and the deadline still ends the run."""
+	session_name = frappe.db.get_value(
+		sessions.COMMAND, {"run": run.name, "state": ["in", ["pending", "delivered"]]}, "session"
+	)
+	if not session_name:
+		return False
+	state, beat = frappe.db.get_value(sessions.SESSION, session_name, ["state", "last_heartbeat"])
+	return state in sessions.RUNNING_STATES and bool(beat) and _seconds_since(beat) <= SESSION_SILENCE_SECONDS
 
 
 def _settle_from_status(run, job: dict | None) -> bool:

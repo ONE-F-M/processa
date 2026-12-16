@@ -89,10 +89,25 @@ class TestSessionReaper(SessionCase):
 	def test_an_idle_live_session_is_asked_to_close(self):
 		session = self._session("active", 20, idle_timeout_seconds=60)
 		command = sessions.enqueue(session, "tool", "read_file", {})
-		frappe.db.set_value(sessions.COMMAND, command.name, "creation", _ago(300))
+		frappe.db.set_value(sessions.COMMAND, command.name, {"state": "done", "creation": _ago(400), "done_at": _ago(300)})
 		reaper.settle_session_if_dead(session)
 		self.assertEqual(self._state(session).state, "closing")
 		self.assertTrue(frappe.db.exists(sessions.COMMAND, {"session": session.name, "kind": "close"}))
+
+	def test_a_session_is_not_idle_while_a_command_is_still_running(self):
+		session = self._session("active", 20, idle_timeout_seconds=60)
+		command = sessions.enqueue(session, "run_specs", "run_specs", {})
+		frappe.db.set_value(sessions.COMMAND, command.name, {"state": "delivered", "creation": _ago(1200)})
+		reaper.settle_session_if_dead(session)
+		self.assertEqual(self._state(session).state, "active")
+		self.assertFalse(frappe.db.exists(sessions.COMMAND, {"session": session.name, "kind": "close"}))
+
+	def test_the_idle_time_counts_from_the_last_command_to_finish_not_to_start(self):
+		session = self._session("active", 20, idle_timeout_seconds=600)
+		command = sessions.enqueue(session, "run_specs", "run_specs", {})
+		frappe.db.set_value(sessions.COMMAND, command.name, {"state": "done", "creation": _ago(1500), "done_at": _ago(30)})
+		reaper.settle_session_if_dead(session)
+		self.assertEqual(self._state(session).state, "active")
 
 	def test_reaping_starts_the_queue_and_one_bad_session_does_not_stop_the_rest(self):
 		bad = self._session("active", reaper.SESSION_SILENCE_SECONDS + 10)

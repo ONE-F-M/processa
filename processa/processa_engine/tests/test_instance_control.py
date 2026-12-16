@@ -179,6 +179,34 @@ class TestRetryFailedStep(InstanceControlTestCase):
 		)
 		self.assertEqual(_actions(instance.name, "Retried"), 1)
 
+	def test_a_retry_releases_a_stuck_engine_gate(self):
+		# A row as a failed task action leaves it: Errored, with the gate still committed as 1.
+		instance = frappe.new_doc("BPMN Process Instance")
+		instance.update(
+			{
+				"process_id": f"test-{frappe.generate_hash(length=6)}",
+				"status": "Errored",
+				"engine_in_progress": 1,
+				"workflow_state": "{}",
+			}
+		)
+		instance.db_insert()
+
+		def run_and_save(doc, phase):
+			# What every engine pass ends with: persist_workflow's db_update writes the in-memory fields back.
+			doc.db_update()
+
+		with patch(
+			"processa.processa_engine.runtime.advance._run_from_saved_state", side_effect=run_and_save
+		):
+			instances.retry_failed_step(instance.name, reason="script fixed")
+
+		status, gate = frappe.db.get_value(
+			"BPMN Process Instance", instance.name, ["status", "engine_in_progress"]
+		)
+		self.assertEqual(status, "Active")
+		self.assertEqual(gate, 0)
+
 	def test_a_still_broken_script_stays_errored_under_a_new_reference(self):
 		instance = self._errored()
 		before = _actions(instance.name, "Errored")

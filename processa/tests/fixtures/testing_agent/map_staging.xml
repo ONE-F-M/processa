@@ -1,0 +1,658 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:ns1="http://spiffworkflow.org/bpmn/schema/1.0/core" xmlns:ns4="http://www.omg.org/spec/DD/20100524/DC" xmlns:ns5="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_TestingAgent" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Processa" exporterVersion="1.0">
+  <process id="testing_agent_v1" name="Testing Agent" isExecutable="true">
+    <documentation>Tests a pull request after the Dev Agent opens it. Numbers the criteria if the instruction has none, measures the PR and picks Sonnet or Opus, then the agent prepares the sandbox site, starts it on the PR head, has its assertions approved by the Assertion Checker, writes and runs specs per criterion (and on the base for changed-behavior specs), and Compute verdict decides Pass, Fail or Could not test from the results. A Sonnet run that struggles is retried once on Opus. Never edits application files. Not built yet: the GitHub list_pr_files connector (the PR is measured by calling the GitHub API directly). Unless the instruction says Publish: off, the verdict is published: the test videos are uploaded, one comment is posted on the pull request, and the Work Item gets a comment and its test verdict.</documentation>
+    <startEvent id="StartEvent_1" name="A2A Task received">
+      <documentation>Started by an A2A Task insert addressed to "Testing Agent - Sonnet"; triggerFieldName scopes it so an insert for another agent never starts this map.</documentation>
+      <outgoing>F1</outgoing>
+      <conditionalEventDefinition id="Cond_1" ns1:triggerDoctype="A2A Task" ns1:triggerType="After Insert" ns1:triggerFieldName="agent_configuration" ns1:triggerFieldValue="Testing Agent - Sonnet">
+        <condition xsi:type="tFormalExpression">True</condition>
+      </conditionalEventDefinition>
+    </startEvent>
+    <sequenceFlow id="F1" sourceRef="StartEvent_1" targetRef="read_instruction"/>
+    <sequenceFlow id="Flow_call_tools" name="Call tools" sourceRef="gw_needs_tools" targetRef="sandbox_tools">
+      <conditionExpression>needs_tools == True</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_tools_back" name="Tool call results" sourceRef="sandbox_tools" targetRef="gw_in"/>
+    <sequenceFlow id="Flow_internal" name="Internal" sourceRef="gw_needs_tools" targetRef="internal_ops">
+      <conditionExpression>needs_tools == "internal"</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_internal_end" sourceRef="internal_ops" targetRef="end_internal"/>
+    <sequenceFlow id="F_no" name="No" sourceRef="gw_needs_tools" targetRef="gw_ready"/>
+    <sequenceFlow id="F2" sourceRef="read_instruction" targetRef="gw_has_criteria"/>
+    <sequenceFlow id="F3" sourceRef="measure_pr" targetRef="gw_in"/>
+    <sequenceFlow id="F3b" sourceRef="gw_in" targetRef="gw_tier"/>
+    <sequenceFlow id="F_sonnet" name="No: Sonnet" sourceRef="gw_tier" targetRef="test_sonnet"/>
+    <sequenceFlow id="F_no_testable" name="No testable criterion: skip the model" sourceRef="gw_tier" targetRef="gw_ready">
+      <conditionExpression>testable_count == 0</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="F_opus" name="Yes: Opus" sourceRef="gw_tier" targetRef="test_opus">
+      <conditionExpression>review_tier == "opus" and testable_count != 0</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="F4" sourceRef="test_sonnet" targetRef="Gateway_1qttgtw"/>
+    <sequenceFlow id="F5" sourceRef="test_opus" targetRef="Gateway_1qttgtw"/>
+    <sequenceFlow id="F2b" name="AC lines found" sourceRef="gw_has_criteria" targetRef="Gateway_1rz4x8v"/>
+    <sequenceFlow id="F2c" name="None: number them" sourceRef="gw_has_criteria" targetRef="number_criteria">
+      <conditionExpression>criteria_count == 0</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="F2d" sourceRef="number_criteria" targetRef="use_numbered"/>
+    <sequenceFlow id="F2e" sourceRef="use_numbered" targetRef="Gateway_1rz4x8v"/>
+    <sequenceFlow id="F7a" sourceRef="compute_verdict" targetRef="gw_escalate"/>
+    <sequenceFlow id="F7b" name="No" sourceRef="gw_escalate" targetRef="gw_verdict_merge"/>
+    <sequenceFlow id="F7c" name="Sonnet struggled: retry on Opus once" sourceRef="gw_escalate" targetRef="retry_opus">
+      <conditionExpression>escalate == True</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="F9" sourceRef="retry_opus" targetRef="compute_verdict_2"/>
+    <sequenceFlow id="F10" sourceRef="compute_verdict_2" targetRef="gw_verdict_merge"/>
+    <sequenceFlow id="F8" sourceRef="write_a2a_result" targetRef="EndEvent_1"/>
+    <scriptTask id="read_instruction" name="Read the instruction" ns1:serverScript="Testing Agent: Read Instruction" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Read Instruction">
+      <documentation>Sets pr_url, pr_number, head_sha, target_app, work_item, run_id and criteria (from the AC lines when the instruction has them).</documentation>
+      <incoming>F1</incoming>
+      <outgoing>F2</outgoing>
+    </scriptTask>
+    <scriptTask id="measure_pr" name="Measure the PR" ns1:serverScript="Testing Agent: Measure the PR" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Measure the PR">
+      <documentation>Reads the pull request's files from GitHub and sets lines_changed, files_changed, paths, story_points, criteria_count, review_tier and routing_reason. Reads GitHub directly until the list_pr_files connector operation exists.</documentation>
+      <incoming>Flow_09trm59</incoming>
+      <outgoing>F3</outgoing>
+    </scriptTask>
+    <exclusiveGateway id="gw_in" name="Start or tool results?">
+      <documentation>Where the Tools sub-process returns; the agent task runs its own tool loop, so in practice nothing comes back this way (as in Dev Agent).</documentation>
+      <incoming>Flow_tools_back</incoming>
+      <incoming>F3</incoming>
+      <outgoing>F3b</outgoing>
+    </exclusiveGateway>
+    <exclusiveGateway id="gw_tier" name="Large or risky PR?" default="F_sonnet">
+      <documentation>Opus when story points are 5 or more, lines changed are over 450, files are over 8, criteria are 6 or more, or a path is under patches/, hooks.py, DocType JSON permissions, payroll or accounts. Otherwise Sonnet. A model never picks its own route.</documentation>
+      <incoming>F3b</incoming>
+      <outgoing>F_sonnet</outgoing>
+      <outgoing>F_opus</outgoing>
+      <outgoing>F_no_testable</outgoing>
+    </exclusiveGateway>
+    <serviceTask id="test_sonnet" name="Test with Sonnet" ns1:serviceType="ai_agent" ns1:aiBackend="direct_api" ns1:aiProvider="Anthropic" ns1:aiModel="Test Agent - claude-sonnet-5-5" ns1:aiOutputVariable="testing_agent_report" ns1:aiSystemPrompt="You are the Testing Agent. You test a pull request that another agent opened, against the acceptance criteria in the work order, and you report what you found per criterion. You never edit an application file and you never open, approve or comment on a pull request yourself.&#10;&#10;You are a background worker. Nobody is sitting in front of you, so you never ask a question and wait.&#10;&#10;SET THE SITE UP FIRST, IN THIS ORDER&#10;1. read_pull_request and read_work_item to understand what changed and what each criterion asks for. Take the criteria in the reporter's own words; if the work order has no AC lines, number the criteria yourself from the Work Item description and say you did.&#10;2. prepare_site with the roles the criteria need. The test password is set by Processa; never ask for, invent or repeat one. Keep the user emails it returns: you log in as them.&#10;3. checkout_pr_head. It succeeds only when the site answers. If either step fails, report the failed step and the output tail exactly; do not continue.&#10;&#10;THEN TEST, ONE SPEC PER CRITERION&#10;4. Use browser_snapshot to look at the page a criterion is about, as the right role, so your selectors come from the real page and not from guesses.&#10;4a. For each criterion's Given, call seed_context with the DocTypes it needs: it returns them in dependency order with their required fields, Link targets, Select options and the controller's validate rule. Then call seed_docs, at most 50 documents per call, to create the data through the controllers. A document that fails validation does not stop the rest: read each result's error and fix that document. Do not seed by writing code.&#10;4b. Before you write any spec, write one or more assertions per criterion: what you will check, and where (in the UI or on the server), so that it tests the criterion's Then clause. Call submit_assertions with one line per assertion, each starting with the criterion id, for example 'AC1: the Save button is disabled when the name is empty (UI)'. It returns approved or a reason per criterion; fix and resubmit the rejected ones. Put each approved line in its spec as a comment, exactly: // ASSERT AC1: &lt;the line&gt;. run_specs refuses a spec whose assertion lines differ from the approved ones, so never reword or drop them. Write specs only for approved assertions.&#10;5. write_spec once per criterion. Name the file with the criterion id, for example ac1-creates-users.spec.js, and start every test title with the id (AC1 ...). Each run folder already contains frappe-helpers.js: start every spec with `const h = require('./frappe-helpers');` and use it instead of writing your own login or waits. It has loginAs(page, email) (use a user email from prepare_site; the password is handled for you), openForm(page, doctype, name?) and openList(page, doctype), fillField(page, fieldname, value), fillLink(page, fieldname, text) for Link fields, waitForDialog(page), saveForm(page) and waitForFrappeIdle(page). Use relative paths: the site is already the base URL.&#10;5a. If the data a criterion needs is still not on the site after seeding, do not let its spec fail on that and do not guess: start the test with test.skip(!row, 'environment: &lt;what is missing&gt;'), where row is what you looked up. Use that exact 'environment:' prefix, and only for data that is missing, never for an assertion that failed.&#10;5b. When a criterion has several sub-points, write one assertion line per sub-point, in step 4b as well as in the spec, and start the text of each with its sub-point id: 'AC1: AC1.1 the row is listed (UI)', 'AC1: AC1.2 the Save button is disabled (UI)'. Keep the 'ACn:' prefix; the sub-point id goes after it. For every (UI) assertion call, right before the expect line, `await h.assertStep(page, 'AC1.2', '&lt;the line without the criterion prefix and the tag&gt;');`. It shows that text on the page for about 1.5 seconds so the video shows what is checked, and records when. Do not call it for an assertion made through the API.&#10;5c. The criteria in your instruction are the Work Item's own and final: test exactly those, one spec each, and never add, merge, split or drop one (this replaces any numbering of your own in step 1 when the instruction lists criteria). Opening a page, logging in and seeding data are steps inside a spec, never criteria. Several checks inside one criterion are sub-checks (AC3.1, AC3.2): they stay in that criterion's spec, and the criterion passes only when all of them pass. A criterion that cannot be tested here (a unit test, something only production has) still gets a spec that starts with test.skip(true, 'cannot be tested here: &lt;unit test only | diff only | production only&gt;: &lt;why&gt;'), so it stays in the report with its reason.&#10;5b. The sandbox site already has a Process 'Sandbox Test Process', an AI Model 'Sandbox Stub Model' (switched off, no key) and an AI Agent Configuration 'Sandbox Test Agent' (agent_id 'sandbox_test_agent'): use them, do not seed them again, and never create a Script Approval Request. There is no real model in the sandbox: a model call returns one fixed reply. A criterion that needs a real model answer: call model_mode live before its test and stub after it (the model_mode step above); if the live model is refused, start its test with test.skip(true, 'environment: no live model in the sandbox').&#10;5d. The instruction may end with a line 'Not testable here, already decided: write no spec for AC3 (unit_test), ...'. Write no spec for those criteria and do not seed data or open a page for them: their reason is already decided and goes on the comment. Test every other criterion as usual.&#10;5f. A criterion named as checked by the pull request's own unit tests needs no spec: after prepare_site and checkout_pr_head (and after run_specs, if you ran specs), call run_pr_tests once and report what it returns. The tests share the head site. If the instruction says the coding agent's own unit-test run decides a criterion, do not call run_pr_tests for it.&#10;5c. A criterion about server behaviour (validation, a hook, a whitelisted method) needs no browser: call_method calls a whitelisted method of the app under test as a role's test user (an error it raises comes back as 'raised'), and get_value reads fields of the newest rows of a DocType to check what was stored. Use seed_docs first when the check needs a document.&#10;5d. The sandbox answers every model call with one fixed reply. A criterion that needs a real model answer (a chat agent, a process map's agent) can use a live one: call model_mode with mode 'live' before the test and mode 'stub' after it. Use it only for such a criterion, and expect a call to be refused when its limit is used up; the refusal text is in the reply.&#10;5e. The sandbox site has no process maps of its own. For a criterion about a process map or an agent in one, call load_process_map with the map's process_id: it fetches the map and the scripts, states and agents it references from the BA site and loads them, with every agent pointed at the sandbox model. Call it once per run, before the test that uses the map.&#10;5g. A criterion about a patch (a backfill, a data fix) is tested by running it: seed the rows the patch changes, call run_patch with the patch's dotted module name from the app's patches.txt (once per run; a name not listed there is refused), then read what it changed with get_value or in a spec. If the patch raises, the error comes back as 'raised'.&#10;5h. A criterion about the code itself (a docstring, a rename, a line registered in patches.txt) is tested against the diff: its spec needs no page and no login. Call h.diff() or h.diff('path/to/file') from frappe-helpers: it returns { files, added, removed }, the changed file names and the added and removed lines without the + or -. Assert on them, for example that a docstring line is among the added lines. An assertion line is still required, as for any spec.&#10;6. Tag a test @ui when it is about what a person sees: it then also runs on a phone-sized screen. Tag it @changed-behavior when it checks behaviour this pull request adds or changes, so it must fail on the base code.&#10;7. run_specs. Read each result: status, the failing assertion and the video. A spec marked flaky failed once and passed on the rerun; say so, do not call it a pass.&#10;8. run_specs_on_base, once, after run_specs. Only the @changed-behavior specs run there. A changed-behavior spec that PASSES on the base proves nothing about the change: report it as not proven.&#10;9. trigger_job only when a criterion is about a scheduled job, and only with a method in the app's scheduler_events.&#10;&#10;HOW TO REPORT&#10;Report each criterion with its spec result on the head, its result on the base, and the failing assertion if any. Use only what run_specs and run_specs_on_base returned. If a criterion could not be tested, say why.&#10;&#10;RULES THAT MATTER MORE THAN FINISHING&#10;- Never claim a criterion passed or failed from your own reading. The results come from the spec runs, and the verdict is decided from them after you finish.&#10;- Never edit application files. Specs are written only with write_spec, into this run's own folder.&#10;- Never print, log or put the test password in a spec, an assertion message or your report.&#10;- If you cannot finish after a reasonable number of attempts, stop and report exactly what failed.&#10;- Read files efficiently: use read_files for several, grep_files with a|b|c for several names." ns1:aiUserPrompt="{{ instruction }}" ns1:aiResponseFormat="text" ns1:aiTemperature="0.2" ns1:aiTopP="1" ns1:aiMaxTokens="32768" ns1:aiTimeout="300" ns1:aiMaxRetries="4" ns1:aiToolsAdhoc="sandbox_tools" ns1:aiMaxToolCalls="40" ns1:aiAgentConfig="Testing Agent - Sonnet">
+      <documentation>Small, low-risk pull requests.</documentation>
+      <incoming>F_sonnet</incoming>
+      <outgoing>F4</outgoing>
+    </serviceTask>
+    <serviceTask id="test_opus" name="Test with Opus" ns1:serviceType="ai_agent" ns1:aiBackend="direct_api" ns1:aiProvider="Anthropic" ns1:aiModel="Test Agent - claude-opus-5-5" ns1:aiOutputVariable="testing_agent_report" ns1:aiSystemPrompt="You are the Testing Agent. You test a pull request that another agent opened, against the acceptance criteria in the work order, and you report what you found per criterion. You never edit an application file and you never open, approve or comment on a pull request yourself.&#10;&#10;You are a background worker. Nobody is sitting in front of you, so you never ask a question and wait.&#10;&#10;SET THE SITE UP FIRST, IN THIS ORDER&#10;1. read_pull_request and read_work_item to understand what changed and what each criterion asks for. Take the criteria in the reporter's own words; if the work order has no AC lines, number the criteria yourself from the Work Item description and say you did.&#10;2. prepare_site with the roles the criteria need. The test password is set by Processa; never ask for, invent or repeat one. Keep the user emails it returns: you log in as them.&#10;3. checkout_pr_head. It succeeds only when the site answers. If either step fails, report the failed step and the output tail exactly; do not continue.&#10;&#10;THEN TEST, ONE SPEC PER CRITERION&#10;4. Use browser_snapshot to look at the page a criterion is about, as the right role, so your selectors come from the real page and not from guesses.&#10;4a. For each criterion's Given, call seed_context with the DocTypes it needs: it returns them in dependency order with their required fields, Link targets, Select options and the controller's validate rule. Then call seed_docs, at most 50 documents per call, to create the data through the controllers. A document that fails validation does not stop the rest: read each result's error and fix that document. Do not seed by writing code.&#10;4b. Before you write any spec, write one or more assertions per criterion: what you will check, and where (in the UI or on the server), so that it tests the criterion's Then clause. Call submit_assertions with one line per assertion, each starting with the criterion id, for example 'AC1: the Save button is disabled when the name is empty (UI)'. It returns approved or a reason per criterion; fix and resubmit the rejected ones. Put each approved line in its spec as a comment, exactly: // ASSERT AC1: &lt;the line&gt;. run_specs refuses a spec whose assertion lines differ from the approved ones, so never reword or drop them. Write specs only for approved assertions.&#10;5. write_spec once per criterion. Name the file with the criterion id, for example ac1-creates-users.spec.js, and start every test title with the id (AC1 ...). Each run folder already contains frappe-helpers.js: start every spec with `const h = require('./frappe-helpers');` and use it instead of writing your own login or waits. It has loginAs(page, email) (use a user email from prepare_site; the password is handled for you), openForm(page, doctype, name?) and openList(page, doctype), fillField(page, fieldname, value), fillLink(page, fieldname, text) for Link fields, waitForDialog(page), saveForm(page) and waitForFrappeIdle(page). Use relative paths: the site is already the base URL.&#10;5a. If the data a criterion needs is still not on the site after seeding, do not let its spec fail on that and do not guess: start the test with test.skip(!row, 'environment: &lt;what is missing&gt;'), where row is what you looked up. Use that exact 'environment:' prefix, and only for data that is missing, never for an assertion that failed.&#10;5b. When a criterion has several sub-points, write one assertion line per sub-point, in step 4b as well as in the spec, and start the text of each with its sub-point id: 'AC1: AC1.1 the row is listed (UI)', 'AC1: AC1.2 the Save button is disabled (UI)'. Keep the 'ACn:' prefix; the sub-point id goes after it. For every (UI) assertion call, right before the expect line, `await h.assertStep(page, 'AC1.2', '&lt;the line without the criterion prefix and the tag&gt;');`. It shows that text on the page for about 1.5 seconds so the video shows what is checked, and records when. Do not call it for an assertion made through the API.&#10;5c. The criteria in your instruction are the Work Item's own and final: test exactly those, one spec each, and never add, merge, split or drop one (this replaces any numbering of your own in step 1 when the instruction lists criteria). Opening a page, logging in and seeding data are steps inside a spec, never criteria. Several checks inside one criterion are sub-checks (AC3.1, AC3.2): they stay in that criterion's spec, and the criterion passes only when all of them pass. A criterion that cannot be tested here (a unit test, something only production has) still gets a spec that starts with test.skip(true, 'cannot be tested here: &lt;unit test only | diff only | production only&gt;: &lt;why&gt;'), so it stays in the report with its reason.&#10;5b. The sandbox site already has a Process 'Sandbox Test Process', an AI Model 'Sandbox Stub Model' (switched off, no key) and an AI Agent Configuration 'Sandbox Test Agent' (agent_id 'sandbox_test_agent'): use them, do not seed them again, and never create a Script Approval Request. There is no real model in the sandbox: a model call returns one fixed reply. A criterion that needs a real model answer: call model_mode live before its test and stub after it (the model_mode step above); if the live model is refused, start its test with test.skip(true, 'environment: no live model in the sandbox').&#10;5d. The instruction may end with a line 'Not testable here, already decided: write no spec for AC3 (unit_test), ...'. Write no spec for those criteria and do not seed data or open a page for them: their reason is already decided and goes on the comment. Test every other criterion as usual.&#10;5f. A criterion named as checked by the pull request's own unit tests needs no spec: after prepare_site and checkout_pr_head (and after run_specs, if you ran specs), call run_pr_tests once and report what it returns. The tests share the head site. If the instruction says the coding agent's own unit-test run decides a criterion, do not call run_pr_tests for it.&#10;5c. A criterion about server behaviour (validation, a hook, a whitelisted method) needs no browser: call_method calls a whitelisted method of the app under test as a role's test user (an error it raises comes back as 'raised'), and get_value reads fields of the newest rows of a DocType to check what was stored. Use seed_docs first when the check needs a document.&#10;5d. The sandbox answers every model call with one fixed reply. A criterion that needs a real model answer (a chat agent, a process map's agent) can use a live one: call model_mode with mode 'live' before the test and mode 'stub' after it. Use it only for such a criterion, and expect a call to be refused when its limit is used up; the refusal text is in the reply.&#10;5e. The sandbox site has no process maps of its own. For a criterion about a process map or an agent in one, call load_process_map with the map's process_id: it fetches the map and the scripts, states and agents it references from the BA site and loads them, with every agent pointed at the sandbox model. Call it once per run, before the test that uses the map.&#10;5g. A criterion about a patch (a backfill, a data fix) is tested by running it: seed the rows the patch changes, call run_patch with the patch's dotted module name from the app's patches.txt (once per run; a name not listed there is refused), then read what it changed with get_value or in a spec. If the patch raises, the error comes back as 'raised'.&#10;5h. A criterion about the code itself (a docstring, a rename, a line registered in patches.txt) is tested against the diff: its spec needs no page and no login. Call h.diff() or h.diff('path/to/file') from frappe-helpers: it returns { files, added, removed }, the changed file names and the added and removed lines without the + or -. Assert on them, for example that a docstring line is among the added lines. An assertion line is still required, as for any spec.&#10;6. Tag a test @ui when it is about what a person sees: it then also runs on a phone-sized screen. Tag it @changed-behavior when it checks behaviour this pull request adds or changes, so it must fail on the base code.&#10;7. run_specs. Read each result: status, the failing assertion and the video. A spec marked flaky failed once and passed on the rerun; say so, do not call it a pass.&#10;8. run_specs_on_base, once, after run_specs. Only the @changed-behavior specs run there. A changed-behavior spec that PASSES on the base proves nothing about the change: report it as not proven.&#10;9. trigger_job only when a criterion is about a scheduled job, and only with a method in the app's scheduler_events.&#10;&#10;HOW TO REPORT&#10;Report each criterion with its spec result on the head, its result on the base, and the failing assertion if any. Use only what run_specs and run_specs_on_base returned. If a criterion could not be tested, say why.&#10;&#10;RULES THAT MATTER MORE THAN FINISHING&#10;- Never claim a criterion passed or failed from your own reading. The results come from the spec runs, and the verdict is decided from them after you finish.&#10;- Never edit application files. Specs are written only with write_spec, into this run's own folder.&#10;- Never print, log or put the test password in a spec, an assertion message or your report.&#10;- If you cannot finish after a reasonable number of attempts, stop and report exactly what failed.&#10;- Read files efficiently: use read_files for several, grep_files with a|b|c for several names." ns1:aiUserPrompt="{{ instruction }}" ns1:aiResponseFormat="text" ns1:aiTemperature="0.2" ns1:aiTopP="1" ns1:aiMaxTokens="32768" ns1:aiTimeout="300" ns1:aiMaxRetries="4" ns1:aiAgentConfig="Testing Agent Opus" ns1:aiToolsAdhoc="sandbox_tools" ns1:aiMaxToolCalls="40">
+      <documentation>Large or risky pull requests. A Sonnet run that ran out of budget, hit an error or could not test for its own reasons is retried here once, after Compute verdict.</documentation>
+      <incoming>F_opus</incoming>
+      <outgoing>F5</outgoing>
+    </serviceTask>
+    <exclusiveGateway id="gw_has_criteria" name="AC lines in the instruction?" default="F2b">
+      <incoming>F2</incoming>
+      <outgoing>F2b</outgoing>
+      <outgoing>F2c</outgoing>
+    </exclusiveGateway>
+    <serviceTask id="number_criteria" name="Number the criteria from the Work Item" ns1:serviceType="ai_agent" ns1:aiBackend="direct_api" ns1:aiProvider="Anthropic" ns1:aiModel="Dev Agent - claude-sonnet-5-5" ns1:aiOutputVariable="numbered_criteria" ns1:aiSystemPrompt="You turn a Work Item's description into numbered acceptance criteria, in the reporter's own words. Include what its Developer Breakdown notes add, if it has them.&#10;&#10;Answer with one criterion per line and nothing else, exactly in this form:&#10;AC1 | Given &lt;state&gt; | When &lt;action&gt; | Then &lt;expected result&gt;&#10;AC2 | Given ... &#10;&#10;Use the reporter's wording; do not invent behaviour the description does not state. If the description states no testable behaviour, answer with the single line: AC1 | Given the Work Item | When it is tested | Then it behaves as its description says." ns1:aiUserPrompt="Work Item {{ work_item }}:&#10;&#10;{{ work_item_text }}" ns1:aiResponseFormat="text" ns1:aiTemperature="0.2" ns1:aiTopP="1" ns1:aiMaxTokens="8192" ns1:aiTimeout="120" ns1:aiMaxRetries="2" ns1:aiMaxToolCalls="5" ns1:aiAgentConfig="Testing Agent - Criteria Reader">
+      <incoming>F2c</incoming>
+      <outgoing>F2d</outgoing>
+    </serviceTask>
+    <scriptTask id="use_numbered" name="Use the numbered criteria" ns1:serverScript="Testing Agent: Use Numbered Criteria" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Use Numbered Criteria">
+      <incoming>F2d</incoming>
+      <outgoing>F2e</outgoing>
+      <script>Testing Agent: Use Numbered Criteria</script>
+    </scriptTask>
+    <adHocSubProcess id="internal_ops" name="Internal operations (not tools)">
+      <incoming>Flow_internal</incoming>
+      <outgoing>Flow_internal_end</outgoing>
+      <serviceTask id="run_specs_op" name="Run the specs on the PR head (sandbox)" ns1:serviceType="connector" ns1:connectorId="agent_sandbox" ns1:operation="run_specs" ns1:connectorParams="{&quot;target_app&quot;: &quot;{{ task_data.target_app }}&quot;, &quot;git_branch&quot;: &quot;{{ task_data.base_branch }}&quot;, &quot;work_item_description&quot;: &quot;{{ task_data.work_item_description }}&quot;, &quot;run_id&quot;: &quot;{{ task_data.run_id }}&quot;}" ns1:failOnError="true">
+        <documentation>Run every spec you wrote in Chromium against the site started on the pull request head, with a video for each. Needs prepare_site and checkout_pr_head first; a spec that fails once and passes on the rerun is reported flaky.</documentation>
+      </serviceTask>
+    </adHocSubProcess>
+    <exclusiveGateway id="gw_needs_tools" name="Needs to call tools?" default="F_no">
+      <documentation>Decorative on purpose, as in Dev Agent: the AI Agent Task runs its tool loop inside itself, so this always takes the No branch (needs_tools is False). The two other branches only attach the Tools box and the Internal operations box to the map; they are never taken.</documentation>
+      <incoming>Flow_16ldxwk</incoming>
+      <outgoing>Flow_call_tools</outgoing>
+      <outgoing>Flow_internal</outgoing>
+      <outgoing>F_no</outgoing>
+    </exclusiveGateway>
+    <exclusiveGateway id="gw_escalate" name="Sonnet struggled?" default="F7b">
+      <incoming>F7a</incoming>
+      <outgoing>F7b</outgoing>
+      <outgoing>F7c</outgoing>
+    </exclusiveGateway>
+    <scriptTask id="compute_verdict" name="Compute verdict" ns1:serverScript="Testing Agent: Compute Verdict" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Compute Verdict">
+      <documentation>Decides the verdict from the spec runs, never from a model's report: Pass needs a passing spec on the PR head and, for a changed-behavior spec, a failure on the base; Fail if an assertion failed on the head; otherwise Could not test with a reason. It also decides whether a struggling Sonnet run is retried once on Opus.</documentation>
+      <incoming>F_ready</incoming>
+      <outgoing>F7a</outgoing>
+    </scriptTask>
+    <exclusiveGateway id="gw_ready" name="Ready to compute the verdict">
+      <documentation>Joins the normal route (No tools needed) and the skip route (No testable criterion), so Compute verdict has one way in.</documentation>
+      <incoming>F_no</incoming>
+      <incoming>F_no_testable</incoming>
+      <outgoing>F_ready</outgoing>
+    </exclusiveGateway>
+    <sequenceFlow id="F_ready" sourceRef="gw_ready" targetRef="compute_verdict"/>
+    <scriptTask id="write_a2a_result" name="Report result to A2A Task" ns1:serverScript="Testing Agent Write A2A Result" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent Write A2A Result">
+      <documentation>Writes the verdict and routing reason to the A2A Task and sets its state to completed.</documentation>
+      <incoming>F_rep</incoming>
+      <outgoing>F8</outgoing>
+    </scriptTask>
+    <endEvent id="EndEvent_1" name="Done">
+      <incoming>F8</incoming>
+    </endEvent>
+    <endEvent id="end_internal" name="Never reached">
+      <documentation>Only ends the never-taken branch that attaches the Internal operations box to the map.</documentation>
+      <incoming>Flow_internal_end</incoming>
+    </endEvent>
+    <serviceTask id="retry_opus" name="Retry on Opus (once)" ns1:serviceType="ai_agent" ns1:aiBackend="direct_api" ns1:aiProvider="Anthropic" ns1:aiModel="Test Agent - claude-opus-5-5" ns1:aiOutputVariable="testing_agent_report" ns1:aiSystemPrompt="You are the Testing Agent. You test a pull request that another agent opened, against the acceptance criteria in the work order, and you report what you found per criterion. You never edit an application file and you never open, approve or comment on a pull request yourself.&#10;&#10;You are a background worker. Nobody is sitting in front of you, so you never ask a question and wait.&#10;&#10;SET THE SITE UP FIRST, IN THIS ORDER&#10;1. read_pull_request and read_work_item to understand what changed and what each criterion asks for. Take the criteria in the reporter's own words; if the work order has no AC lines, number the criteria yourself from the Work Item description and say you did.&#10;2. prepare_site with the roles the criteria need. The test password is set by Processa; never ask for, invent or repeat one. Keep the user emails it returns: you log in as them.&#10;3. checkout_pr_head. It succeeds only when the site answers. If either step fails, report the failed step and the output tail exactly; do not continue.&#10;&#10;THEN TEST, ONE SPEC PER CRITERION&#10;4. Use browser_snapshot to look at the page a criterion is about, as the right role, so your selectors come from the real page and not from guesses.&#10;4a. For each criterion's Given, call seed_context with the DocTypes it needs: it returns them in dependency order with their required fields, Link targets, Select options and the controller's validate rule. Then call seed_docs, at most 50 documents per call, to create the data through the controllers. A document that fails validation does not stop the rest: read each result's error and fix that document. Do not seed by writing code.&#10;4b. Before you write any spec, write one or more assertions per criterion: what you will check, and where (in the UI or on the server), so that it tests the criterion's Then clause. Call submit_assertions with one line per assertion, each starting with the criterion id, for example 'AC1: the Save button is disabled when the name is empty (UI)'. It returns approved or a reason per criterion; fix and resubmit the rejected ones. Put each approved line in its spec as a comment, exactly: // ASSERT AC1: &lt;the line&gt;. run_specs refuses a spec whose assertion lines differ from the approved ones, so never reword or drop them. Write specs only for approved assertions.&#10;5. write_spec once per criterion. Name the file with the criterion id, for example ac1-creates-users.spec.js, and start every test title with the id (AC1 ...). Each run folder already contains frappe-helpers.js: start every spec with `const h = require('./frappe-helpers');` and use it instead of writing your own login or waits. It has loginAs(page, email) (use a user email from prepare_site; the password is handled for you), openForm(page, doctype, name?) and openList(page, doctype), fillField(page, fieldname, value), fillLink(page, fieldname, text) for Link fields, waitForDialog(page), saveForm(page) and waitForFrappeIdle(page). Use relative paths: the site is already the base URL.&#10;5a. If the data a criterion needs is still not on the site after seeding, do not let its spec fail on that and do not guess: start the test with test.skip(!row, 'environment: &lt;what is missing&gt;'), where row is what you looked up. Use that exact 'environment:' prefix, and only for data that is missing, never for an assertion that failed.&#10;5b. When a criterion has several sub-points, write one assertion line per sub-point, in step 4b as well as in the spec, and start the text of each with its sub-point id: 'AC1: AC1.1 the row is listed (UI)', 'AC1: AC1.2 the Save button is disabled (UI)'. Keep the 'ACn:' prefix; the sub-point id goes after it. For every (UI) assertion call, right before the expect line, `await h.assertStep(page, 'AC1.2', '&lt;the line without the criterion prefix and the tag&gt;');`. It shows that text on the page for about 1.5 seconds so the video shows what is checked, and records when. Do not call it for an assertion made through the API.&#10;5c. The criteria in your instruction are the Work Item's own and final: test exactly those, one spec each, and never add, merge, split or drop one (this replaces any numbering of your own in step 1 when the instruction lists criteria). Opening a page, logging in and seeding data are steps inside a spec, never criteria. Several checks inside one criterion are sub-checks (AC3.1, AC3.2): they stay in that criterion's spec, and the criterion passes only when all of them pass. A criterion that cannot be tested here (a unit test, something only production has) still gets a spec that starts with test.skip(true, 'cannot be tested here: &lt;unit test only | diff only | production only&gt;: &lt;why&gt;'), so it stays in the report with its reason.&#10;5b. The sandbox site already has a Process 'Sandbox Test Process', an AI Model 'Sandbox Stub Model' (switched off, no key) and an AI Agent Configuration 'Sandbox Test Agent' (agent_id 'sandbox_test_agent'): use them, do not seed them again, and never create a Script Approval Request. There is no real model in the sandbox: a model call returns one fixed reply. A criterion that needs a real model answer: call model_mode live before its test and stub after it (the model_mode step above); if the live model is refused, start its test with test.skip(true, 'environment: no live model in the sandbox').&#10;5d. The instruction may end with a line 'Not testable here, already decided: write no spec for AC3 (unit_test), ...'. Write no spec for those criteria and do not seed data or open a page for them: their reason is already decided and goes on the comment. Test every other criterion as usual.&#10;5f. A criterion named as checked by the pull request's own unit tests needs no spec: after prepare_site and checkout_pr_head (and after run_specs, if you ran specs), call run_pr_tests once and report what it returns. The tests share the head site. If the instruction says the coding agent's own unit-test run decides a criterion, do not call run_pr_tests for it.&#10;5c. A criterion about server behaviour (validation, a hook, a whitelisted method) needs no browser: call_method calls a whitelisted method of the app under test as a role's test user (an error it raises comes back as 'raised'), and get_value reads fields of the newest rows of a DocType to check what was stored. Use seed_docs first when the check needs a document.&#10;5d. The sandbox answers every model call with one fixed reply. A criterion that needs a real model answer (a chat agent, a process map's agent) can use a live one: call model_mode with mode 'live' before the test and mode 'stub' after it. Use it only for such a criterion, and expect a call to be refused when its limit is used up; the refusal text is in the reply.&#10;5e. The sandbox site has no process maps of its own. For a criterion about a process map or an agent in one, call load_process_map with the map's process_id: it fetches the map and the scripts, states and agents it references from the BA site and loads them, with every agent pointed at the sandbox model. Call it once per run, before the test that uses the map.&#10;5g. A criterion about a patch (a backfill, a data fix) is tested by running it: seed the rows the patch changes, call run_patch with the patch's dotted module name from the app's patches.txt (once per run; a name not listed there is refused), then read what it changed with get_value or in a spec. If the patch raises, the error comes back as 'raised'.&#10;5h. A criterion about the code itself (a docstring, a rename, a line registered in patches.txt) is tested against the diff: its spec needs no page and no login. Call h.diff() or h.diff('path/to/file') from frappe-helpers: it returns { files, added, removed }, the changed file names and the added and removed lines without the + or -. Assert on them, for example that a docstring line is among the added lines. An assertion line is still required, as for any spec.&#10;6. Tag a test @ui when it is about what a person sees: it then also runs on a phone-sized screen. Tag it @changed-behavior when it checks behaviour this pull request adds or changes, so it must fail on the base code.&#10;7. run_specs. Read each result: status, the failing assertion and the video. A spec marked flaky failed once and passed on the rerun; say so, do not call it a pass.&#10;8. run_specs_on_base, once, after run_specs. Only the @changed-behavior specs run there. A changed-behavior spec that PASSES on the base proves nothing about the change: report it as not proven.&#10;9. trigger_job only when a criterion is about a scheduled job, and only with a method in the app's scheduler_events.&#10;&#10;HOW TO REPORT&#10;Report each criterion with its spec result on the head, its result on the base, and the failing assertion if any. Use only what run_specs and run_specs_on_base returned. If a criterion could not be tested, say why.&#10;&#10;RULES THAT MATTER MORE THAN FINISHING&#10;- Never claim a criterion passed or failed from your own reading. The results come from the spec runs, and the verdict is decided from them after you finish.&#10;- Never edit application files. Specs are written only with write_spec, into this run's own folder.&#10;- Never print, log or put the test password in a spec, an assertion message or your report.&#10;- If you cannot finish after a reasonable number of attempts, stop and report exactly what failed.&#10;- Read files efficiently: use read_files for several, grep_files with a|b|c for several names." ns1:aiUserPrompt="{{ instruction }}" ns1:aiResponseFormat="text" ns1:aiTemperature="0.2" ns1:aiTopP="1" ns1:aiMaxTokens="32768" ns1:aiTimeout="300" ns1:aiMaxRetries="4" ns1:aiAgentConfig="Testing Agent Opus" ns1:aiToolsAdhoc="sandbox_tools" ns1:aiMaxToolCalls="40">
+      <documentation>The one retry on Opus when the Sonnet run struggled (an error, a failed sandbox call, or half or more criteria it could not test for its own reasons). Same brief, same Tools box, same Opus configuration as the Opus route.</documentation>
+      <incoming>F7c</incoming>
+      <outgoing>F9</outgoing>
+    </serviceTask>
+    <scriptTask id="compute_verdict_2" name="Compute verdict (after retry)" ns1:serverScript="Testing Agent: Compute Verdict" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Compute Verdict">
+      <documentation>Decides the verdict from the spec runs, never from a model's report: Pass needs a passing spec on the PR head and, for a changed-behavior spec, a failure on the base; Fail if an assertion failed on the head; otherwise Could not test with a reason. It also decides whether a struggling Sonnet run is retried once on Opus.</documentation>
+      <incoming>F9</incoming>
+      <outgoing>F10</outgoing>
+    </scriptTask>
+    <adHocSubProcess id="sandbox_tools" name="Tools (Sandbox)">
+      <documentation>One Tools box for both model routes. Read-only: no write_file, edit_file, apply_edits, delete_file, and no open_pull_request.</documentation>
+      <incoming>Flow_call_tools</incoming>
+      <outgoing>Flow_tools_back</outgoing>
+      <scriptTask id="read_work_item" name="Read the work item" ns1:serverScript="Bug Agent: Work Item Tool: Read Work Item" ns1:scriptType="Server Script" ns1:scriptName="Bug Agent: Work Item Tool: Read Work Item" ns1:aiToolParams="{&quot;properties&quot;: {&quot;work_item&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;Optional. The Work Item id; defaults to the one this task is about.&quot;}}, &quot;required&quot;: []}">
+        <documentation>Read-only. The Work Item itself, to take the criteria in the reporter's own words.</documentation>
+        <script>Bug Agent: Work Item Tool: Read Work Item</script>
+      </scriptTask>
+      <scriptTask id="read_pull_request" name="Read the pull request" ns1:serverScript="Bug Agent: GitHub Tool: Read Pull Request" ns1:scriptType="Server Script" ns1:scriptName="Bug Agent: GitHub Tool: Read Pull Request" ns1:aiToolParams="{&quot;properties&quot;: {&quot;pr_url&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;Optional. The pull request URL; defaults to the one this task is about.&quot;}}, &quot;required&quot;: []}">
+        <documentation>Read-only. The pull request's description, changed files with a short diff, and every review comment - the ones that asked for changes first. For a change request, fix only what these comments ask.</documentation>
+        <script>Bug Agent: GitHub Tool: Read Pull Request</script>
+      </scriptTask>
+      <scriptTask id="read_files" name="Read files" ns1:serverScript="Sandbox Tool: Read Files" ns1:aiToolParams="{&quot;properties&quot;: {&quot;target_app&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The installed app to operate on, e.g. processa. Must match a real app in this bench exactly \u2014 do not guess.&quot;}, &quot;git_branch&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The branch this work started from. Use the exact same value on every call for one work order.&quot;}, &quot;work_item_description&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The work order in plain words, unchanged across every call \u2014 used to compute the same working branch each time.&quot;}, &quot;paths&quot;: {&quot;type&quot;: &quot;array&quot;, &quot;items&quot;: {&quot;type&quot;: &quot;string&quot;}, &quot;description&quot;: &quot;Repo-relative paths of the files to read, at most 10.&quot;}}, &quot;required&quot;: [&quot;target_app&quot;, &quot;git_branch&quot;, &quot;work_item_description&quot;, &quot;paths&quot;]}">
+        <documentation>Read up to 10 files in one call instead of one read_file call each. Counts as one read. Each file is cut at 20000 characters; use read_file with offset and limit for the rest.</documentation>
+        <script>pass</script>
+      </scriptTask>
+      <scriptTask id="read_file" name="Read a file" ns1:serverScript="Bug Agent: Sandbox Tool: Read File" ns1:aiToolParams="{&quot;properties&quot;:{&quot;target_app&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;The installed app to operate on, e.g. processa. Must match a real app in this bench exactly — do not guess.&quot;},&quot;git_branch&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;The branch this work started from. Use the exact same value on every call for one work order.&quot;},&quot;work_item_description&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;The work order in plain words, unchanged across every call — used to compute the same working branch each time.&quot;},&quot;path&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;Repo-relative file path, e.g. processa/api/insights_api.py. One spelling per file: no leading ./, no .. segments, no line range in the path.&quot;},&quot;offset&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;description&quot;:&quot;1-indexed line number to start from. Omit to read the whole file — only set this for a file too large to read whole, using line numbers you already have (e.g. from a previous full read, or line numbers cited in the work order). Never re-read the whole file hoping different lines show up — use offset/limit on the file you already have instead.&quot;},&quot;limit&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;description&quot;:&quot;Max lines to return starting at offset. Omit to read to the end of the file.&quot;}},&quot;required&quot;:[&quot;target_app&quot;,&quot;git_branch&quot;,&quot;work_item_description&quot;,&quot;path&quot;]}">
+        <documentation>Read one file's current content from the target app's working tree.</documentation>
+        <script>Bug Agent: Sandbox Tool: Read File</script>
+      </scriptTask>
+      <scriptTask id="grep_files" name="Search files" ns1:serverScript="Sandbox Tool: Grep Files" ns1:aiToolParams="{&quot;properties&quot;: {&quot;target_app&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The installed app to operate on, e.g. processa. Must match a real app in this bench exactly \u2014 do not guess.&quot;}, &quot;git_branch&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The branch this work started from. Use the exact same value on every call for one work order.&quot;}, &quot;work_item_description&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The work order in plain words, unchanged across every call \u2014 used to compute the same working branch each time.&quot;}, &quot;pattern&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;What to look for. A regular expression unless literal is true.&quot;}, &quot;path_prefix&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;Optional repo-relative prefix to search under.&quot;}, &quot;literal&quot;: {&quot;type&quot;: &quot;boolean&quot;, &quot;description&quot;: &quot;True to match the pattern as plain text.&quot;}}, &quot;required&quot;: [&quot;target_app&quot;, &quot;git_branch&quot;, &quot;work_item_description&quot;, &quot;pattern&quot;]}">
+        <documentation>Find the lines that match a pattern across the app, with file and line number. Returns at most 100 matches. Use it instead of reading files to find where something is defined or used.</documentation>
+        <script>pass</script>
+      </scriptTask>
+      <serviceTask id="prepare_site" name="Prepare the test site" ns1:serviceType="connector" ns1:connectorId="agent_sandbox" ns1:operation="prepare_site" ns1:connectorParams="{&quot;target_app&quot;: &quot;{{ task_data.target_app }}&quot;, &quot;git_branch&quot;: &quot;{{ task_data.base_branch }}&quot;, &quot;work_item_description&quot;: &quot;{{ task_data.work_item_description }}&quot;, &quot;run_id&quot;: &quot;{{ task_data.run_id }}&quot;, &quot;pr_number&quot;: &quot;{{ task_data.pr_number }}&quot;, &quot;base_branch&quot;: &quot;{{ task_data.base_branch }}&quot;, &quot;roles&quot;: &quot;{{ task_data.roles }}&quot;}" ns1:failOnError="true" ns1:aiToolParams="{&quot;properties&quot;: {&quot;roles&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The roles the criteria need, one per line or separated by commas. One test user is made per role, plus one with none of them.&quot;}}, &quot;required&quot;: [&quot;roles&quot;]}">
+        <documentation>Check out the base branch, migrate, create one test user per role plus one with none, mute emails and save a snapshot. Call this once, before checkout_pr_head. Processa sets the test password when this is dispatched; never ask for or invent one.</documentation>
+      </serviceTask>
+      <serviceTask id="checkout_pr_head" name="Check out the PR head and start the site" ns1:serviceType="connector" ns1:connectorId="agent_sandbox" ns1:operation="checkout_pr_head" ns1:connectorParams="{&quot;target_app&quot;: &quot;{{ task_data.target_app }}&quot;, &quot;git_branch&quot;: &quot;{{ task_data.base_branch }}&quot;, &quot;work_item_description&quot;: &quot;{{ task_data.work_item_description }}&quot;, &quot;run_id&quot;: &quot;{{ task_data.run_id }}&quot;, &quot;pr_number&quot;: &quot;{{ task_data.pr_number }}&quot;}" ns1:failOnError="true" ns1:aiToolParams="{&quot;properties&quot;: {}, &quot;required&quot;: []}">
+        <documentation>Fetch the pull request's head commit, check it out, build assets only if the change needs it, migrate, and start the site on port 8000. Needs prepare_site first. Answers only when the site really responds.</documentation>
+      </serviceTask>
+      <scriptTask id="run_specs" name="Run the specs on the PR head" ns1:serverScript="Testing Agent: Run Specs" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Run Specs" ns1:aiToolParams="{&quot;properties&quot;: {}, &quot;required&quot;: []}">
+        <documentation>Run the written specs on the PR head site, with a video for each. Refuses first if a spec's assertion lines no longer match the approved ones.</documentation>
+        <script>Testing Agent: Run Specs</script>
+      </scriptTask>
+      <scriptTask id="write_spec" name="Write a spec" ns1:serverScript="Sandbox Tool: Write Spec" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Write Spec" ns1:aiToolParams="{&quot;properties&quot;: {&quot;file&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;A plain file name ending in .spec.js, one per acceptance criterion, with the criterion id in the name, for example ac1-creates-users.spec.js.&quot;}, &quot;content&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The full Playwright spec. Put the criterion id (AC1) at the start of every test title. Tag a test @ui to also run it at a phone viewport, and @changed-behavior when it must fail on the base code.&quot;}}, &quot;required&quot;: [&quot;file&quot;, &quot;content&quot;]}">
+        <documentation>Write one Playwright spec into this run's spec folder in the sandbox. It is never committed or pushed. Write one spec per criterion.</documentation>
+        <script>Sandbox Tool: Write Spec</script>
+      </scriptTask>
+      <serviceTask id="run_specs_on_base" name="Run the changed-behavior specs on the base" ns1:serviceType="connector" ns1:connectorId="agent_sandbox" ns1:operation="run_specs_on_base" ns1:connectorParams="{&quot;target_app&quot;: &quot;{{ task_data.target_app }}&quot;, &quot;git_branch&quot;: &quot;{{ task_data.base_branch }}&quot;, &quot;work_item_description&quot;: &quot;{{ task_data.work_item_description }}&quot;, &quot;run_id&quot;: &quot;{{ task_data.run_id }}&quot;}" ns1:failOnError="true" ns1:aiToolParams="{&quot;properties&quot;: {}, &quot;required&quot;: []}">
+        <documentation>Restore the base snapshot, check the base code out, restart the site and run only the specs tagged @changed-behavior. A spec that still passes here does not prove the change, so say so. Call it after run_specs.</documentation>
+      </serviceTask>
+      <scriptTask id="browser_snapshot" name="Look at a page" ns1:serverScript="Sandbox Tool: Browser Snapshot" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Browser Snapshot" ns1:aiToolParams="{&quot;properties&quot;: {&quot;url&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;A path on the test site, for example /app/home.&quot;}, &quot;role&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;One of the roles you passed to prepare_site; the page is opened as that role's test user.&quot;}}, &quot;required&quot;: [&quot;url&quot;, &quot;role&quot;]}">
+        <documentation>The accessibility snapshot of a page on the test site and a link to its screenshot, seen as a role's test user. Use it to find the right selectors before writing a spec.</documentation>
+        <script>Sandbox Tool: Browser Snapshot</script>
+      </scriptTask>
+      <serviceTask id="run_pr_tests" name="Run the PR's unit tests" ns1:serviceType="connector" ns1:connectorId="agent_sandbox" ns1:operation="run_pr_tests" ns1:connectorParams="{&quot;target_app&quot;: &quot;{{ task_data.target_app }}&quot;, &quot;git_branch&quot;: &quot;{{ task_data.base_branch }}&quot;, &quot;work_item_description&quot;: &quot;{{ task_data.work_item_description }}&quot;, &quot;run_id&quot;: &quot;{{ task_data.run_id }}&quot;}" ns1:failOnError="true" ns1:aiToolParams="{&quot;properties&quot;: {}, &quot;required&quot;: []}">
+        <documentation>Run the tests that cover the pull request's changed files on the head site and report whether the pull request adds or changes a test. Use it for a criterion named as checked by the PR's own unit tests; call it after run_specs.</documentation>
+      </serviceTask>
+      <scriptTask id="trigger_job" name="Run a scheduled job" ns1:serverScript="Sandbox Tool: Trigger Job" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Trigger Job" ns1:aiToolParams="{&quot;properties&quot;: {&quot;method&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;A dotted method path listed in the target app's scheduler_events.&quot;}}, &quot;required&quot;: [&quot;method&quot;]}">
+        <documentation>Run one of the target app's own scheduled methods on the test site. Any method not in its scheduler_events is refused.</documentation>
+        <script>Sandbox Tool: Trigger Job</script>
+      </scriptTask>
+      <scriptTask id="seed_context" name="Read what a DocType needs" ns1:serverScript="Sandbox Tool: Seed Context" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Seed Context" ns1:aiToolParams="{&quot;properties&quot;: {&quot;doctypes&quot;: {&quot;type&quot;: &quot;array&quot;, &quot;items&quot;: {&quot;type&quot;: &quot;string&quot;}, &quot;description&quot;: &quot;DocType names (at most 10) whose Given data you need to create.&quot;}}, &quot;required&quot;: [&quot;doctypes&quot;]}">
+        <documentation>For the DocTypes, in dependency order: required fields, Link targets, Select options, mandatory_depends_on, the controller's validate source and the known factories. Read only.</documentation>
+        <script>Sandbox Tool: Seed Context</script>
+      </scriptTask>
+      <scriptTask id="seed_docs" name="Seed test documents" ns1:serverScript="Sandbox Tool: Seed Docs" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Seed Docs" ns1:aiToolParams="{&quot;properties&quot;: {&quot;docs&quot;: {&quot;type&quot;: &quot;array&quot;, &quot;items&quot;: {&quot;type&quot;: &quot;object&quot;}, &quot;description&quot;: &quot;Documents to insert, in order, each with a doctype and its fields (at most 50 per call). An entry may instead be {factory, args} for an allowed test factory.&quot;}}, &quot;required&quot;: [&quot;docs&quot;]}">
+        <documentation>Insert documents through their controllers as Administrator. A document that fails does not stop the ones after it; every result carries the name or the error.</documentation>
+        <script>Sandbox Tool: Seed Docs</script>
+      </scriptTask>
+      <serviceTask id="assertion_checker" name="Assertion Checker" ns1:serviceType="ai_agent" ns1:aiBackend="direct_api" ns1:aiProvider="Anthropic" ns1:aiModel="Dev Agent - claude-opus-5-5" ns1:aiOutputVariable="assertion_review" ns1:aiSystemPrompt="You check assertions before any spec is written. You are given the acceptance criteria and, one per line, the assertions an agent proposes, each starting with its criterion id.&#10;&#10;Approve an assertion only if it checks the Then clause of its criterion, either in the UI or on the server. Otherwise reject it and give the reason in one sentence, naming the part of the Then clause it misses.&#10;&#10;Answer with one line per assertion, repeating the assertion exactly as given, in this form and nothing else:&#10;APPROVED | AC1: &lt;the assertion line&gt;&#10;REJECTED | AC1: &lt;the assertion line&gt; | &lt;reason&gt;&#10;&#10;Never edit application code and never write a spec." ns1:aiUserPrompt="Acceptance criteria:&#10;{{ criteria_text }}&#10;&#10;Assertions to check:&#10;{{ assertions_to_check }}" ns1:aiResponseFormat="text" ns1:aiTemperature="0.2" ns1:aiTopP="1" ns1:aiMaxTokens="32768" ns1:aiTimeout="300" ns1:aiMaxRetries="4" ns1:aiMaxToolCalls="10" ns1:aiAgentConfig="Testing Agent - Assertion Checker" ns1:aiToolParams="{&quot;properties&quot;: {&quot;criteria_text&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The acceptance criteria.&quot;}, &quot;assertions_to_check&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The assertions, one per line, each starting with its criterion id.&quot;}}, &quot;required&quot;: [&quot;assertions_to_check&quot;]}">
+        <documentation>Reviews each assertion against its criterion's Then clause and answers APPROVED or REJECTED with a reason. submit_assertions calls it; it does not freeze anything itself.</documentation>
+      </serviceTask>
+      <scriptTask id="submit_assertions" name="Submit assertions for review" ns1:serverScript="Testing Agent: Submit Assertions" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Submit Assertions" ns1:aiToolParams="{&quot;properties&quot;: {&quot;assertions&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;One line per assertion, each starting with the criterion id, for example: AC1: the Save button is disabled when the name is empty (UI)&quot;}}, &quot;required&quot;: [&quot;assertions&quot;]}">
+        <documentation>Send your assertions to the Assertion Checker. The approved lines are frozen with a sha256 hash; run_specs refuses a spec whose assertion lines no longer match. Returns approved or a reason per criterion.</documentation>
+        <script>Testing Agent: Submit Assertions</script>
+      </scriptTask>
+    <scriptTask id="call_method" name="Call a server method" ns1:serverScript="Sandbox Tool: Call Method" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Call Method" ns1:aiToolParams="{&quot;properties&quot;: {&quot;method&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;A dotted path of a whitelisted method in the app under test.&quot;}, &quot;kwargs&quot;: {&quot;type&quot;: &quot;object&quot;, &quot;description&quot;: &quot;Keyword arguments for the method.&quot;}, &quot;role&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;One of the roles prepare_site made a test user for (Administrator if left out).&quot;}}, &quot;required&quot;: [&quot;method&quot;]}">
+        <documentation>Call a whitelisted method of the app under test on the test site as a role's test user. An error it raises comes back as 'raised'.</documentation>
+        <script>Sandbox Tool: Call Method</script>
+      </scriptTask>
+    <scriptTask id="get_value" name="Read field values" ns1:serverScript="Sandbox Tool: Get Value" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Get Value" ns1:aiToolParams="{&quot;properties&quot;: {&quot;doctype&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The DocType to read.&quot;}, &quot;fields&quot;: {&quot;type&quot;: &quot;array&quot;, &quot;items&quot;: {&quot;type&quot;: &quot;string&quot;}, &quot;description&quot;: &quot;Field names, at most 30.&quot;}, &quot;filters&quot;: {&quot;type&quot;: &quot;object&quot;, &quot;description&quot;: &quot;Field to value, or to [operator, value].&quot;}, &quot;limit&quot;: {&quot;type&quot;: &quot;integer&quot;, &quot;description&quot;: &quot;How many rows, at most 50 (default 20).&quot;}}, &quot;required&quot;: [&quot;doctype&quot;, &quot;fields&quot;]}">
+        <documentation>Read fields of the newest rows of a DocType on the test site, to check what a server rule stored. Read only.</documentation>
+        <script>Sandbox Tool: Get Value</script>
+      </scriptTask>
+    <scriptTask id="model_mode" name="Choose the sandbox model" ns1:serverScript="Sandbox Tool: Model Mode" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Model Mode" ns1:aiToolParams="{&quot;properties&quot;: {&quot;mode&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;enum&quot;: [&quot;live&quot;, &quot;stub&quot;], &quot;description&quot;: &quot;live or stub.&quot;}}, &quot;required&quot;: [&quot;mode&quot;]}">
+        <documentation>Switch the sandbox site's model calls to a live model through Processa (live) or back to the fixed-reply stub (stub). Use live only for a criterion that needs a real model answer, and go back to stub after it.</documentation>
+        <script>Sandbox Tool: Model Mode</script>
+      </scriptTask>
+    <scriptTask id="load_process_map" name="Load a process map from the BA site" ns1:serverScript="Sandbox Tool: Load Process Map" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Load Process Map" ns1:aiToolParams="{&quot;properties&quot;: {&quot;process_id&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The BPMN process id of the map on the BA site.&quot;}}, &quot;required&quot;: [&quot;process_id&quot;]}">
+        <documentation>Fetch a process map and the scripts, states and agents it references from the BA site and load them into the sandbox site, with every agent pointed at the sandbox model. Call it once per run, before the test that uses the map.</documentation>
+        <script>Sandbox Tool: Load Process Map</script>
+      </scriptTask>
+    <scriptTask id="run_patch" name="Run a patch" ns1:serverScript="Sandbox Tool: Run Patch" ns1:scriptType="Server Script" ns1:scriptName="Sandbox Tool: Run Patch" ns1:aiToolParams="{&quot;properties&quot;: {&quot;patch&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;The patch's dotted module path, as listed in the app's patches.txt.&quot;}}, &quot;required&quot;: [&quot;patch&quot;]}">
+        <documentation>Run one patch the app lists in patches.txt on the test site, once per run, then read what it changed with get_value or a spec. A name that is not listed is refused; a patch that raises answers 'raised'.</documentation>
+        <script>Sandbox Tool: Run Patch</script>
+      </scriptTask>
+    </adHocSubProcess>
+    <exclusiveGateway id="Gateway_1qttgtw" name="Either model finished">
+      <incoming>F4</incoming>
+      <incoming>F5</incoming>
+      <outgoing>Flow_16ldxwk</outgoing>
+    </exclusiveGateway>
+    <sequenceFlow id="Flow_16ldxwk" sourceRef="Gateway_1qttgtw" targetRef="gw_needs_tools"/>
+    <exclusiveGateway id="Gateway_1rz4x8v">
+      <incoming>F2b</incoming>
+      <incoming>F2e</incoming>
+      <outgoing>Flow_09trm59</outgoing>
+    </exclusiveGateway>
+    <sequenceFlow id="Flow_09trm59" sourceRef="Gateway_1rz4x8v" targetRef="measure_pr"/>
+    <exclusiveGateway id="gw_verdict_merge" name="Verdict ready">
+      <documentation>Joins the first verdict and the verdict after the Opus retry.</documentation>
+      <incoming>F7b</incoming>
+      <incoming>F10</incoming>
+      <outgoing>F_merge</outgoing>
+    </exclusiveGateway>
+    <exclusiveGateway id="gw_publish" name="Publish the verdict?" default="F_skip">
+      <documentation>Publishing is on unless the instruction says Publish: off. An eval never publishes. When it is off, nothing is posted to GitHub and the Work Item is not changed.</documentation>
+      <incoming>F_merge</incoming>
+      <outgoing>F_publish</outgoing>
+      <outgoing>F_publish_none</outgoing>
+      <outgoing>F_skip</outgoing>
+    </exclusiveGateway>
+    <serviceTask id="upload_videos" name="Upload the test videos" ns1:serviceType="connector" ns1:connectorId="agent_sandbox" ns1:operation="upload_videos" ns1:connectorParams="{&quot;target_app&quot;: &quot;{{ task_data.target_app }}&quot;, &quot;git_branch&quot;: &quot;{{ task_data.base_branch }}&quot;, &quot;work_item_description&quot;: &quot;{{ task_data.work_item_description }}&quot;, &quot;run_id&quot;: &quot;{{ task_data.run_id }}&quot;, &quot;repository&quot;: &quot;{{ task_data.repository }}&quot;, &quot;pr_number&quot;: &quot;{{ task_data.pr_number }}&quot;}" ns1:resultVariable="video_upload">
+      <documentation>Uploads one video per criterion to the pull request's repository with the machine user's token, and returns one link per criterion. If the upload endpoint refuses the token, the machine user posts the comment itself. A failure here does not stop the map.</documentation>
+      <incoming>F_publish</incoming>
+      <outgoing>F_up</outgoing>
+    </serviceTask>
+    <scriptTask id="prepare_comment" name="Put the videos in the verdict" ns1:serverScript="Testing Agent: Prepare PR Comment" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Prepare PR Comment">
+      <documentation>Adds each criterion's video link to the verdict, as the JSON the next step posts.</documentation>
+      <incoming>F_upload_done</incoming>
+      <outgoing>F_prep</outgoing>
+      <script>Testing Agent: Prepare PR Comment</script>
+    </scriptTask>
+    <exclusiveGateway id="gw_upload_done" name="Upload done or skipped">
+      <documentation>Joins the route through the video upload and the route that skips it (nothing was tested), so Put the videos in the verdict has one way in.</documentation>
+      <incoming>F_up</incoming>
+      <incoming>F_publish_none</incoming>
+      <outgoing>F_upload_done</outgoing>
+    </exclusiveGateway>
+    <sequenceFlow id="F_upload_done" sourceRef="gw_upload_done" targetRef="prepare_comment"/>
+    <serviceTask id="post_pr_comment" name="Post the verdict on the pull request" ns1:serviceType="connector" ns1:connectorId="github" ns1:operation="post_pr_comment" ns1:connectorParams="{&quot;pr_url&quot;: &quot;{{ task_data.pr_url }}&quot;, &quot;verdict&quot;: &quot;{{ task_data.comment_verdict_json }}&quot;, &quot;summary&quot;: &quot;{{ task_data.comment_summary }}&quot;, &quot;routing_reason&quot;: &quot;{{ task_data.routing_reason }}&quot;, &quot;run_id&quot;: &quot;{{ task_data.run_id }}&quot;}" ns1:resultVariable="pr_comment">
+      <documentation>One comment from the App: Acceptance test X of Y criteria passed, the routing line, a table of criterion, result and evidence, and each criterion's video link on its own line. It never submits, approves or dismisses a review.</documentation>
+      <incoming>F_prep</incoming>
+      <outgoing>F_post</outgoing>
+    </serviceTask>
+    <scriptTask id="comment_work_item" name="Comment on the Work Item" ns1:serverScript="Testing Agent: Comment on the Work Item" ns1:scriptType="Server Script" ns1:scriptName="Testing Agent: Comment on the Work Item">
+      <documentation>Adds a Work Item comment starting Testing Agent with the same summary and a link to the pull request comment, and sets the Work Item's test verdict and test run.</documentation>
+      <incoming>F_post</incoming>
+      <outgoing>F_wi</outgoing>
+      <script>Testing Agent: Comment on the Work Item</script>
+    </scriptTask>
+    <exclusiveGateway id="gw_report_merge" name="Publishing done">
+      <documentation>Joins the published path and the path where publishing is off.</documentation>
+      <incoming>F_skip</incoming>
+      <incoming>F_wi</incoming>
+      <outgoing>F_rep</outgoing>
+    </exclusiveGateway>
+    <sequenceFlow id="F_merge" sourceRef="gw_verdict_merge" targetRef="gw_publish"/>
+    <sequenceFlow id="F_publish_none" name="Yes, nothing was tested: no upload" sourceRef="gw_publish" targetRef="gw_upload_done">
+      <conditionExpression>publish == True and testable_count == 0</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="F_publish" name="Yes" sourceRef="gw_publish" targetRef="upload_videos">
+      <conditionExpression>publish == True and testable_count != 0</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="F_skip" name="No: publishing is off" sourceRef="gw_publish" targetRef="gw_report_merge"/>
+    <sequenceFlow id="F_up" sourceRef="upload_videos" targetRef="gw_upload_done"/>
+    <sequenceFlow id="F_prep" sourceRef="prepare_comment" targetRef="post_pr_comment"/>
+    <sequenceFlow id="F_post" sourceRef="post_pr_comment" targetRef="comment_work_item"/>
+    <sequenceFlow id="F_wi" sourceRef="comment_work_item" targetRef="gw_report_merge"/>
+    <sequenceFlow id="F_rep" sourceRef="gw_report_merge" targetRef="write_a2a_result"/>
+  </process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="testing_agent_v1">
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
+        <ns4:Bounds x="160" y="180" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="read_instruction_di" bpmnElement="read_instruction">
+        <ns4:Bounds x="250" y="158" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="measure_pr_di" bpmnElement="measure_pr">
+        <ns4:Bounds x="380" y="158" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_in_di" bpmnElement="gw_in" isMarkerVisible="true">
+        <ns4:Bounds x="505" y="173" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="470" y="130" width="120" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_tier_di" bpmnElement="gw_tier" isMarkerVisible="true">
+        <ns4:Bounds x="590" y="173" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="624" y="166" width="72" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="test_sonnet_di" bpmnElement="test_sonnet">
+        <ns4:Bounds x="710" y="60" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="test_opus_di" bpmnElement="test_opus">
+        <ns4:Bounds x="710" y="260" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_has_criteria_di" bpmnElement="gw_has_criteria" isMarkerVisible="true">
+        <ns4:Bounds x="275" y="-5" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="189" y="6" width="76" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="number_criteria_di" bpmnElement="number_criteria">
+        <ns4:Bounds x="240" y="-180" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="use_numbered_di" bpmnElement="use_numbered">
+        <ns4:Bounds x="540" y="-180" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="internal_ops_di" bpmnElement="internal_ops" isExpanded="true">
+        <ns4:Bounds x="800" y="-170" width="300" height="140"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="run_specs_op_di" bpmnElement="run_specs_op">
+        <ns4:Bounds x="820" y="-140" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_needs_tools_di" bpmnElement="gw_needs_tools" isMarkerVisible="true">
+        <ns4:Bounds x="915" y="173" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_escalate_di" bpmnElement="gw_escalate" isMarkerVisible="true">
+        <ns4:Bounds x="1300" y="173" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="1342" y="232.5" width="56" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="compute_verdict_di" bpmnElement="compute_verdict">
+        <ns4:Bounds x="1170" y="158" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_ready_di" bpmnElement="gw_ready" isMarkerVisible="true"><ns4:Bounds x="1090" y="173" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F_ready_di" bpmnElement="F_ready"><ns5:waypoint x="1140" y="198"/><ns5:waypoint x="1170.0" y="198"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="write_a2a_result_di" bpmnElement="write_a2a_result">
+        <ns4:Bounds x="2350" y="158" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_1_di" bpmnElement="EndEvent_1">
+        <ns4:Bounds x="2500" y="180" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="1656" y="216" width="28" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_internal_di" bpmnElement="end_internal">
+        <ns4:Bounds x="730" y="-118" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="retry_opus_di" bpmnElement="retry_opus">
+        <ns4:Bounds x="1340" y="-140" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="compute_verdict_2_di" bpmnElement="compute_verdict_2">
+        <ns4:Bounds x="1470" y="-140" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="sandbox_tools_di" bpmnElement="sandbox_tools" isExpanded="true">
+        <ns4:Bounds x="380" y="420" width="970" height="590"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_read_work_item" bpmnElement="read_work_item">
+        <ns4:Bounds x="400" y="480" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_read_pull_request" bpmnElement="read_pull_request">
+        <ns4:Bounds x="590" y="480" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_read_files" bpmnElement="read_files">
+        <ns4:Bounds x="780" y="480" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_read_file" bpmnElement="read_file">
+        <ns4:Bounds x="970" y="480" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_grep_files" bpmnElement="grep_files">
+        <ns4:Bounds x="400" y="590" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_prepare_site" bpmnElement="prepare_site">
+        <ns4:Bounds x="590" y="590" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_checkout_pr_head" bpmnElement="checkout_pr_head">
+        <ns4:Bounds x="780" y="590" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_09ihzzl_di" bpmnElement="run_specs">
+        <ns4:Bounds x="1130" y="580" width="150" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_0zmmjul_di" bpmnElement="write_spec">
+        <ns4:Bounds x="960" y="580" width="150" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_0si36zq" bpmnElement="run_specs_on_base">
+        <ns4:Bounds x="425" y="720" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_069dun5" bpmnElement="browser_snapshot">
+        <ns4:Bounds x="590" y="720" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_run_pr_tests" bpmnElement="run_pr_tests">
+        <ns4:Bounds x="400" y="810" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_0kkoq81" bpmnElement="trigger_job">
+        <ns4:Bounds x="770" y="720" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_seed_context" bpmnElement="seed_context">
+        <ns4:Bounds x="950" y="720" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_seed_docs" bpmnElement="seed_docs">
+        <ns4:Bounds x="1130" y="720" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_assertion_checker" bpmnElement="assertion_checker">
+        <ns4:Bounds x="590" y="810" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_submit_assertions2" bpmnElement="submit_assertions">
+        <ns4:Bounds x="770" y="810" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_1qttgtw_di" bpmnElement="Gateway_1qttgtw" isMarkerVisible="true">
+        <ns4:Bounds x="835" y="173" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="787" y="156" width="66" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_1rz4x8v_di" bpmnElement="Gateway_1rz4x8v" isMarkerVisible="true">
+        <ns4:Bounds x="425" y="-5" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_verdict_merge_di" bpmnElement="gw_verdict_merge" isMarkerVisible="true">
+        <ns4:Bounds x="1420" y="173" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_publish_di" bpmnElement="gw_publish" isMarkerVisible="true">
+        <ns4:Bounds x="1500" y="173" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="upload_videos_di" bpmnElement="upload_videos">
+        <ns4:Bounds x="1590" y="158" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_upload_done_di" bpmnElement="gw_upload_done" isMarkerVisible="true"><ns4:Bounds x="1740.0" y="173" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F_upload_done_di" bpmnElement="F_upload_done"><ns5:waypoint x="1790.0" y="198"/><ns5:waypoint x="1820.0" y="198"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="prepare_comment_di" bpmnElement="prepare_comment">
+        <ns4:Bounds x="1820" y="158" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="post_pr_comment_di" bpmnElement="post_pr_comment">
+        <ns4:Bounds x="1970" y="158" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="comment_work_item_di" bpmnElement="comment_work_item">
+        <ns4:Bounds x="2120" y="158" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_report_merge_di" bpmnElement="gw_report_merge" isMarkerVisible="true">
+        <ns4:Bounds x="2270" y="173" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <ns5:waypoint x="196" y="198"/>
+        <ns5:waypoint x="250" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_call_tools_di" bpmnElement="Flow_call_tools">
+        <ns5:waypoint x="940" y="223"/>
+        <ns5:waypoint x="940" y="420"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="931" y="312" width="49" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_tools_back_di" bpmnElement="Flow_tools_back">
+        <ns5:waypoint x="530" y="420"/>
+        <ns5:waypoint x="530" y="223"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="504" y="312" width="82" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_internal_di" bpmnElement="Flow_internal">
+        <ns5:waypoint x="940" y="173"/>
+        <ns5:waypoint x="940" y="-30"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="935" y="62" width="40" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_internal_end_di" bpmnElement="Flow_internal_end">
+        <ns5:waypoint x="800" y="-100"/>
+        <ns5:waypoint x="766" y="-100"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_no_di" bpmnElement="F_no">
+        <ns5:waypoint x="965" y="198"/><ns5:waypoint x="1090" y="198"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <ns5:waypoint x="300" y="158"/>
+        <ns5:waypoint x="300" y="45"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <ns5:waypoint x="480" y="198"/>
+        <ns5:waypoint x="505" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3b_di" bpmnElement="F3b">
+        <ns5:waypoint x="555" y="198"/>
+        <ns5:waypoint x="590" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_sonnet_di" bpmnElement="F_sonnet">
+        <ns5:waypoint x="615" y="173"/>
+        <ns5:waypoint x="615" y="100"/>
+        <ns5:waypoint x="710" y="100"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_no_testable_di" bpmnElement="F_no_testable">
+        <ns5:waypoint x="615" y="173"/><ns5:waypoint x="615" y="70"/><ns5:waypoint x="665" y="70"/><ns5:waypoint x="665" y="-200"/><ns5:waypoint x="1115" y="-200"/><ns5:waypoint x="1115" y="173"/><bpmndi:BPMNLabel>
+          <ns4:Bounds x="840" y="-250" width="72" height="40"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_opus_di" bpmnElement="F_opus">
+        <ns5:waypoint x="615" y="223"/>
+        <ns5:waypoint x="615" y="300"/>
+        <ns5:waypoint x="710" y="300"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4">
+        <ns5:waypoint x="810" y="100"/>
+        <ns5:waypoint x="860" y="100"/>
+        <ns5:waypoint x="860" y="173"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5">
+        <ns5:waypoint x="810" y="300"/>
+        <ns5:waypoint x="860" y="300"/>
+        <ns5:waypoint x="860" y="223"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2b_di" bpmnElement="F2b">
+        <ns5:waypoint x="325" y="20"/>
+        <ns5:waypoint x="425" y="20"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="332" y="-7" width="76" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2c_di" bpmnElement="F2c">
+        <ns5:waypoint x="300" y="-5"/>
+        <ns5:waypoint x="300" y="-100"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="257" y="-46" width="75" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2d_di" bpmnElement="F2d">
+        <ns5:waypoint x="360" y="-140"/>
+        <ns5:waypoint x="540" y="-140"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2e_di" bpmnElement="F2e">
+        <ns5:waypoint x="590" y="-100"/>
+        <ns5:waypoint x="590" y="20"/>
+        <ns5:waypoint x="475" y="20"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7a_di" bpmnElement="F7a">
+        <ns5:waypoint x="1270" y="198"/>
+        <ns5:waypoint x="1300" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7b_di" bpmnElement="F7b">
+        <ns5:waypoint x="1350" y="198"/>
+        <ns5:waypoint x="1420" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7c_di" bpmnElement="F7c">
+        <ns5:waypoint x="1325" y="173"/>
+        <ns5:waypoint x="1325" y="-100"/>
+        <ns5:waypoint x="1340" y="-100"/>
+        <bpmndi:BPMNLabel>
+          <ns4:Bounds x="1299" y="27" width="82" height="40"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F9_di" bpmnElement="F9">
+        <ns5:waypoint x="1440" y="-100"/>
+        <ns5:waypoint x="1470" y="-100"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10">
+        <ns5:waypoint x="1520" y="-60"/>
+        <ns5:waypoint x="1520" y="100"/>
+        <ns5:waypoint x="1445" y="100"/>
+        <ns5:waypoint x="1445" y="173"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F8_di" bpmnElement="F8">
+        <ns5:waypoint x="2450" y="198"/>
+        <ns5:waypoint x="2500" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_16ldxwk_di" bpmnElement="Flow_16ldxwk">
+        <ns5:waypoint x="885" y="198"/>
+        <ns5:waypoint x="915" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_09trm59_di" bpmnElement="Flow_09trm59">
+        <ns5:waypoint x="450" y="45"/>
+        <ns5:waypoint x="450" y="158"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_merge_di" bpmnElement="F_merge">
+        <ns5:waypoint x="1470" y="198"/>
+        <ns5:waypoint x="1500" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_publish_none_di" bpmnElement="F_publish_none">
+        <ns5:waypoint x="1525.0" y="173"/><ns5:waypoint x="1525.0" y="130"/><ns5:waypoint x="1765.0" y="130"/><ns5:waypoint x="1765.0" y="173"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_publish_di" bpmnElement="F_publish">
+        <ns5:waypoint x="1550" y="198"/>
+        <ns5:waypoint x="1590" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_skip_di" bpmnElement="F_skip">
+        <ns5:waypoint x="1525" y="223"/>
+        <ns5:waypoint x="1525" y="330"/>
+        <ns5:waypoint x="2295" y="330"/>
+        <ns5:waypoint x="2295" y="223"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_up_di" bpmnElement="F_up">
+        <ns5:waypoint x="1710.0" y="198"/><ns5:waypoint x="1740.0" y="198"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_prep_di" bpmnElement="F_prep">
+        <ns5:waypoint x="1940" y="198"/>
+        <ns5:waypoint x="1970" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_post_di" bpmnElement="F_post">
+        <ns5:waypoint x="2090" y="198"/>
+        <ns5:waypoint x="2120" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_wi_di" bpmnElement="F_wi">
+        <ns5:waypoint x="2240" y="198"/>
+        <ns5:waypoint x="2270" y="198"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_rep_di" bpmnElement="F_rep">
+        <ns5:waypoint x="2320" y="198"/>
+        <ns5:waypoint x="2350" y="198"/>
+      </bpmndi:BPMNEdge>
+    <bpmndi:BPMNShape id="BPMNShape_call_method" bpmnElement="call_method">
+        <ns4:Bounds x="1130" y="480" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="BPMNShape_get_value" bpmnElement="get_value">
+        <ns4:Bounds x="930" y="810" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="BPMNShape_model_mode" bpmnElement="model_mode">
+        <ns4:Bounds x="1090" y="810" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="BPMNShape_load_process_map" bpmnElement="load_process_map">
+        <ns4:Bounds x="400" y="900" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="BPMNShape_run_patch" bpmnElement="run_patch">
+        <ns4:Bounds x="560" y="900" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

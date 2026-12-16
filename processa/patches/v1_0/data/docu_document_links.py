@@ -54,7 +54,7 @@ def link_problems(rows):
 	seen = []
 	number = 0
 	for raw in rows:
-		number += 1
+		number = number + 1
 		where = "Connection " + str(number) + ": "
 		if not isinstance(raw, dict):
 			problems.append(where + "write it as {link_doctype, link_fieldname, group}.")
@@ -144,7 +144,7 @@ def check_and_write_links():
 		"Connections: " + str(len(new_rows)) + " new, " + str(len(wanted) - len(new_rows)) + " already there"
 	)
 	if dropped:
-		line += ", " + str(len(dropped)) + " removed"
+		line = line + ", " + str(len(dropped)) + " removed"
 	frappe.flags["preview"] = [line + "."] if wanted or dropped else []
 	if confirm and changed:
 		if not exists:
