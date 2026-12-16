@@ -1,8 +1,6 @@
 """Loading a process map from the BA site into the sandbox: the fetch, the agent re-pointing, the load, and the tool's records."""
 
-import json
 import unittest
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from processa.agents_sandbox import baseline, map_loader
@@ -59,70 +57,27 @@ class TestFetch(unittest.TestCase):
 
 
 class TestLoader(unittest.TestCase):
-	def test_every_agent_goes_to_the_stub_provider_in_draft_and_keeps_its_own_model_name(self):
+	def test_every_agent_is_pointed_at_the_sandbox_model_in_draft(self):
 		config = map_loader.repoint({"agent_configurations": [{"name": "A", "ai_model": "Claude Opus", "ai_provider": "Anthropic",
-			"lifecycle_status": "Active"}, {"name": "B", "lifecycle_status": "Active"}], "server_scripts": [{"name": "S"}]})
-		self.assertEqual(config["agent_configurations"][0], {"name": "A", "ai_model": "Claude Opus", "ai_provider": baseline.PROVIDER,
+			"lifecycle_status": "Active"}], "server_scripts": [{"name": "S"}]})
+		self.assertEqual(config["agent_configurations"][0], {"name": "A", "ai_model": baseline.MODEL, "ai_provider": baseline.PROVIDER,
 			"lifecycle_status": "Draft"})
-		self.assertEqual(config["agent_configurations"][1]["ai_model"], baseline.MODEL)  # no model named: the sandbox's own
 		self.assertEqual(config["server_scripts"], [{"name": "S"}])
 		self.assertEqual(map_loader.repoint({}), {})
-
-	def test_each_model_name_is_made_once_switched_off_on_the_stub_provider(self):
-		made = MagicMock(return_value=1)
-		config = {"agent_configurations": [{"ai_model": "M1"}, {"ai_model": "M2"}, {"ai_model": "M1"}, {"name": "no model"}]}
-		with patch.object(baseline, "_make", made):
-			self.assertEqual(map_loader.ensure_models(config), 2)
-		self.assertEqual([c.args[1] for c in made.call_args_list], ["M1", "M2"])
-		self.assertEqual(made.call_args_list[0].args[2], {"model_name": "M1", "provider": baseline.PROVIDER, "enable_model": 0})
-		with patch.object(baseline, "_make", made):
-			self.assertEqual(map_loader.ensure_models({}), 0)
 
 	def test_load_saves_the_map_under_the_test_process_imports_the_repointed_records_and_reports(self):
 		save = MagicMock(return_value={"name": "MAP-9"})
 		imp = MagicMock(return_value={"created": [{"name": "A"}], "skipped": [], "failed": [{"name": "B", "reason": "x"}],
 			"needs_confirmation": [{"name": "C", "type": "Server Script", "incoming_data": {"big": 1}}]})
 		with patch("processa.api.process_maps.import_bpmn", save), patch("processa.api.config_export_import.import_bpmn_config", imp), \
-				patch.object(map_loader, "frappe", MagicMock()), patch.object(baseline, "_make", MagicMock(return_value=1)) as made:
+				patch.object(map_loader, "frappe", MagicMock()):
 			out = map_loader.load({"xml": "<x/>", "title": "Leave", "config": {"agent_configurations": [{"name": "A", "ai_model": "M"}]}})
 		save.assert_called_once_with("<x/>", "Leave", baseline.PROCESS)
-		made.assert_called_once()
-		self.assertIn('"ai_model": "M"', imp.call_args.args[0])
+		self.assertIn(baseline.MODEL, imp.call_args.args[0])
 		self.assertEqual(imp.call_args.args[1], "MAP-9")
 		self.assertEqual(out["model"], "MAP-9")
 		self.assertEqual(out["failed"][0]["name"], "B")
 		self.assertEqual(out["needs_confirmation"], [{"name": "C", "type": "Server Script"}])  # the bulky incoming data is not echoed
-
-	def fake_frappe(self, existing):
-		"""A frappe whose AI Agent Configuration has these link fields, and where only the (doctype, name) pairs in `existing` exist."""
-		fields = [SimpleNamespace(fieldname=f, fieldtype="Link", options=o) for f, o in (
-			("feedback_owner", "User"), ("process_model", "BPMN Process Model"), ("compaction_model", "AI Model"), ("ai_model", "AI Model"),
-			("agent_user", "User"))] + [SimpleNamespace(fieldname="notes", fieldtype="Data", options=None)]
-		fake = MagicMock()
-		fake.get_meta.return_value.fields = fields
-		fake.db.exists.side_effect = lambda doctype, name: (doctype, name) in existing
-		return fake
-
-	def test_an_owner_a_map_or_a_memory_model_the_sandbox_lacks_is_cleared_and_the_rest_is_kept(self):
-		record = {"name": "A", "feedback_owner": "boss@x.com", "process_model": "Other Map", "compaction_model": "Gone Model",
-			"ai_model": "M", "agent_user": "a@agents", "notes": "n"}
-		with patch.object(map_loader, "frappe", self.fake_frappe({("BPMN Process Model", "Mine")})):
-			out = map_loader.drop_missing_links({"agent_configurations": [record, {"name": "B", "process_model": "Mine"}]})
-		self.assertEqual(out["agent_configurations"][0], {"name": "A", "ai_model": "M", "agent_user": "a@agents", "notes": "n"})
-		self.assertEqual(out["agent_configurations"][1], {"name": "B", "process_model": "Mine"})  # a link that does exist stays
-		self.assertEqual(map_loader.drop_missing_links({}), {})
-
-	def test_load_clears_the_missing_links_before_the_agents_are_imported(self):
-		imp = MagicMock(return_value={})
-		fake = self.fake_frappe({("BPMN Process Model", "MAP-9")})
-		with patch("processa.api.process_maps.import_bpmn", MagicMock(return_value={"name": "MAP-9"})), \
-				patch("processa.api.config_export_import.import_bpmn_config", imp), patch.object(map_loader, "frappe", fake), \
-				patch.object(baseline, "_make", MagicMock(return_value=1)):
-			map_loader.load({"xml": "<x/>", "config": {"agent_configurations": [{"name": "A", "ai_model": "M", "process_model": "MAP-9",
-				"feedback_owner": "boss@x.com"}]}})
-		sent = json.loads(imp.call_args.args[0])["agent_configurations"][0]
-		self.assertNotIn("feedback_owner", sent)
-		self.assertEqual(sent["process_model"], "MAP-9")  # the map just saved is there, so its own link stays
 
 	def test_a_payload_without_xml_or_config_is_refused_before_anything_is_saved(self):
 		save = MagicMock()

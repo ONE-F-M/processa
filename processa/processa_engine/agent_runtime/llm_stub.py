@@ -50,9 +50,8 @@ class ProxyAdapter(StubAdapter):
 	"""One live model call through Processa, signed with the sandbox session key. A call Processa refuses, or cannot be reached,
 	answers like the stub with the reason added, so the test goes on and the reason shows."""
 
-	def __init__(self, settings: dict, model: str = ""):
+	def __init__(self, settings: dict):
 		self.settings = settings
-		self.model = model
 
 	def _post(self, payload: dict) -> dict:
 		import requests
@@ -66,8 +65,7 @@ class ProxyAdapter(StubAdapter):
 	async def step(self, system, transcript, tools=None, max_tokens=16384, **kwargs) -> StepResult:
 		described = [{"name": t.name, "description": t.description, "parameters": t.parameters, "required": t.required} for t in tools or []]
 		try:
-			answer = await asyncio.to_thread(self._post, {"system": system, "transcript": transcript, "tools": described, "max_tokens": max_tokens,
-				"model": self.model})
+			answer = await asyncio.to_thread(self._post, {"system": system, "transcript": transcript, "tools": described, "max_tokens": max_tokens})
 		except Exception as error:
 			return StepResult(content=f"{FIXED_REPLY} (live model not reached: {type(error).__name__})")
 		if not answer.get("accepted") or not isinstance(answer.get("step"), dict):
@@ -79,9 +77,7 @@ class ProxyAdapter(StubAdapter):
 			completion_tokens=got.get("completion_tokens", 0), thinking=got.get("thinking") or [])
 
 
-def stub_adapter(model: str = "") -> BaseLLMAdapter:
-	"""What a sandbox site's model call goes to: the proxy when the run set one up (asking for the agent's own model), else the stub."""
-	from processa.agents_sandbox import baseline
-
+def stub_adapter() -> BaseLLMAdapter:
+	"""What a sandbox site's model call goes to: the proxy when the run set one up, else the fixed-reply stub."""
 	settings = proxy_settings()
-	return ProxyAdapter(settings, "" if model == baseline.MODEL else model or "") if settings else StubAdapter()
+	return ProxyAdapter(settings) if settings else StubAdapter()
