@@ -13,6 +13,7 @@ from frappe.tests.utils import FrappeTestCase
 from processa.api.deploy import compile_process_model
 from processa.patches.v1_0 import migrate_spiff_states_to_3_2 as migration
 from processa.processa_engine import engine
+from processa.processa_engine.engine import serializer
 
 MESSAGES = """
   <bpmn:message id="m_edit" name="ToDo_Edit_Action" />
@@ -194,11 +195,56 @@ class TestMigratedStatesResume(FrappeTestCase):
 		frappe.db.rollback()
 		super().tearDown()
 
-	def test_an_unmigrated_alpha_state_halts_when_its_message_arrives(self):
+	def test_an_unmigrated_alpha_state_converts_on_load_and_takes_the_edit_branch(self):
 		inst = _instance("spiff_todo_gate")
 		_park_as_alpha(inst)
-		with self.assertRaises(frappe.ValidationError):
-			inst.receive_message("ToDo_Edit_Action")
+		inst.receive_message("ToDo_Edit_Action")
+		inst.reload()
+		self.assertEqual(inst.status, "Completed")
+		self.assertEqual(json.loads(inst.workflow_state)["serializer_version"], "1.5")
+		completed = _names(_workflow(inst), engine.TaskState.COMPLETED)
+		self.assertIn("Validate ToDo (Update)", completed)
+		self.assertNotIn("Check Google Sync Settings", completed)
+
+	def test_an_unmigrated_alpha_chat_saves_each_turn_and_parks_again(self):
+		inst = _instance("spiff_chat_loop")
+		_park_as_alpha(inst)
+		for turn in (1, 2):
+			inst.receive_message("ChatConversation_Message_Action")
+			wf = _workflow(inst)
+			self.assertEqual(_turns(wf), turn)
+			self.assertEqual(_names(wf, engine.TaskState.WAITING), ["Waiting for User Message"])
+
+	def test_a_new_instance_starts_from_an_unmigrated_spec(self):
+		name = _model_name("spiff_todo_gate")
+		spec = _as_saved_on_alpha(
+			json.loads(frappe.db.get_value("BPMN Process Model", name, "serialized_spec"))
+		)
+		frappe.db.set_value("BPMN Process Model", name, "serialized_spec", json.dumps(spec))
+
+		inst = _instance("spiff_todo_gate")
+		self.assertEqual(
+			[t.task_spec.bpmn_id for t in _workflow(inst).get_tasks(state=engine.TaskState.WAITING)],
+			["gate"],
+		)
+		inst.receive_message("ToDo_Delete_Action")
+		self.assertIn("Check Google Sync Settings", _names(_workflow(inst), engine.TaskState.COMPLETED))
+
+	def test_loading_leaves_the_saved_dict_unchanged(self):
+		inst = _instance("spiff_todo_gate")
+		_park_as_alpha(inst)
+		saved = json.loads(inst.workflow_state)
+		before = copy.deepcopy(saved)
+		engine.restore_workflow(saved)
+		self.assertEqual(saved, before)
+
+	def test_an_engine_that_reads_1_4_loads_the_state_unchanged(self):
+		inst = _instance("spiff_todo_gate")
+		_park_as_alpha(inst)
+		saved = json.loads(inst.workflow_state)
+		with patch.object(serializer, "SERIALIZER_VERSION", "1.4"):
+			self.assertEqual(engine.to_current_format(saved), saved)
+		self.assertEqual(engine.to_current_format(saved)["serializer_version"], "1.5")
 
 	def test_a_migrated_todo_takes_the_edit_branch(self):
 		inst = _instance("spiff_todo_gate")
@@ -328,7 +374,7 @@ class TestMigrationPatch(FrappeTestCase):
 		return json.loads(frappe.db.get_value(doctype, name, fieldname))["serializer_version"]
 
 	def test_unfinished_instances_and_models_move_to_1_5_and_finished_instances_do_not(self):
-		migration.execute()
+		migration.migrate_saved_states()
 
 		self.assertEqual(self._version("BPMN Process Model", self.model, "serialized_spec"), "1.5")
 		for status in ("Active", "Suspended"):
@@ -346,7 +392,7 @@ class TestMigrationPatch(FrappeTestCase):
 			)
 
 	def test_a_second_run_changes_no_row(self):
-		migration.execute()
+		migration.migrate_saved_states()
 		before = frappe.get_all(
 			"BPMN Process Instance",
 			filters={"name": ["in", list(self.instances.values())]},
@@ -354,7 +400,7 @@ class TestMigrationPatch(FrappeTestCase):
 			order_by="name asc",
 		)
 
-		migration.execute()
+		migration.migrate_saved_states()
 
 		after = frappe.get_all(
 			"BPMN Process Instance",
@@ -366,12 +412,42 @@ class TestMigrationPatch(FrappeTestCase):
 
 	def test_each_batch_is_committed(self):
 		with patch.object(migration, "BATCH_SIZE", 1):
-			migration.execute()
+			migration.migrate_saved_states()
 		models = frappe.db.count("BPMN Process Model")
 		instances = frappe.db.count(
 			"BPMN Process Instance", {"status": ["in", migration.UNFINISHED_STATUSES]}
 		)
 		self.assertEqual(self.commit.call_count, models + instances)
+
+	def test_the_patch_queues_the_conversion_and_changes_no_row(self):
+		with (
+			patch.object(migration, "version", return_value="3.2.0"),
+			patch.object(frappe, "enqueue") as enqueue,
+		):
+			migration.execute()
+		enqueue.assert_called_once()
+		self.assertEqual(
+			enqueue.call_args.args[0],
+			"processa.patches.v1_0.migrate_spiff_states_to_3_2.migrate_saved_states",
+		)
+		self.assertTrue(enqueue.call_args.kwargs["enqueue_after_commit"])
+		self.assertEqual(
+			self._version("BPMN Process Instance", self.instances["Active"], "workflow_state"), "1.4"
+		)
+
+	def test_a_row_saved_after_it_was_read_is_not_overwritten(self):
+		name = self.instances["Active"]
+		newer = json.dumps({**json.loads(self.parked), "serializer_version": "1.5", "saved_by": "request"})
+		frappe.db.set_value("BPMN Process Instance", name, "workflow_state", newer, update_modified=False)
+
+		migration._migrate_field("BPMN Process Instance", name, "workflow_state", self.parked)
+
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "workflow_state"), newer)
+
+	def test_a_row_unchanged_since_it_was_read_is_converted(self):
+		name = self.instances["Active"]
+		migration._migrate_field("BPMN Process Instance", name, "workflow_state", self.parked)
+		self.assertEqual(self._version("BPMN Process Instance", name, "workflow_state"), "1.5")
 
 	def test_it_refuses_to_run_on_an_engine_older_than_3_2(self):
 		with patch.object(migration, "version", return_value="3.1.3a1782504856"):

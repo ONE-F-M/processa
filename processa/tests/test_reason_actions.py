@@ -133,7 +133,9 @@ class TestReasonSaved(FrappeTestCase):
 
 		self.assertEqual(status, 400)
 		self.assertIn("no_such_field", result["error"])
-		log_error.assert_called_once()
+		# The missing field is logged where it is found, then the refused tap is logged by the endpoint
+		titles = [c.kwargs["title"] for c in log_error.call_args_list]
+		self.assertEqual(titles, ["AMP: reason field missing", "AMP action refused: validation error"])
 		complete.assert_not_called()
 
 	def test_no_write_permission_is_a_403_and_nothing_is_written(self):

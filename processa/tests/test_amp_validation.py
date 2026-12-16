@@ -13,6 +13,7 @@ Run with: bench --site SITE run-tests --app processa --module processa.tests.tes
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -186,8 +187,8 @@ class TestRenderedAmpValidation(FrappeTestCase):
 		assert "{{ action_taken }}" in html and "{{ completed_by }}" in html
 		assert "{{#doc_state}}" in html and "{{ doc_state }}" in html
 		assert "}}d</div>" not in html
-		# Form and its buttons live inside the amp-list template
-		assert html.index("<amp-list") < html.index('name="token"') < html.index("</amp-list>")
+		# The forms and their hidden token inputs live inside the amp-list template
+		assert html.index("<amp-list") < html.index('<input type="hidden" name="token"') < html.index("</amp-list>")
 		_validate_amp4email(html, label="token_actions")
 
 	def test_a_confirm_action_asks_for_a_second_tap_and_validates(self) -> None:
@@ -204,11 +205,13 @@ class TestRenderedAmpValidation(FrappeTestCase):
 
 		assert 'custom-element="amp-bind"' in html
 		assert "on=\"tap:AMP.setState({armed: 'approve'})\"" in html
-		assert "[hidden]=\"armed != 'approve'\"" in html
+		assert "[hidden]=\"ampdone || armed != 'approve'\"" in html
 		assert "Tap again to approve" in html
-		assert html.count('name="token"') == 2
-		# Both button rows sit inside a wrapper, so the hide-after-success rule must target the wrapper
-		assert html.count('class="tap-row"') == 2
+		# One form per token action, each with its token in a hidden input (Gmail drops a button's name/value)
+		assert html.count('<input type="hidden" name="token"') == 2
+		assert not re.search(r"<button[^>]*name=\"token\"", html)
+		# Approve has its first row and its "Tap again" row, Reject has one row
+		assert html.count('class="tap-row"') == 3
 		assert "form.amp-form-submit-success > .tap-row" in html
 		assert '<div submitting><p class="saving">Saving...</p></div>' in html
 		_validate_amp4email(html, label="confirm_actions")
