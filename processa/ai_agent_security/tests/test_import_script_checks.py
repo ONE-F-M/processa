@@ -162,11 +162,21 @@ class TestImportScriptChecks(FrappeTestCase):
 		).insert()
 		request.db_set("status", "Approved")
 
-	def test_a_library_in_a_libraries_box_is_checked_only_through_the_task_that_loads_it(self):
+	def test_a_library_in_a_libraries_box_needs_its_own_approval_too(self):
 		self._script(LIBRARY, "def strip_fences(text):\n\timport requests\n\n\treturn text\n")
 		self._approve_caller()
 		boxed = _map_xml({TASK: CALLER}, libraries={"lib": LIBRARY})
-		self.assertEqual(script_gate.collect_script_security_violations(boxed, PROCESS), [])
+		with self.assertRaises(frappe.ValidationError):
+			script_gate.validate_process_model_scripts(boxed, PROCESS)
+		request = frappe.get_doc(
+			{
+				"doctype": "Script Approval Request",
+				"process_name": PROCESS,
+				"script_task": "lib",
+				"server_script": LIBRARY,
+			}
+		).insert()
+		request.db_set("status", "Approved")
 		script_gate.validate_process_model_scripts(boxed, PROCESS)
 
 	def test_a_loose_library_task_is_still_checked_on_its_own(self):

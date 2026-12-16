@@ -1,0 +1,44 @@
+# Dev Agent — report the outcome to the A2A Task.
+# `state` is written here rather than left to the reconciler: a worker map that
+# writes the row directly wins, and waiting for the poller left finished
+# delegations sitting at "working".
+# The sandbox outcome is read off the Agent Sandbox Run rows, never off the
+# model's prose: the last open_pull_request run says whether a PR exists.
+_worker = frappe.db.get_value("A2A Task", context_docname, "instance")
+_pr = None
+_tests_passed = None
+_failure = None
+for _run in frappe.get_all(
+    "Agent Sandbox Run",
+    filters={"caller_instance": _worker},
+    fields=["state", "pr_url", "error_message", "request_payload"],
+    order_by="creation asc",
+) if _worker else []:
+    _action = (frappe.parse_json(_run.request_payload or "{}") or {}).get("action")
+    if _run.pr_url:
+        _pr = _run.pr_url
+    if _action == "run_tests":
+        _tests_passed = _run.state == "completed"
+    if _run.state == "failed" and not _run.pr_url:
+        _failure = _run.error_message
+
+_text = (dev_agent_result or "").strip() or "The Dev Agent finished but produced no report."
+if _pr and _pr not in _text:
+    _text += "\n\nPull request: " + _pr
+_answer = {"text": _text, "pull_request": _pr, "tests_passed": _tests_passed, "failure": _failure}
+frappe.db.set_value(
+    "A2A Task",
+    context_docname,
+    {
+        "result": frappe.as_json(_answer),
+        "status_message": ("Pull request opened: " + _pr) if _pr else _text[:140],
+        "state": "completed",
+    },
+)
+result["answered"] = True
+result["pull_request"] = _pr
+# The delegation row follows the task through task_store, and this script writes
+# `state` straight to the row - so tell it here too, or the Agent Delegation a
+# person reads sits at "In Progress" for work that finished.
+from processa.a2a import delegation
+delegation.sync_from_task(frappe.get_doc("A2A Task", context_docname))

@@ -29,6 +29,7 @@ _real_get_cached_doc = frappe.get_cached_doc
 
 
 PR_URL = "https://github.com/ONE-F-M/processa/pull/1"
+TEMPLATE_REFUSAL = "PR template not filled: this repository has pull_request_template.md. Read it with read_file."
 
 
 class CallbackCase(FrappeTestCase):
@@ -170,6 +171,23 @@ class TestOutcomes(CallbackCase):
 		row = frappe.db.get_value("Agent Sandbox Run", run.name, ["state", "error_message"], as_dict=True)
 		self.assertEqual(row.state, "failed")
 		self.assertIn("no changes", row.error_message)
+
+	def test_a_run_tests_row_tells_passed_failed_and_not_run_apart(self):
+		for status, outcome, state in (
+			("tests_passed", "Passed", "completed"),
+			("tests_not_run", "Not Run", "completed"),
+			("tests_failed", "Failed", "failed"),
+		):
+			run = self._run(request_payload={"action": "run_tests"})
+			self._post({"correlation_id": run.name, "status": status})
+			row = frappe.db.get_value("Agent Sandbox Run", run.name, ["state", "test_outcome"], as_dict=True)
+			self.assertEqual((row.state, row.test_outcome), (state, outcome), status)
+
+	def test_a_pr_opened_with_no_test_run_is_completed_as_not_run(self):
+		run = self._run()
+		self._post({"correlation_id": run.name, "status": "tests_not_run", "pr_url": "https://github.com/o/r/pull/14"})
+		row = frappe.db.get_value("Agent Sandbox Run", run.name, ["state", "test_outcome", "pr_url"], as_dict=True)
+		self.assertEqual((row.state, row.test_outcome, row.pr_url), ("completed", "Not Run", "https://github.com/o/r/pull/14"))
 
 	def test_a_failure_carries_the_sandbox_reason_through(self):
 		run = self._run()
@@ -486,6 +504,18 @@ class TestRetryOnTestFailure(CallbackCase):
 		mock_resume.assert_called_once()
 		self.assertEqual(frappe.db.get_value("Agent Sandbox Run", run.name, "failure_class"), "code")
 
+	def test_a_pull_request_sent_back_for_the_template_goes_to_the_agent_not_to_a_retry(self):
+		self._config("Dev Agent", retry=1)
+		run = self._run(request_payload={"action": "open_pull_request", "args": {}, "agent_name": "Dev Agent"})
+		with patch("processa.agents_sandbox.sandbox.ops.retry_dispatch") as mock_retry, \
+		     patch.object(cb, "enqueue_resume") as mock_resume:
+			self._post({"correlation_id": run.name, "status": "tests_failed", "pr_error": TEMPLATE_REFUSAL})
+		mock_retry.assert_not_called()
+		mock_resume.assert_called_once()
+		row = frappe.db.get_value("Agent Sandbox Run", run.name, ["failure_class", "error_message"], as_dict=True)
+		self.assertEqual(row.failure_class, "code")
+		self.assertIn("PR template not filled", row.error_message)
+
 	def test_a_refused_branch_is_not_retried_and_is_recorded_as_policy(self):
 		self._config("Dev Agent", retry=1)
 		run = self._run(request_payload={"action": "run_tests", "args": {}, "agent_name": "Dev Agent"})
@@ -677,6 +707,8 @@ class TestClassifyFailure(FrappeTestCase):
 			("failed", {"error": "anthropic rate limit exceeded"}, "model-api"),
 			("failed", {"error": "429 Too Many Requests"}, "model-api"),
 			("tests_failed", {"failing_tests": ["t"], "stderr_tail": "line 4290 of the log"}, "code"),
+			("tests_failed", {"failing_tests": [], "pr_error": TEMPLATE_REFUSAL}, "code"),
+			("tests_passed", {"pr_error": TEMPLATE_REFUSAL}, "code"),
 		]
 		for status, payload, expected in cases:
 			self.assertEqual(cb.classify_failure(status, payload), expected, (status, payload))

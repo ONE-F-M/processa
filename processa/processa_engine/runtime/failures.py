@@ -82,6 +82,11 @@ def record_runtime_failure(instance, phase: str) -> str:
 			"BPMN Process Instance", instance.name, "status", "Errored", update_modified=False
 		)
 		instance.status = "Errored"
+		# complete_task set the gate before the step ran; the commit below would otherwise make it permanent.
+		frappe.db.set_value(
+			"BPMN Process Instance", instance.name, "engine_in_progress", 0, update_modified=False
+		)
+		instance.engine_in_progress = 0
 		settle_goal_completion(instance, "Errored")
 		log_task(
 			instance,

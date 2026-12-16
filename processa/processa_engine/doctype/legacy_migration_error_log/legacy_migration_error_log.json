@@ -8,7 +8,9 @@
  "field_order": [
   "document_doctype",
   "document_name",
+  "deleted_document",
   "old_instance",
+  "deleted_old_instance",
   "column_break_1",
   "reason",
   "error_message",
@@ -30,6 +32,14 @@
    "in_list_view": 1,
    "label": "Document",
    "options": "document_doctype",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "deleted_document",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Deleted Document",
    "read_only": 1
   },
   {
@@ -37,6 +47,12 @@
    "fieldtype": "Link",
    "label": "Old Instance",
    "options": "BPMN Process Instance",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deleted_old_instance",
+   "fieldtype": "Data",
+   "label": "Deleted Old Instance",
    "read_only": 1
   },
   {
@@ -72,7 +88,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-11-28 12:00:00.000000",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Processa Engine",
  "name": "Legacy Migration Error Log",

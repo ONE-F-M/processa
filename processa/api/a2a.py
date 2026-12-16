@@ -345,7 +345,11 @@ def allowed_roles_for(config_name: str) -> set:
 		return set(
 			frappe.get_all(
 				"AI Agent Allowed Role",
-				filters={"parent": config_name, "parenttype": "AI Agent Configuration"},
+				filters={
+					"parent": config_name,
+					"parenttype": "AI Agent Configuration",
+					"parentfield": "allowed_roles",
+				},
 				pluck="role",
 			)
 		)
@@ -471,7 +475,11 @@ def list_one_ai_agents() -> list:
 			continue
 		allowed = frappe.get_all(
 			"AI Agent Allowed Role",
-			filters={"parent": cfg.name, "parenttype": "AI Agent Configuration"},
+			filters={
+				"parent": cfg.name,
+				"parenttype": "AI Agent Configuration",
+				"parentfield": "allowed_roles",
+			},
 			pluck="role",
 		)
 		if allowed and not (user_roles & set(allowed)):

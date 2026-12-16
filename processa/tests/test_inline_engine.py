@@ -2,9 +2,9 @@
 # Inline engine execution.
 #
 # Engine passes triggered by a doc event or a user action run inline in the
-# request — the whole-pass enqueue is gone. The ONLY background
-# work is the AI-only job produced by the park-and-enqueue seam
-# (see test_ai_park_enqueue).
+# request. Background work is the AI-only job produced by the park-and-enqueue
+# seam (see test_ai_park_enqueue) and the start of a document that a run
+# without a context document creates inside a job.
 
 from __future__ import annotations
 
@@ -32,8 +32,12 @@ class TestInlineEngineWiring(FrappeTestCase):
 		body = self._func_body(triggers, "def _maybe_start_instance")
 		# The first engine pass runs inline in the save request…
 		self.assertIn("start_queued_instance(instance.name", body)
-		# …with no whole-pass enqueue left.
-		self.assertNotIn("frappe.enqueue", body)
+		# …and the one queued start is for documents a run without a context document creates inside a job.
+		self.assertEqual(body.count("frappe.enqueue"), 1)
+		gate = body.index("if frappe.flags.bpmn_queue_document_starts:")
+		self.assertLess(gate, body.index("frappe.enqueue"))
+		self.assertLess(body.index("frappe.enqueue"), body.index("else:", gate))
+		self.assertLess(body.index("else:", gate), body.index("start_queued_instance(instance.name"))
 
 	def test_complete_task_runs_inline(self):
 		from processa.processa_engine.instances import task_actions
