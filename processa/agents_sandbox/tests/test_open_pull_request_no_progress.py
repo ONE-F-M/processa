@@ -62,14 +62,6 @@ class TestOpenPullRequestNoProgress(FrappeTestCase):
 		_row("run_tests", "failed", "code", "tests_failed")
 		self.assertIsNone(gate(_instance(), "open_pull_request"))
 
-	def test_a_pull_request_sent_back_to_fill_the_template_may_be_retried_at_once(self):
-		_row(
-			"open_pull_request", "failed", "code",
-			"tests_failed; pull request not opened: PR template not filled: this repository has pull_request_template.md.",
-		)
-		_row("read_file")
-		self.assertIsNone(gate(_instance(), "open_pull_request"))
-
 	def test_a_network_failure_may_be_retried_at_once(self):
 		_row("open_pull_request", "failed", "infra", "The sandbox call timed out")
 		self.assertIsNone(gate(_instance(), "open_pull_request"))

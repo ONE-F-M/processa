@@ -143,6 +143,7 @@ def maybe_send_message(doc, message_suffix: str):
 
 	caught = False
 	for instance_name in active_instances:
+		logged = len(frappe.local.message_log)
 		try:
 			instance = frappe.get_doc("BPMN Process Instance", instance_name)
 			instance.receive_message(
@@ -156,8 +157,10 @@ def maybe_send_message(doc, message_suffix: str):
 			if is_form_check(exc):
 				raise
 			# Any other ValidationError here, such as an instance without a workflow state, lets the save go on.
+			del frappe.local.message_log[logged:]
 		except Exception:
 			# Never block the document save.
+			del frappe.local.message_log[logged:]
 			frappe.log_error(
 				title=f"BPMN message delivery failed: {message_name} → {instance_name}",
 				message=frappe.get_traceback(),
@@ -300,12 +303,7 @@ def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None
 				for event in start_events
 				if (trigger_event is None or trigger_event == (event["trigger_event"] or model.trigger_event))
 				and _start_event_matches(
-					doc,
-					model_name,
-					event["id"],
-					event["workflow_state"],
-					event["condition"],
-					event["field_condition"],
+					doc, model_name, event["workflow_state"], event["condition"], event["field_condition"]
 				)
 			),
 			None,
@@ -318,7 +316,6 @@ def _maybe_start_instance(doc, model_name: str, trigger_event: str | None = None
 		if not _start_event_matches(
 			doc,
 			model_name,
-			None,
 			triggers["workflow_state"],
 			triggers["conditional_start"],
 			triggers["field_condition"],
@@ -375,12 +372,7 @@ def run_queued_start(instance_name: str, run_as_user: str | None = None) -> None
 
 
 def _start_event_matches(
-	doc,
-	model_name: str,
-	start_event_id: str | None,
-	required_state: str | None,
-	start_condition: str | None,
-	field_cond: tuple | None,
+	doc, model_name: str, required_state: str | None, start_condition: str | None, field_cond: tuple | None
 ) -> bool:
 	"""Check one start event's workflow state, start condition and field filter against the document."""
 	# triggerWorkflowState matches either workflow_state or a custom status field.
@@ -389,7 +381,7 @@ def _start_event_matches(
 		if doc_state != required_state:
 			return False
 
-	# Same expression SpiffWorkflow evaluates at start; a condition that cannot be evaluated does not match.
+	# Same expression SpiffWorkflow evaluates at start; a condition that cannot be evaluated still spawns.
 	if start_condition and start_condition.strip().lower() not in ("true", "1", ""):
 		from processa.processa_engine.engine import evaluate_condition, json_safe_doc_fields
 
@@ -399,17 +391,10 @@ def _start_event_matches(
 			if not evaluate_condition(start_condition, eval_locals):
 				return False
 		except Exception:
-			# The Error Log insert runs the triggers again; a map starting on Error Log would log for ever.
-			if not frappe.flags.bpmn_logging_start_condition:
-				frappe.flags.bpmn_logging_start_condition = True
-				try:
-					frappe.log_error(
-						title=f"BPMN start condition failed: {model_name} / {start_event_id or '-'}",
-						message=f"condition={start_condition!r}\n{frappe.get_traceback()}",
-					)
-				finally:
-					frappe.flags.bpmn_logging_start_condition = False
-			return False
+			frappe.log_error(
+				title=f"BPMN trigger: start-condition eval failed ({model_name})",
+				message=f"condition={start_condition!r}\n{frappe.get_traceback()}",
+			)
 
 	if field_cond:
 		field_name, field_value = field_cond
@@ -650,6 +635,7 @@ def delete_linked_bpmn_instances(doc, method: str):
 
 		for inst in instances:
 			if inst.status == "Active":
+				logged = len(frappe.local.message_log)
 				try:
 					instance_doc = frappe.get_doc("BPMN Process Instance", inst.name)
 					instance_doc.receive_message(
@@ -661,9 +647,10 @@ def delete_linked_bpmn_instances(doc, method: str):
 					handled.add(inst.name)
 				except frappe.ValidationError:
 					# The diagram has no delete catch event, so the instance is deleted below.
-					pass
+					del frappe.local.message_log[logged:]
 				except Exception:
 					# Unknown instance state: keep it, since an orphan is recoverable and a delete is not.
+					del frappe.local.message_log[logged:]
 					handled.add(inst.name)
 					frappe.log_error(
 						title=f"BPMN delete message failed for {inst.name}",
@@ -808,6 +795,7 @@ def _start_by_message(doc, message_name: str, payload: dict) -> list:
 		return []
 	from processa.processa_engine.instances.starting import start_and_deliver_message
 
+	logged = len(frappe.local.message_log)
 	try:
 		return [
 			start_and_deliver_message(
@@ -821,6 +809,7 @@ def _start_by_message(doc, message_name: str, payload: dict) -> list:
 		]
 	except Exception:
 		# A failed map must not block the save or delete that triggered it; the instance keeps the record.
+		del frappe.local.message_log[logged:]
 		frappe.log_error(
 			title=f"BPMN: {message_name} could not start {model_name} for {doc.name}",
 			message=frappe.get_traceback(),
