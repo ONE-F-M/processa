@@ -246,7 +246,10 @@ class TestDecisionCardRender(FrappeTestCase):
 		reject.update(primary=True, style="", confirm=False)
 		ctx["actions"] = [approve, sign_off, reject]
 		html = render_layout_amp(ctx)
-		row = html[html.index('<div class="acts"') : html.index("</div>", html.index('<div class="acts"'))]
+		# The row holds forms (with their own divs), so read from the row to the first confirm form
+		start = html.index('<div class="acts"')
+		end = html.find('<form class="confirm"', start)
+		row = html[start : end if end != -1 else len(html)]
 		self.assertLess(row.index('class="btn ok">Reject</button>'), row.index(">Approve</button>"))
 		self.assertIn('class="btn outline">Approve</button>', row)
 		self.assertIn(".btn.ok{background:#1b7d40}", html)
@@ -261,7 +264,10 @@ class TestDecisionCardRender(FrappeTestCase):
 			'class="btn outline" on="tap:AMP.setState({ui: {armed: \'reject\'}})">Reject</button>', html
 		)
 		self.assertIn("hidden [hidden]=\"ui.armed != 'reject'\"", html)
-		self.assertIn('value="tok-r" class="btn Danger go">Tap again to reject</button>', html)
+		# The "Tap again" button carries no token; its form holds tok-r in a hidden input
+		confirm = html[html.index('<form class="confirm"') : html.index("</form>", html.index('<form class="confirm"'))]
+		self.assertIn('<input type="hidden" name="token" value="tok-r">', confirm)
+		self.assertIn('<button type="submit" class="btn Danger go">Tap again to reject</button>', confirm)
 		self.assertIn('<div class="acts" [hidden]="!!(ui.armed || ui.open)">', html)
 		self.assertIn(
 			'<button type="button" class="link" on="tap:AMP.setState({ui: {armed: \'\'}})">Cancel</button>',

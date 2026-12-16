@@ -143,6 +143,7 @@ def maybe_send_message(doc, message_suffix: str):
 
 	caught = False
 	for instance_name in active_instances:
+		logged = len(frappe.local.message_log)
 		try:
 			instance = frappe.get_doc("BPMN Process Instance", instance_name)
 			instance.receive_message(
@@ -156,8 +157,10 @@ def maybe_send_message(doc, message_suffix: str):
 			if is_form_check(exc):
 				raise
 			# Any other ValidationError here, such as an instance without a workflow state, lets the save go on.
+			del frappe.local.message_log[logged:]
 		except Exception:
 			# Never block the document save.
+			del frappe.local.message_log[logged:]
 			frappe.log_error(
 				title=f"BPMN message delivery failed: {message_name} → {instance_name}",
 				message=frappe.get_traceback(),
@@ -614,6 +617,7 @@ def delete_linked_bpmn_instances(doc, method: str):
 
 		for inst in instances:
 			if inst.status == "Active":
+				logged = len(frappe.local.message_log)
 				try:
 					instance_doc = frappe.get_doc("BPMN Process Instance", inst.name)
 					instance_doc.receive_message(
@@ -625,9 +629,10 @@ def delete_linked_bpmn_instances(doc, method: str):
 					handled.add(inst.name)
 				except frappe.ValidationError:
 					# The diagram has no delete catch event, so the instance is deleted below.
-					pass
+					del frappe.local.message_log[logged:]
 				except Exception:
 					# Unknown instance state: keep it, since an orphan is recoverable and a delete is not.
+					del frappe.local.message_log[logged:]
 					handled.add(inst.name)
 					frappe.log_error(
 						title=f"BPMN delete message failed for {inst.name}",
@@ -735,6 +740,7 @@ def _start_by_message(doc, message_name: str, payload: dict) -> list:
 		return []
 	from processa.processa_engine.instances.starting import start_and_deliver_message
 
+	logged = len(frappe.local.message_log)
 	try:
 		return [
 			start_and_deliver_message(
@@ -748,6 +754,7 @@ def _start_by_message(doc, message_name: str, payload: dict) -> list:
 		]
 	except Exception:
 		# A failed map must not block the save or delete that triggered it; the instance keeps the record.
+		del frappe.local.message_log[logged:]
 		frappe.log_error(
 			title=f"BPMN: {message_name} could not start {model_name} for {doc.name}",
 			message=frappe.get_traceback(),
