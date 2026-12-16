@@ -438,20 +438,18 @@ frappe.provide('processa');
 			_apply_bpmn_action(frm, task, action);
 		};
 
-		// Digital signature check (placeholder — actual capture UI is a follow-up)
+		// A flagged action goes through Bumblebee's signing popups; the signed request completes the task on the server.
 		const doSignatureCheck = function () {
-			if (needsSignature) {
-				frappe.confirm(
-					__('<b>Digital Signature Required</b><br><br>' +
-						'This action requires a digital signature to proceed. ' +
-						'By clicking "Proceed", you acknowledge and authorize this action with your identity.'),
-					function () {
-						doApply();
-					}
-				);
-			} else {
+			const states = frm.states;
+			if (!needsSignature || !states || !states.startBpmnSigning) {
 				doApply();
+				return;
 			}
+			states.startBpmnSigning(action).then(function (signing) {
+				if (!signing) {
+					doApply();
+				}
+			});
 		};
 
 		// Confirmation dialog
