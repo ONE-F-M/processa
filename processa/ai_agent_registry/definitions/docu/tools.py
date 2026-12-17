@@ -256,10 +256,9 @@ def fit_stored_values(doctype: str, fields: list) -> None:
 		wanted = field.get("fieldtype") or ""
 		if (
 			current
-			and wanted != current.fieldtype
-			and _column_type(wanted) in TYPED_COLUMNS
-			and _column_type(current.fieldtype) in TEXT_COLUMNS
 			and frappe.db.has_column(doctype, fieldname)
+			and _column_type(wanted) in TYPED_COLUMNS
+			and (frappe.db.get_column_type(doctype, fieldname) or "").lower().startswith(TEXT_COLUMNS)
 		):
 			changes.append((current, field))
 	for current, field in changes:
@@ -287,6 +286,20 @@ def _refuse_misfits(doctype: str, current, wanted: str) -> None:
 	shown = ", ".join(names)
 	if names and count > len(names):
 		shown += ", " + _("and {0} more").format(count - len(names))
+	if current.fieldtype == wanted:
+		frappe.throw(
+			_(
+				"{0} ({1}) was set to {2}, but {3} record(s) still hold a value a {2} field cannot store, so the change never finished. {4}"
+				"Correct or clear the value in those records, then ask again."
+			).format(
+				current.label or fieldname,
+				fieldname,
+				wanted,
+				count,
+				_("They are: {0}.").format(shown) + " " if names else "",
+			),
+			title=_("Field type cannot change"),
+		)
 	frappe.throw(
 		_(
 			"{0} ({1}) is a {2} field and cannot become {3}: {4} record(s) hold a value a {3} field cannot store. {5}"

@@ -409,9 +409,16 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 			frappe.db.commit()
 	except frappe.PermissionError:
 		raise
-	except Exception:
+	except Exception as error:
 		frappe.db.rollback()
 		frappe.log_error(title=f"Docu apply_doctype failed ({name})", message=frappe.get_traceback())
+		if isinstance(error, frappe.db.DataError):
+			frappe.throw(
+				_(
+					"Could not apply the form: the database refused the change because some stored values do not fit a field's new type. "
+					"Nothing was changed. The details are in the Error Log."
+				)
+			)
 		frappe.throw(_("Could not apply the form: {0}").format(frappe.get_traceback().splitlines()[-1]))
 
 	return {
@@ -1182,6 +1189,10 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 				_force_property_setter(doctype, fieldname, prop, value, FIELD_PROPERTY_TYPES[prop])
 			lines.append(_describe_property(meta, fieldname, prop, value))
 		if doc:
+			fit_stored_values(
+				doctype,
+				[{"fieldname": f.fieldname, "fieldtype": f.fieldtype, "default": f.default} for f in doc.fields],
+			)
 			doc.save()
 	frappe.clear_cache(doctype=doctype)
 	return lines
