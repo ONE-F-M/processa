@@ -258,7 +258,7 @@ def fit_stored_values(doctype: str, fields: list) -> None:
 			current
 			and frappe.db.has_column(doctype, fieldname)
 			and _column_type(wanted) in TYPED_COLUMNS
-			and (frappe.db.get_column_type(doctype, fieldname) or "").lower().startswith(TEXT_COLUMNS)
+			and frappe.db.get_column_type(doctype, fieldname).lower().startswith(TEXT_COLUMNS)
 		):
 			changes.append((current, field))
 	for current, field in changes:
