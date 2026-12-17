@@ -2,11 +2,13 @@
 # For license information, please see license.txt
 """Docu handles a field change Customize Form refuses instead of losing the whole save behind it."""
 
+from unittest.mock import patch
+
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.tests.utils import FrappeTestCase
 
-from processa.api.docu import _docu_user, apply_doctype
+from processa.api.docu import _docu_user, apply_doctype, apply_field_properties
 from processa.ai_agent_registry.definitions.docu.validators import validate_doctype_ir
 
 DOCTYPE = "ToDo"
@@ -66,6 +68,8 @@ class TestRefusedTypeChange(FrappeTestCase):
 
 
 CUSTOM_DT = "Docu Unfit Value Probe"
+TOOLS = "processa.ai_agent_registry.definitions.docu.tools"
+DOCU = "processa.api.docu"
 RESIDENCY = "company_residency"
 
 
