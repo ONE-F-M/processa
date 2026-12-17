@@ -416,7 +416,7 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 			frappe.throw(
 				_(
 					"Could not apply the form: the database refused the change because some stored values do not fit a field's new type. "
-					"Nothing was changed. The details are in the Error Log."
+					"The details are in the Error Log."
 				)
 			)
 		frappe.throw(_("Could not apply the form: {0}").format(frappe.get_traceback().splitlines()[-1]))

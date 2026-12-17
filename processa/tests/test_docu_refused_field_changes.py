@@ -322,7 +322,7 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 
 		message = str(refused.exception)
 		self.assertIn("the database refused the change", message)
-		self.assertIn("Nothing was changed", message)
+		self.assertIn("The details are in the Error Log", message)
 		for raw_word in ("pymysql", "DataError", "Data truncated"):
 			self.assertNotIn(raw_word, message)
 		self.assertTrue(frappe.db.exists("Error Log", {"method": f"Docu apply_doctype failed ({CUSTOM_DT})"}))
