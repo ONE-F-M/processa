@@ -412,7 +412,10 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 	except Exception as error:
 		frappe.db.rollback()
 		frappe.log_error(title=f"Docu apply_doctype failed ({name})", message=frappe.get_traceback())
-		if isinstance(error, frappe.db.DataError):
+		# MariaDB reports text that is not a number as OperationalError 1292, an empty or oversized value as DataError.
+		if isinstance(error, frappe.db.DataError) or (
+			isinstance(error, frappe.db.OperationalError) and error.args[0] == 1292
+		):
 			frappe.throw(
 				_(
 					"Could not apply the form: the database refused the change because some stored values do not fit a field's new type. "

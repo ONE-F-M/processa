@@ -327,6 +327,29 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 			self.assertNotIn(raw_word, message)
 		self.assertTrue(frappe.db.exists("Error Log", {"method": f"Docu apply_doctype failed ({CUSTOM_DT})"}))
 
+	def test_text_that_is_not_a_number_is_reported_in_plain_words(self):
+		self._create("Data")
+		refusal = frappe.db.OperationalError(1292, "Truncated incorrect DECIMAL value: 'abc'")
+
+		with patch(f"{DOCU}._reconcile_custom_doctype", side_effect=refusal):
+			with self.assertRaises(frappe.ValidationError) as refused:
+				apply_doctype(_custom_ir("Data"), confirm=1)
+
+		message = str(refused.exception)
+		self.assertIn("the database refused the change", message)
+		for raw_word in ("pymysql", "OperationalError", "Truncated incorrect"):
+			self.assertNotIn(raw_word, message)
+
+	def test_another_operational_error_keeps_the_present_message(self):
+		self._create("Data")
+		timeout = frappe.db.OperationalError(1205, "Lock wait timeout exceeded")
+
+		with patch(f"{DOCU}._reconcile_custom_doctype", side_effect=timeout):
+			with self.assertRaises(frappe.ValidationError) as refused:
+				apply_doctype(_custom_ir("Data"), confirm=1)
+
+		self.assertIn("Lock wait timeout exceeded", str(refused.exception))
+
 	def test_any_other_error_keeps_the_present_message(self):
 		self._create("Data")
 
