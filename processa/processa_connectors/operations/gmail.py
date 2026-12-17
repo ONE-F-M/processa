@@ -6,7 +6,7 @@ from email.message import EmailMessage
 
 import frappe
 from frappe import _
-from frappe.utils import cstr
+from frappe.utils import cstr, split_emails
 from google.auth.exceptions import RefreshError
 from googleapiclient.errors import HttpError
 
@@ -41,12 +41,12 @@ def save_draft(params, ctx):
 		.create(userId="me", body={"message": {"raw": raw}})
 		.execute(),
 	)
-	return {"id": draft.get("id"), "messageId": (draft.get("message") or {}).get("id")}
+	return {"id": draft.get("id"), "messageId": draft["message"]["id"]}
 
 
 def _addresses(value):
 	"""One address or several separated by commas, as a clean comma-separated string."""
-	return ", ".join(a.strip() for a in cstr(value).split(",") if a.strip())
+	return ", ".join(split_emails(value))
 
 
 def _check_params(params):
