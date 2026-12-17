@@ -5,12 +5,36 @@ import frappe
 HANDLERS = "processa.processa_connectors.operations.gmail."
 
 FIELDS = [
-	{"name": "sendAs", "label": "Send as", "type": "String", "required": True, "help": "The company email of the user the mail is sent as."},
-	{"name": "to", "label": "To", "type": "String", "required": True, "help": "One address or several separated by commas."},
+	{
+		"name": "sendAs",
+		"label": "Send as",
+		"type": "String",
+		"required": True,
+		"help": "The company email of the user the mail is sent as.",
+	},
+	{
+		"name": "to",
+		"label": "To",
+		"type": "String",
+		"required": True,
+		"help": "One address or several separated by commas.",
+	},
 	{"name": "subject", "label": "Subject", "type": "String", "required": True},
 	{"name": "body", "label": "Body", "type": "Text", "required": True, "help": "HTML."},
-	{"name": "cc", "label": "Cc", "type": "String", "required": False, "help": "One address or several separated by commas."},
-	{"name": "bcc", "label": "Bcc", "type": "String", "required": False, "help": "One address or several separated by commas."},
+	{
+		"name": "cc",
+		"label": "Cc",
+		"type": "String",
+		"required": False,
+		"help": "One address or several separated by commas.",
+	},
+	{
+		"name": "bcc",
+		"label": "Bcc",
+		"type": "String",
+		"required": False,
+		"help": "One address or several separated by commas.",
+	},
 ]
 
 GMAIL_CONNECTOR = {

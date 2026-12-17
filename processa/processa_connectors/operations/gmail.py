@@ -83,6 +83,6 @@ def _call_gmail(operation, send_as, request):
 		return request(service)
 	except (HttpError, RefreshError, GoogleConfigError) as e:
 		try:
-			frappe.throw(_("Gmail {0} failed: {1}").format(operation, e), exc=frappe.ValidationError)
+			frappe.throw(_("Gmail {0} failed: {1}").format(operation, cstr(e)), exc=frappe.ValidationError)
 		except frappe.ValidationError as error:
 			raise error from e
