@@ -139,6 +139,7 @@ class TestGmailOperations(unittest.TestCase):
 		self.assertIs(type(caught.exception), frappe.ValidationError)
 		self.assertIn("Delegation denied for sender", str(caught.exception))
 		self.assertIn("sendEmail", str(caught.exception))
+		self.assertNotIn("<HttpError", str(caught.exception))
 		self.assertIs(caught.exception.__cause__, error)
 
 	def test_refresh_and_config_errors_become_validation_errors(self):

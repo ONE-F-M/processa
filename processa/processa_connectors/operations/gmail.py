@@ -6,7 +6,7 @@ from email.message import EmailMessage
 
 import frappe
 from frappe import _
-from frappe.utils import cstr, split_emails
+from frappe.utils import cstr, escape_html, split_emails
 from google.auth.exceptions import RefreshError
 from googleapiclient.errors import HttpError
 
@@ -83,6 +83,8 @@ def _call_gmail(operation, send_as, request):
 		return request(service)
 	except (HttpError, RefreshError, GoogleConfigError) as e:
 		try:
-			frappe.throw(_("Gmail {0} failed: {1}").format(operation, cstr(e)), exc=frappe.ValidationError)
+			frappe.throw(
+				_("Gmail {0} failed: {1}").format(operation, escape_html(cstr(e))), exc=frappe.ValidationError
+			)
 		except frappe.ValidationError as error:
 			raise error from e
