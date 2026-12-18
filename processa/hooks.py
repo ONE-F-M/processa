@@ -180,7 +180,6 @@ doc_events = {
 			# only ever ENQUEUES — summarising on this thread would put its
 			# latency in front of the person waiting for a reply.
 			"processa.ai_agent_conversations.compaction_triggers.on_chat_message",
-			"processa.api.google_chat_inbound.send_reply_to_chat",
 		],
 	},
 	# The list of Processa-controlled doctypes (used by
