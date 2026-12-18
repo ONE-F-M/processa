@@ -293,6 +293,21 @@ class TestTimerStartSweep(FrappeTestCase):
 
 		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), "Errored")
 
+	def test_a_map_whose_script_refuses_with_a_form_check_ends_errored(self):
+		# frappe.throw from a step is a form check: a document-triggered instance
+		# shows it to its user and stays Active. A timer has no user to show it to.
+		model = self._due_hourly_model('frappe.throw("The market data gateway is unreachable")')
+		self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
+		name = self._instances(model.name)[0]["name"]
+
+		with self.assertRaises(frappe.ValidationError):
+			run_timer_start(name)
+
+		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), "Errored")
+		self.assertEqual(
+			frappe.db.count("BPMN Activity Log", {"instance": name, "action": "Errored"}), 1
+		)
+
 	def test_late_check_starts_the_missed_hour(self):
 		model = self._deploy("0 * * * *")
 		self._set_marker(model, "2026-10-27 09:00:05")
