@@ -304,9 +304,7 @@ class TestTimerStartSweep(FrappeTestCase):
 			run_timer_start(name)
 
 		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), "Errored")
-		self.assertEqual(
-			frappe.db.count("BPMN Activity Log", {"instance": name, "action": "Errored"}), 1
-		)
+		self.assertEqual(frappe.db.count("BPMN Activity Log", {"instance": name, "action": "Errored"}), 1)
 
 	def test_late_check_starts_the_missed_hour(self):
 		model = self._deploy("0 * * * *")
