@@ -14,7 +14,8 @@ from processa.a2a import local, task_store
 from processa.a2a.tests.test_a2a_local import LocalDelegationCase
 from processa.ai_agent_conversations.agui import stream
 from processa.ai_agent_skills.tools.shape_tools import execute_shape
-from processa.api import docu
+from processa.ai_agent_registry.definitions.logix import helpers as logix_helpers
+from processa.api import docu, server_scripts
 from processa.patches.v1_0 import expose_logix_and_docu_over_a2a
 
 FORM_SCRIPT = 'frappe.ui.form.on("Note", {\n\tpublic(frm) {\n\t\tfrm.toggle_reqd("content", frm.doc.public);\n\t},\n});\n'
@@ -190,3 +191,53 @@ class TestExposePatch(FrappeTestCase):
 			name = frappe.db.get_value("AI Agent Configuration", {"agent_id": agent_id}, "name")
 			if name:
 				self.assertEqual(frappe.db.get_value("AI Agent Configuration", name, "a2a_exposed"), 1)
+
+
+class TestBuildersGiveTheEditorContext(FrappeTestCase):
+	def test_docu_adds_the_current_schema_of_an_existing_doctype(self):
+		out = docu.build_docu_turn_context({"doctype": "Note"})
+		self.assertIn("CURRENT DOCTYPE ('Note') AS IR", out["dialog_context"])
+		self.assertIn('"fieldname": "content"', out["dialog_context"])
+
+	def test_docu_marks_a_form_that_does_not_exist_yet_and_adds_no_schema(self):
+		out = docu.build_docu_turn_context({"doctype": "Form That Does Not Exist"})
+		self.assertIn("does not exist yet", out["dialog_context"])
+		self.assertNotIn("CURRENT DOCTYPE", out["dialog_context"])
+
+	def test_docu_adds_no_schema_when_the_step_names_no_doctype(self):
+		out = docu.build_docu_turn_context({})
+		self.assertNotIn("CURRENT DOCTYPE", out["dialog_context"])
+		self.assertNotIn("does not exist yet", out["dialog_context"])
+
+	def test_logix_adds_the_linked_script_libraries_step_functions_and_workflow_states(self):
+		libraries = [{"name": "Shared Lib", "functions": ["add(a, b)"], "code": "def add(a, b): ..."}]
+		steps = [{"step": "Check", "script": "Check Script", "functions": ["check()"]}]
+		fake_script = frappe._dict(script="result['x'] = 1")
+		with (
+			patch.object(server_scripts.frappe.db, "exists", return_value=True),
+			patch.object(server_scripts.frappe, "has_permission", return_value=True),
+			patch.object(server_scripts.frappe, "get_doc", return_value=fake_script),
+			patch.object(logix_helpers, "library_scripts", return_value=libraries),
+			patch.object(logix_helpers, "step_functions", return_value=steps),
+			patch.object(logix_helpers, "workflow_states", return_value=["Open (doc status 0)"]),
+		):
+			out = server_scripts.build_logix_turn_context(
+				{"current_script": "My Script", "process_context": {"process_model": "Some Map"}}
+			)
+		self.assertEqual(out["current_script"], "My Script")
+		self.assertEqual(out["original_script_content"], "result['x'] = 1")
+		self.assertEqual(out["library_scripts"], libraries)
+		self.assertEqual(out["step_functions"], steps)
+		self.assertEqual(out["workflow_states"], ["Open (doc status 0)"])
+		for text in ("CURRENT SERVER SCRIPT ('My Script')", "Shared Lib", "step Check"):
+			self.assertIn(text, out["dialog_context"])
+
+	def test_logix_drops_a_linked_script_the_user_cannot_read(self):
+		with (
+			patch.object(server_scripts.frappe.db, "exists", return_value=True),
+			patch.object(server_scripts.frappe, "has_permission", return_value=False),
+			patch.object(server_scripts.frappe, "log_error"),
+		):
+			out = server_scripts.build_logix_turn_context({"current_script": "Hidden Script"})
+		self.assertEqual(out["current_script"], "")
+		self.assertNotIn("original_script_content", out)
