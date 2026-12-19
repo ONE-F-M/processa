@@ -1271,7 +1271,8 @@ def apply_client_script(doctype: str, script: str) -> str:
 	"""Create or update the DocType's Form View client script and say which."""
 	script = _checked_form_script(doctype, script)
 	if _propose_only():
-		return _("Proposed, not applied: the form script for {0}:\n{1}").format(doctype, script)
+		heading = _("Proposed, not applied: the form script for {0}:").format(doctype)
+		return f"{heading}\n{script}"
 	name = _form_script_name(doctype)
 	with as_user(_docu_user()):
 		if name:

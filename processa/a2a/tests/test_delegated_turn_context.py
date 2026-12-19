@@ -141,7 +141,7 @@ class TestToolRunnerSetsProposeOnly(FrappeTestCase):
 					"api_method": "zz_reads_propose_only",
 					"script": 'result["ran"] = 1',
 				}
-			).insert(ignore_permissions=True)
+			).insert(ignore_permissions=True)  # test fixture, no role under test
 		self.script = name
 		task = frappe.get_doc(
 			{
@@ -152,7 +152,7 @@ class TestToolRunnerSetsProposeOnly(FrappeTestCase):
 			}
 		)
 		task.flags.ignore_links = True
-		task.insert(ignore_permissions=True)
+		task.insert(ignore_permissions=True)  # test fixture, no role under test
 
 	def flag_seen_by_the_script(self, doctype, docname):
 		"""The propose-only flag at the moment the tool runner executes the script."""
