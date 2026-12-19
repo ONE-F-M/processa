@@ -69,7 +69,7 @@
 import { Badge } from "frappe-ui";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { agentName, clock, duration, stepCount } from "@/utils/workBlocks";
-import WorkBlockStep from "./WorkBlockStep.vue";
+import WorkBlockStep from "../WorkBlockStep/WorkBlockStep.vue";
 
 const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s;
 

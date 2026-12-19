@@ -1,13 +1,16 @@
 // Copyright (c) 2026, one-fm and contributors
 // Work blocks in the ProsAlly transcript: delegated Logix and Docu turns from realtime, ProsAlly's own from the stream.
 
-import { onBeforeUnmount, onMounted, reactive } from "vue";
+import { onBeforeUnmount, onMounted, reactive, watch } from "vue";
 import { applyRecord, collapseFinished, delegatedBlock, newBlock, recordFromStream } from "@/utils/workBlocks";
 
 const DELEGATED_EVENT = "processa_delegated_event";
 const OWN_AGENT = "prosally_agent";
 
-export function useWorkBlocks({ items, conversation, enabled, scrollDown, title }) {
+const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s;
+
+export function useWorkBlocks({ items, conversationName, busy, status, errorMessage, agentId, scrollDown }) {
+	const enabled = agentId === OWN_AGENT;
 	const blocks = [];
 	let own = null;
 
@@ -18,7 +21,7 @@ export function useWorkBlocks({ items, conversation, enabled, scrollDown, title 
 	}
 
 	function onDelegated(message) {
-		if (!enabled() || !message?.event || message.conversation !== conversation()) return;
+		if (!enabled || !message?.event || message.conversation !== conversationName.value) return;
 		let block = blocks.find((b) => b.id === message.task);
 		if (!block) {
 			block = reactive(delegatedBlock(message));
@@ -29,28 +32,31 @@ export function useWorkBlocks({ items, conversation, enabled, scrollDown, title 
 	}
 
 	function onStreamEvent(event) {
-		if (!enabled()) return;
+		if (!enabled) return;
 		const record = recordFromStream(event);
 		if (!record) return;
 		if (!own) {
-			own = reactive(newBlock({ id: `own-${Date.now()}`, agent: OWN_AGENT, title: title() }));
+			own = reactive(newBlock({ id: `own-${Date.now()}`, agent: OWN_AGENT, title: __("Working on your request") }));
 			add(own);
 		}
 		applyRecord(own, record);
 		scrollDown();
 	}
 
-	function endOwnTurn(error = "") {
-		if (!own) return;
-		const status = error
-			? { kind: "status", state: "failed", reason: error }
-			: { kind: "status", state: "done", elapsedMs: Date.now() - own.startedAt };
-		applyRecord(own, status);
+	watch(busy, (running) => {
+		if (running || !own) return;
+		const failed = status.value === "error";
+		applyRecord(
+			own,
+			failed
+				? { kind: "status", state: "failed", reason: errorMessage.value }
+				: { kind: "status", state: "done", elapsedMs: Date.now() - own.startedAt },
+		);
 		own = null;
-	}
+	});
 
 	onMounted(() => window.frappe?.realtime?.on(DELEGATED_EVENT, onDelegated));
 	onBeforeUnmount(() => window.frappe?.realtime?.off(DELEGATED_EVENT, onDelegated));
 
-	return { onStreamEvent, endOwnTurn };
+	return { onStreamEvent };
 }

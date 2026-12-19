@@ -244,6 +244,7 @@ import WorkBlock from "../WorkBlock/WorkBlock.vue";
 import { useWorkBlocks } from "@/composables/useWorkBlocks";
 import "./AgentChatPanel.css";
 import { adoptPersistedName } from "@/utils/adoptPersistedName";
+import { withoutEchoedPrompt } from "@/utils/choiceEcho";
 import { progressLineFor } from "@/utils/progressLineFor";
 import { formatTime, restoredItems, showsTime, stampNow } from "@/utils/showsTime";
 
@@ -343,17 +344,11 @@ function onRated({ message, rating }) {
 	}
 }
 const conversationName = ref(props.conversation || "");
-const work = useWorkBlocks({
-	items,
-	conversation: () => conversationName.value,
-	enabled: () => props.agentId === "prosally_agent",
-	scrollDown,
-	title: () => __("Working on your request"),
-});
 const conversationTitle = ref("");
 const modeChip = ref("");
 const errorOpen = ref(false);
 const errorMessage = ref("");
+const work = useWorkBlocks({ items, conversationName, busy, status, errorMessage, agentId: props.agentId, scrollDown });
 const log = ref(null);
 const input = ref(null);
 const rootEl = ref(null);
@@ -390,8 +385,7 @@ const WORKSPACE_EVENTS = new Set([
 // they carry no message of their own, so drawing them as a card puts
 // plumbing in the transcript. Hosts still receive them through agent-event.
 const HOST_ONLY_EVENTS = new Set([
-	"onefm.created_config",
-	"onefm.reasoning",
+	"onefm.created_config", "onefm.reasoning",
 ]);
 
 // Each card's PRIMARY action — the one that needs a host-side target.
@@ -673,7 +667,6 @@ async function send(text, extraContext = null, reuseId = null) {
 			// again — a failed turn was otherwise indistinguishable from a
 			// slow one, and retyping was the only way forward.
 			sent.failed = true;
-			work.endOwnTurn(msg);
 			sent.retryContext = extraContext || null;
 			// A failed or timed-out turn is over too: hosts clear their
 			// per-turn staging on it, same as on a clean finish.
@@ -691,7 +684,6 @@ async function send(text, extraContext = null, reuseId = null) {
 			progressNote.value = "";
 			progressLine.value = "";
 			busy.value = false;
-			work.endOwnTurn();
 			if (status.value !== "error") status.value = "done";
 			activeStream = null;
 			emit("turn-complete");
@@ -786,13 +778,7 @@ function handleCustom(name, value) {
 	} else if (name === "onefm.mode_transition") {
 		modeChip.value = value.new_mode || "";
 	} else if (name === "onefm.choice") {
-		// The translator copies the reply text into the card's prompt; when the
-		// same text already streamed as the preceding bubble, showing it twice
-		// reads as a broken duplicate — keep only the buttons in that case.
-		const last = items.value[items.value.length - 1];
-		if (last && last.kind === "agent" && (value.prompt || "").trim() === (last.text || "").trim()) {
-			value = { ...value, prompt: "" };
-		}
+		value = withoutEchoedPrompt(items.value, value);
 		items.value.push({ kind: "choice", value, answered: "", ts: stampNow() });
 	} else if (name === "onefm.message_persisted") {
 		adoptPersistedName(items.value, value);
