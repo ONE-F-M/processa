@@ -53,7 +53,7 @@ class TestTimerStartSweep(FrappeTestCase):
 
 	def tearDown(self):
 		for script_name in self.server_scripts:
-			frappe.delete_doc("Server Script", script_name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Server Script", script_name, force=True)
 		# The sweep commits each instance it starts, so the test transaction's
 		# rollback cannot take these back — an active timer map left behind here
 		# would go on firing on the developer's own site every minute.
@@ -312,7 +312,7 @@ class TestTimerStartSweep(FrappeTestCase):
 				"api_method": f"timer_refusal_{frappe.generate_hash(length=6)}",
 				"script": 'frappe.throw("The market data gateway is unreachable")',
 			}
-		).insert(ignore_permissions=True)
+		).insert()
 		self.server_scripts.append(script.name)
 		model = self._due_hourly_model(server_script=script.name)
 		self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
