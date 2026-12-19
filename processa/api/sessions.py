@@ -70,6 +70,12 @@ def _display_status(status: str, last: object) -> str:
 DEFAULT_PAGE_LENGTH = 20
 MAX_PAGE_LENGTH = 200
 
+# A run whose parent was deleted by retention stands alone, so it stays listed.
+_STANDALONE = (
+	"(IFNULL(c.parent_conversation, '') = ''"
+	" OR NOT EXISTS (SELECT 1 FROM `tabChat Conversation` p WHERE p.name = c.parent_conversation))"
+)
+
 # One join, not a document read per row: the newest message per conversation is
 # needed for both the Active/Idle split and the "last activity" column.
 _LISTING_FROM = """
@@ -213,7 +219,7 @@ def _top_level(where: str, params: dict) -> str:
 		params,
 	)
 	params["parents"] = tuple(p[0] for p in parents) or ("",)
-	return f"((IFNULL(c.parent_conversation, '') = '' AND {where}) OR c.name IN %(parents)s)"
+	return f"(({_STANDALONE} AND {where}) OR c.name IN %(parents)s)"
 
 
 def _delegated_runs(parents: list) -> dict:

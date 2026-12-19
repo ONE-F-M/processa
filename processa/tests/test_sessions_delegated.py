@@ -57,3 +57,9 @@ class TestSessionsDelegated(FrappeTestCase):
 	def test_the_total_counts_top_level_rows_only(self):
 		total = list_conversations(agent=CHILD_MODE, page_length=200)["total"]
 		self.assertEqual(total, len(self.rows(agent=CHILD_MODE)))
+
+	def test_a_run_whose_parent_was_deleted_is_listed_as_its_own_row(self):
+		frappe.db.delete("Chat Conversation", {"name": self.parent})
+		rows = self.rows(search="Chat")
+		self.assertIn(self.run_one, rows)
+		self.assertEqual(rows[self.run_one]["delegated"], [])
