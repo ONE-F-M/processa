@@ -197,12 +197,18 @@ def _latest_bot_reply(task) -> str | None:
 	)
 
 
-def store_result(task, text: str) -> None:
+def store_result(
+	task, text: str, agent: str = "", step: dict | None = None, proposals: list | None = None
+) -> None:
+	"""Complete the task with the reply text; a chat turn also records its agent, step and proposal events."""
+	result = {"text": text or ""}
+	if agent:
+		result.update(agent=agent, step=step or {}, proposals=proposals or [])
 	task.db_set(
 		{
 			"state": "completed",
 			"status_message": (text or "")[:500],
-			"result": frappe.as_json({"text": text or ""}),
+			"result": frappe.as_json(result),
 			"artifacts": json.dumps(
 				[
 					{

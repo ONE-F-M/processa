@@ -89,6 +89,17 @@ def _errored_instance(task, process_model: str, message: str) -> str:
 	return instance.name
 
 
+PROPOSAL_EVENTS = ("onefm.script_diff", "onefm.doctype_schema")
+
+
+def proposals_in(reply: dict) -> list[dict]:
+	"""The editor's card events for what a reply proposes, in the shape its cards use."""
+	from processa.ai_agent_conversations.agui.stream import _extension_events
+
+	events = ({"name": event.name, "value": event.value} for event in _extension_events(reply))
+	return [event for event in events if event["name"] in PROPOSAL_EVENTS]
+
+
 def run_chat_turn(task, config, text: str) -> None:
 	"""Chat path: the whole existing turn machinery, screening included, via the standard invocation
 	entry point, in a new conversation the task owns and with the context the agent's editor chat gets."""
@@ -150,7 +161,10 @@ def run_chat_turn(task, config, text: str) -> None:
 
 		delegation.sync_from_task(task)
 	else:
-		task_store.store_result(task, result.get("response") or "")
+		step = {key: (payload.get("context") or {}).get(key) or "" for key in ("element_id", "element_name")}
+		task_store.store_result(
+			task, result.get("response") or "", agent_id, step, proposals_in(result)
+		)
 
 
 def run_background(task, config, text: str, *, fresh: bool = False) -> None:
