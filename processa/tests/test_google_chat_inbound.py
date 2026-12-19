@@ -48,7 +48,7 @@ class TestGoogleChatInbound(FrappeTestCase):
 		make_user(DISABLED, [ROLE], enabled=0)
 
 	def setUp(self):
-		frappe.local.conf.google_chat_audience = AUDIENCE
+		frappe.db.set_single_value("Processa Settings", "google_chat_audience", AUDIENCE)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -60,7 +60,7 @@ class TestGoogleChatInbound(FrappeTestCase):
 				inbound.verify_token(header)
 
 	def test_unconfigured_audience_is_refused(self):
-		frappe.local.conf.google_chat_audience = ""
+		frappe.db.set_single_value("Processa Settings", "google_chat_audience", "")
 		with self.assertRaises(frappe.PermissionError):
 			inbound.verify_token("Bearer token")
 

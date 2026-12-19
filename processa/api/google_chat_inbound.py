@@ -58,7 +58,7 @@ def start_intake(event: dict) -> dict:
 
 def verify_token(authorization: str | None) -> dict:
 	"""Check the bearer token Google signs for this project; any failure is a refusal."""
-	audience = frappe.conf.get("google_chat_audience")
+	audience = frappe.db.get_single_value("Processa Settings", "google_chat_audience")
 	if not audience:
 		frappe.throw(_("Google Chat is not configured."), frappe.PermissionError)
 
