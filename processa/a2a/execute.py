@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import frappe
 
-from processa.a2a import task_store
+from processa.a2a import live_events, task_store
 
 
 def run_for_task(task, config, text: str, *, fresh: bool = False) -> None:
@@ -117,7 +117,8 @@ def run_chat_turn(task, config, text: str) -> None:
 		context = build_agent_context(agent_id, payload.get("context"))
 		if payload.get("files"):
 			context["files"] = payload["files"]
-		result = invoke_agent(agent_id, text, conversation=conversation, context=context)
+		with live_events.scope_for(task, payload, agent_id, text):
+			result = invoke_agent(agent_id, text, conversation=conversation, context=context)
 		result = shape_agent_reply(agent_id, result)
 	except RateLimited as refusal:
 		fail_to_start(task, config, "rejected", str(refusal))

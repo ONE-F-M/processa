@@ -41,6 +41,7 @@
   "request_payload",
   "result",
   "artifacts",
+  "event_log",
   "error_code",
   "error_message",
   "section_polling",
@@ -285,6 +286,13 @@
    "fieldtype": "Code",
    "label": "Artifacts",
    "options": "JSON"
+  },
+  {
+   "fieldname": "event_log",
+   "fieldtype": "Code",
+   "label": "Event Log",
+   "options": "JSON",
+   "read_only": 1
   },
   {
    "fieldname": "error_code",
