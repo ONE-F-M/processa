@@ -117,9 +117,10 @@ def trigger_process_by_message(
 	payload: str = None,
 	context_doctype: str = None,
 	context_docname: str = None,
+	run_as_user: str = None,
 ) -> dict:
 	"""Queue a new instance of the one active map whose Message Start Event takes message_name, then deliver the message.
-	Throws when no map or more than one map listens, rather than guessing."""
+	Throws when no map or more than one map listens, rather than guessing. Runs as run_as_user, else the caller."""
 	if not message_name:
 		frappe.throw(_("message_name is required"))
 
@@ -147,7 +148,7 @@ def trigger_process_by_message(
 		payload=payload,
 		context_doctype=context_doctype,
 		context_docname=context_docname,
-		run_as_user=frappe.session.user,
+		run_as_user=run_as_user or frappe.session.user,
 		is_async=True,
 		timeout=AI_AGENT_JOB_TIMEOUT,
 	)

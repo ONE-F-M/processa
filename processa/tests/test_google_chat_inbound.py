@@ -25,7 +25,7 @@ def make_user(email, roles, enabled=1):
 	)
 	for role in roles:
 		user.append("roles", {"role": role})
-	user.insert(ignore_permissions=True)
+	user.insert()
 
 
 def chat_event(email, space_type="DM", sender_type="HUMAN", text="hello"):
@@ -42,7 +42,7 @@ class TestGoogleChatInbound(FrappeTestCase):
 		super().setUpClass()
 		for role in (ROLE, OTHER_ROLE):
 			if not frappe.db.exists("Role", role):
-				frappe.get_doc({"doctype": "Role", "role_name": role}).insert(ignore_permissions=True)
+				frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
 		make_user(INSIDER, [ROLE])
 		make_user(OUTSIDER, [OTHER_ROLE])
 		make_user(DISABLED, [ROLE], enabled=0)
@@ -98,13 +98,29 @@ class TestGoogleChatInbound(FrappeTestCase):
 		self.assertEqual(frappe.session.user, inbound.GATEWAY_USER)
 		self.assertTrue(frappe.local.google_chat_verified)
 
+	def test_call_the_hook_did_not_verify_is_refused(self):
+		frappe.local.google_chat_verified = False
+		with self.assertRaises(frappe.PermissionError):
+			inbound.handle_event()
+
+	def test_trigger_runs_the_map_as_the_given_user(self):
+		starting = "processa.processa_engine.instances.starting"
+		with patch(f"{starting}._models_listening_for", return_value=["Some Map"]), patch(
+			f"{starting}.frappe.enqueue"
+		) as enqueue:
+			from processa.processa_engine.instances.starting import trigger_process_by_message
+
+			trigger_process_by_message("Msg", "{}", "User", INSIDER, run_as_user=INSIDER)
+			trigger_process_by_message("Msg", "{}", "User", INSIDER)
+		self.assertEqual(enqueue.call_args_list[0].kwargs["run_as_user"], INSIDER)
+		self.assertEqual(enqueue.call_args_list[1].kwargs["run_as_user"], frappe.session.user)
+
 	def test_known_user_starts_the_intake_map_as_that_user(self):
 		with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
-			trigger.side_effect = lambda *args: setattr(self, "ran_as", frappe.session.user)
 			reply = inbound.start_intake(chat_event(INSIDER, text="status of ONB-1"))
 		message, payload, doctype, name = trigger.call_args.args
 		self.assertEqual((message, doctype, name), (inbound.INTAKE_MESSAGE, "User", INSIDER))
-		self.assertEqual(self.ran_as, INSIDER)
+		self.assertEqual(trigger.call_args.kwargs, {"run_as_user": INSIDER})
 		self.assertEqual(frappe.parse_json(payload)["text"], "status of ONB-1")
 		self.assertEqual(frappe.parse_json(payload)["space"], "spaces/AAAA")
 		self.assertEqual(reply, {"text": "Received."})

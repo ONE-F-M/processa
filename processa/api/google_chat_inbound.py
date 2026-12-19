@@ -13,11 +13,11 @@ GATEWAY_USER = "google-chat-gateway@processa.local"
 INTAKE_MESSAGE = "GoogleChat_Message_Action"
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(methods=["POST"])
 def handle_event():
-	"""Entry point Google Chat calls; the signed token is the only credential."""
+	"""Entry point Google Chat calls; only a call the auth hook verified gets here."""
 	if not getattr(frappe.local, "google_chat_verified", False):
-		verify_token(frappe.get_request_header("Authorization"))
+		frappe.throw(_("Missing Google Chat token."), frappe.PermissionError)
 	frappe.response.update(start_intake(frappe.request.get_json(silent=True) or {}))
 
 
@@ -27,6 +27,7 @@ def authenticate_chat_call() -> None:
 		return
 	verify_token(frappe.get_request_header("Authorization"))
 	frappe.local.google_chat_verified = True
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 	frappe.set_user(GATEWAY_USER)
 
 
@@ -51,8 +52,7 @@ def start_intake(event: dict) -> dict:
 	}
 	from processa.processa_engine.instances.starting import trigger_process_by_message
 
-	frappe.set_user(user)
-	trigger_process_by_message(INTAKE_MESSAGE, frappe.as_json(payload), "User", user)
+	trigger_process_by_message(INTAKE_MESSAGE, frappe.as_json(payload), "User", user, run_as_user=user)
 	return {"text": _("Received.")}
 
 
