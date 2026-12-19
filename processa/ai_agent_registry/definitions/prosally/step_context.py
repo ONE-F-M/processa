@@ -16,7 +16,9 @@ TARGET_DOCTYPE_ATTR = "{" + NS["spiffworkflow"] + "}targetDoctype"
 
 def build_step_context(process_model: str, element_id: str) -> dict:
 	"""The delegation context for one step: the editor's process_context plus its script or form."""
-	model = frappe.db.get_value("BPMN Process Model", process_model, ["bpmn_xml", "process_name"], as_dict=True)
+	model = frappe.db.get_value(
+		"BPMN Process Model", process_model, ["bpmn_xml", "process_name"], as_dict=True
+	)
 	if not model:
 		frappe.throw(_("Process model {0} does not exist.").format(process_model))
 	root = ET.fromstring((model.bpmn_xml or "").strip().encode())
@@ -40,6 +42,7 @@ def build_step_context(process_model: str, element_id: str) -> dict:
 def _process_context(root, element, parent, process_model: str, process: str | None) -> dict:
 	"""The dict the editor sends as process_context, key for key."""
 	is_library = is_libraries_box(parent)
+	is_agent_tool = parent.tag == BPMN + "adHocSubProcess" and not is_library
 	return {
 		"element_id": element.get("id"),
 		"element_name": element.get("name") or element.get("id"),
@@ -48,7 +51,7 @@ def _process_context(root, element, parent, process_model: str, process: str | N
 		"process": process or "",
 		"process_model": process_model,
 		"parent_type": _type_of(parent),
-		"shape_kind": "agent_tool" if parent.tag == BPMN + "adHocSubProcess" and not is_library else "script_task",
+		"shape_kind": "agent_tool" if is_agent_tool else "script_task",
 		"is_library": is_library,
 		"incoming": _neighbours(root, element, flow_end="targetRef", neighbour_end="sourceRef"),
 		"outgoing": _neighbours(root, element, flow_end="sourceRef", neighbour_end="targetRef"),
