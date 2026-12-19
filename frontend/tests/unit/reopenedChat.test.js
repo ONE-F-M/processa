@@ -65,6 +65,13 @@ test("a restored card shows the state the user left it in", () => {
 	assert.equal(card.message, "CM-1");
 });
 
+for (const action of ["apply-diagram", "apply-script", "apply-schema", "apply-fields", "confirm-create", "dismiss"]) {
+	test(`a restored card keeps the ${action} outcome`, () => {
+		const card = restoredItems([REPLY(action)], true).find((i) => i.kind === "custom");
+		assert.equal(card.doneAction, action);
+	});
+}
+
 test("a restored card nobody acted on is concluded as before", () => {
 	const items = restoredItems([REPLY("")], true);
 	assert.equal(items.find((i) => i.kind === "custom").doneAction, "restored");

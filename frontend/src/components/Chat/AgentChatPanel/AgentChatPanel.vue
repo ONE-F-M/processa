@@ -983,7 +983,7 @@ defineExpose({ send, conversationName });
    the DOM, invisible on screen (diagnosed live, 2026-08-08). Vue applies
    this scope to child component roots, so cards are covered. */
 .acp-log > * { flex-shrink: 0; }
-.acp-msg { max-width: 90%; border-radius: 10px; padding: 8px 12px; }
+.acp-msg { max-width: 90%; border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; }
 /* Timestamp caption; negative margin closes the log's 10px gap
    so the time hugs the entry it belongs to */
 .acp-time { align-self: flex-start; margin: -7px 2px 0; color: var(--ig5); font-size: 10.5px; }
