@@ -25,11 +25,13 @@ function mountLogic() {
 		"computed",
 		"window",
 		"defineExpose",
+		"useResumedConversation",
 		`${body}\nreturn { confirmedAction, turnContext, onChoice };`,
 	)
 	const ref = (value) => ({ value })
 	const computed = (fn) => ({ get value() { return fn() } })
-	const logic = factory(ref, computed, {}, () => {})
+	const resumed = () => ({ conversation: ref(""), ready: ref(true) })
+	const logic = factory(ref, computed, {}, () => {}, resumed)
 	// the <template> wires these two events to the same reset
 	const clearOn = (event) => new RegExp(`@${event}="confirmedAction = ''"`).test(panel)
 	return { ...logic, clearOn }

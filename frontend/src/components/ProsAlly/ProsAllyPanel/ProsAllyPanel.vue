@@ -1,8 +1,8 @@
 <template>
 	<div class="pa-wrap">
 		<AgentChatPanel
-			v-if="ready"
 			ref="chat"
+			v-if="ready"
 			agent-id="prosally_agent"
 			:conversation="conversation"
 			variant="docked"
