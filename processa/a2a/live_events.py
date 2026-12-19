@@ -12,6 +12,7 @@ from processa.processa_engine.agent_runtime import turn_signal
 
 DELEGATED_EVENT = "processa_delegated_event"
 MAX_EVENTS = 500
+LOG_SAVE_SECONDS = 1
 KINDS = {turn_signal.TOOL_START_EVENT: "tool_start", turn_signal.TOOL_END_EVENT: "tool_end"}
 
 
@@ -39,6 +40,16 @@ def delegated_events(task, owner: str, agent: str, step: dict, brief: str, conve
 		if len(log) < MAX_EVENTS:
 			log.append(record)
 		frappe.publish_realtime(DELEGATED_EVENT, {**tags, "event": record}, user=owner)
+		save_log()
+
+	saved_at = [0.0]
+
+	def save_log() -> None:
+		"""Keep the saved log within a second of the live one so a reopened chat sees the steps so far."""
+		if time.monotonic() - saved_at[0] >= LOG_SAVE_SECONDS:
+			task.db_set("event_log", json.dumps(log, default=str), update_modified=False)
+			frappe.db.commit()
+			saved_at[0] = time.monotonic()
 
 	def sink(event: dict) -> None:
 		record = _record(event)

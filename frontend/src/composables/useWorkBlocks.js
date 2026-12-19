@@ -11,18 +11,18 @@ const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s
 
 export function useWorkBlocks({ items, conversationName, busy, status, errorMessage, agentId, scrollDown }) {
 	const enabled = agentId === OWN_AGENT;
-	const blocks = [];
 	let own = null;
 
+	const blocks = () => items.value.filter((i) => i.kind === "work").map((i) => i.block);
+
 	function add(block) {
-		collapseFinished(blocks, block.id);
-		blocks.push(block);
+		collapseFinished(blocks(), block.id);
 		items.value.push({ kind: "work", block });
 	}
 
 	function onDelegated(message) {
 		if (!enabled || !message?.event || message.conversation !== conversationName.value) return;
-		let block = blocks.find((b) => b.id === message.task);
+		let block = blocks().find((b) => b.id === message.task);
 		if (!block) {
 			block = reactive(delegatedBlock(message));
 			add(block);

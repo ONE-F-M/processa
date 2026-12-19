@@ -28,6 +28,7 @@ def delegate_step(
 	if files:
 		extra["files"] = files
 	task = local.delegate(delegating_agent, agent, brief, extra_payload=extra, run_now=False)
+	task.db_set("parent_conversation", parent_conversation)
 	frappe.enqueue(
 		RUN_STEP_DELEGATION,
 		queue=AI_AGENT_QUEUE,

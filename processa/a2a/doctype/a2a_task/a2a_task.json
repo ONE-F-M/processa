@@ -22,6 +22,7 @@
   "agent_configuration",
   "section_execution",
   "conversation",
+  "parent_conversation",
   "instance",
   "agent_run",
   "column_break_execution",
@@ -402,6 +403,15 @@
    "fieldtype": "Int",
    "label": "Push Failures",
    "read_only": 1
+  },
+  {
+   "fieldname": "parent_conversation",
+   "fieldtype": "Link",
+   "label": "Parent Conversation",
+   "options": "Chat Conversation",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The ProsAlly conversation this delegated step was handed over from."
   }
  ],
  "links": [],

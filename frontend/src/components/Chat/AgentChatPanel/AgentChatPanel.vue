@@ -241,6 +241,7 @@ import { chatDraftKey, useChatDraft } from "@/composables/useChatDraft";
 import ProposedFieldsTray from "../ProposedFieldsTray/ProposedFieldsTray.vue";
 import ResponseFeedback from "../ResponseFeedback/ResponseFeedback.vue";
 import WorkBlock from "../WorkBlock/WorkBlock.vue";
+import { useCardStates } from "@/composables/useCardStates";
 import { useWorkBlocks } from "@/composables/useWorkBlocks";
 import "./AgentChatPanel.css";
 import { adoptPersistedName } from "@/utils/adoptPersistedName";
@@ -349,6 +350,7 @@ const modeChip = ref("");
 const errorOpen = ref(false);
 const errorMessage = ref("");
 const work = useWorkBlocks({ items, conversationName, busy, status, errorMessage, agentId: props.agentId, scrollDown });
+useCardStates({ items });
 const log = ref(null);
 const input = ref(null);
 const rootEl = ref(null);
@@ -523,9 +525,7 @@ onMounted(async () => {
 			// A full page means there is probably another behind it. One short
 			// of the page is the end, and the control never appears.
 			hasOlder.value = history.length >= HISTORY_PAGE;
-			// A resumed conversation opens where the user left off — at the
-			// newest message. Without this it opened at the very first line of
-			// a months-old transcript and looked stuck (reported 2026-08-16).
+			// A resumed conversation opens at its newest message.
 			scrollDown();
 			// One call for the whole transcript, not one per bubble: a resumed
 			// conversation redraws thirty replies at once, and a rating the user

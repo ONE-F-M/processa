@@ -36,6 +36,22 @@ export function delegatedBlock(message, now = Date.now()) {
 	});
 }
 
+const FAILED_STATES = ["failed", "timed-out", "rejected", "canceled"];
+
+// A block rebuilt from a stored delegated step: its saved log, then the task's own state when the log stops short.
+export function blockFromEntry(entry) {
+	const startedAt = Date.parse((entry.timestamp || "").replace(" ", "T")) || Date.now();
+	const block = delegatedBlock({ task: entry.task, agent: entry.agent, step: entry.step, brief: entry.brief }, startedAt);
+	for (const record of entry.event_log || []) applyRecord(block, record);
+	if (block.state === "working" && entry.state === "completed") {
+		applyRecord(block, { kind: "status", state: "done", elapsedMs: entry.elapsed_ms });
+	} else if (block.state === "working" && FAILED_STATES.includes(entry.state)) {
+		applyRecord(block, { kind: "status", state: "failed", reason: entry.reason });
+	}
+	block.collapsed = block.state !== "working";
+	return block;
+}
+
 function toolRow(block, id, name) {
 	let row = block.rows.find((r) => r.kind === "tool" && r.id === id);
 	if (!row) {
