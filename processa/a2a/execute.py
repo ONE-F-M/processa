@@ -89,18 +89,41 @@ def _errored_instance(task, process_model: str, message: str) -> str:
 	return instance.name
 
 
+PROPOSAL_EVENTS = ("onefm.script_diff", "onefm.doctype_schema")
+
+
+def proposals_in(reply: dict) -> list[dict]:
+	"""The editor's card events for what a reply proposes, in the shape its cards use."""
+	from processa.ai_agent_conversations.agui.stream import _extension_events
+
+	events = ({"name": event.name, "value": event.value} for event in _extension_events(reply))
+	return [event for event in events if event["name"] in PROPOSAL_EVENTS]
+
+
 def run_chat_turn(task, config, text: str) -> None:
-	"""Chat path: the whole existing turn machinery, screening included,
-	via the standard invocation entry point."""
+	"""Chat path: the whole existing turn machinery, screening included, via the standard invocation
+	entry point, in a new conversation the task owns and with the context the agent's editor chat gets."""
+	from processa.ai_agent_conversations.agui.stream import build_agent_context, shape_agent_reply
+	from rq.timeouts import JobTimeoutException
+
 	from processa.ai_agent_security.rate_limit import RateLimited
 	from processa.api.a2a import invoke_agent
 
 	agent_id = config["agent_id"] if isinstance(config, dict) else config.agent_id
+	payload = frappe.parse_json(task.request_payload or "{}") or {}
 	try:
-		result = invoke_agent(agent_id, text)
+		conversation = task_store.conversation_for_turn(agent_id, text[:140], payload)
+		task.db_set("conversation", conversation, update_modified=False)
+		context = build_agent_context(agent_id, payload.get("context"))
+		if payload.get("files"):
+			context["files"] = payload["files"]
+		result = invoke_agent(agent_id, text, conversation=conversation, context=context)
+		result = shape_agent_reply(agent_id, result)
 	except RateLimited as refusal:
 		fail_to_start(task, config, "rejected", str(refusal))
 		return
+	except JobTimeoutException:
+		raise
 	except Exception:
 		frappe.log_error(title="A2A turn failed", message=frappe.get_traceback())
 		fail_to_start(task, config, "failed", "the agent's turn failed")
@@ -139,7 +162,10 @@ def run_chat_turn(task, config, text: str) -> None:
 
 		delegation.sync_from_task(task)
 	else:
-		task_store.store_result(task, result.get("response") or "")
+		step = {key: (payload.get("context") or {}).get(key) or "" for key in ("element_id", "element_name")}
+		task_store.store_result(
+			task, result.get("response") or "", agent_id, step, proposals_in(result)
+		)
 
 
 def run_background(task, config, text: str, *, fresh: bool = False) -> None:
