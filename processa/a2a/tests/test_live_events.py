@@ -134,7 +134,7 @@ class TestDelegatedEvents(LocalDelegationCase):
 		)
 		with patch("processa.a2a.live_events.frappe.publish_realtime") as realtime:
 			self.wait_in_scope()
-		self.assertEqual(realtime.call_count, 2)
+		self.assertEqual([c.args[1]["event"]["kind"] for c in realtime.call_args_list], ["status", "tool_start", "progress", "status"])
 		for call in realtime.call_args_list:
 			self.assertEqual(call.args[0], live_events.DELEGATED_EVENT)
 			self.assertEqual(call.kwargs["user"], OWNER)
@@ -142,18 +142,22 @@ class TestDelegatedEvents(LocalDelegationCase):
 			self.assertEqual(message["agent"], "logix_agent")
 			self.assertEqual(message["step"], {"element_id": "Task_1", "element_name": "Check visit"})
 			self.assertEqual((message["brief"], message["task"]), ("write it", self.task.name))
+			self.assertEqual(message["conversation"], self.parent)
+		states = [c.args[1]["event"] for c in realtime.call_args_list if c.args[1]["event"]["kind"] == "status"]
+		self.assertEqual([e["state"] for e in states], ["working", "done"])
+		self.assertIn("elapsedMs", states[1])
 
 	def test_a_name_only_tool_announcement_is_not_forwarded_again(self):
 		self.worker_publishes(lambda: turn_signal.emit({"type": "TOOL_CALL_START", "toolCallName": "read_form"}))
 		with patch("processa.a2a.live_events.frappe.publish_realtime") as realtime:
 			self.wait_in_scope()
-		realtime.assert_not_called()
+		self.assertEqual([c.args[1]["event"]["kind"] for c in realtime.call_args_list], ["status", "status"])
 
 	def test_text_deltas_are_not_forwarded_or_logged(self):
 		self.worker_publishes(lambda: turn_signal.emit({"type": "TEXT_MESSAGE_CONTENT", "delta": "hello"}))
 		with patch("processa.a2a.live_events.frappe.publish_realtime") as realtime:
 			self.wait_in_scope()
-		realtime.assert_not_called()
+		self.assertEqual([c.args[1]["event"]["kind"] for c in realtime.call_args_list], ["status", "status"])
 
 	def test_the_full_log_is_saved_when_the_turn_fails(self):
 		self.worker_publishes(
@@ -165,8 +169,9 @@ class TestDelegatedEvents(LocalDelegationCase):
 				turn_signal.wait(INSTANCE, 2)
 				raise RuntimeError("turn failed")
 		saved = frappe.parse_json(frappe.db.get_value("A2A Task", self.task.name, "event_log"))
-		self.assertEqual([entry["kind"] for entry in saved], ["tool_start", "reasoning"])
-		self.assertEqual(saved[1]["text"], "hmm")
+		self.assertEqual([entry["kind"] for entry in saved], ["status", "tool_start", "reasoning", "status"])
+		self.assertEqual(saved[2]["text"], "hmm")
+		self.assertEqual((saved[3]["state"], saved[3]["reason"]), ("failed", "turn failed"))
 
 	def test_a_turn_that_is_not_delegated_from_a_conversation_publishes_and_saves_nothing(self):
 		self.worker_publishes(lambda: turn_signal.publish_progress("Writing the script"))

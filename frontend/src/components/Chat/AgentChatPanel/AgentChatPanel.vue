@@ -62,6 +62,7 @@
 						</button>
 					</div>
 				</div>
+				<WorkBlock v-else-if="item.kind === 'work'" :block="item.block" />
 				<!-- registered card -->
 				<component
 					:is="cards[item.name]"
@@ -239,6 +240,8 @@ import { streamAgentTurn } from "@/utils/aguiClient";
 import { chatDraftKey, useChatDraft } from "@/composables/useChatDraft";
 import ProposedFieldsTray from "../ProposedFieldsTray/ProposedFieldsTray.vue";
 import ResponseFeedback from "../ResponseFeedback/ResponseFeedback.vue";
+import WorkBlock from "../WorkBlock/WorkBlock.vue";
+import { useWorkBlocks } from "@/composables/useWorkBlocks";
 import "./AgentChatPanel.css";
 import { adoptPersistedName } from "@/utils/adoptPersistedName";
 import { progressLineFor } from "@/utils/progressLineFor";
@@ -340,6 +343,13 @@ function onRated({ message, rating }) {
 	}
 }
 const conversationName = ref(props.conversation || "");
+const work = useWorkBlocks({
+	items,
+	conversation: () => conversationName.value,
+	enabled: () => props.agentId === "prosally_agent",
+	scrollDown,
+	title: () => __("Working on your request"),
+});
 const conversationTitle = ref("");
 const modeChip = ref("");
 const errorOpen = ref(false);
@@ -381,6 +391,7 @@ const WORKSPACE_EVENTS = new Set([
 // plumbing in the transcript. Hosts still receive them through agent-event.
 const HOST_ONLY_EVENTS = new Set([
 	"onefm.created_config",
+	"onefm.reasoning",
 ]);
 
 // Each card's PRIMARY action — the one that needs a host-side target.
@@ -662,6 +673,7 @@ async function send(text, extraContext = null, reuseId = null) {
 			// again — a failed turn was otherwise indistinguishable from a
 			// slow one, and retyping was the only way forward.
 			sent.failed = true;
+			work.endOwnTurn(msg);
 			sent.retryContext = extraContext || null;
 			// A failed or timed-out turn is over too: hosts clear their
 			// per-turn staging on it, same as on a clean finish.
@@ -679,6 +691,7 @@ async function send(text, extraContext = null, reuseId = null) {
 			progressNote.value = "";
 			progressLine.value = "";
 			busy.value = false;
+			work.endOwnTurn();
 			if (status.value !== "error") status.value = "done";
 			activeStream = null;
 			emit("turn-complete");
@@ -688,6 +701,7 @@ async function send(text, extraContext = null, reuseId = null) {
 }
 
 function handleEvent(event) {
+	work.onStreamEvent(event);
 	const type = (event.type || "").toUpperCase();
 	if (type === "RUN_STARTED") {
 		if (event.threadId || event.thread_id) {

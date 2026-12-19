@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from contextlib import contextmanager, nullcontext
 
 import frappe
@@ -29,23 +30,32 @@ def _record(event: dict) -> dict | None:
 
 
 @contextmanager
-def delegated_events(task, owner: str, agent: str, step: dict, brief: str):
+def delegated_events(task, owner: str, agent: str, step: dict, brief: str, conversation: str = ""):
 	"""Forward a delegated turn's events to its owner and save the full log on the task when it ends."""
 	log = []
-	tags = {"agent": agent, "step": step, "brief": brief, "task": task.name}
+	tags = {"agent": agent, "step": step, "brief": brief, "task": task.name, "conversation": conversation}
 
-	def sink(event: dict) -> None:
-		record = _record(event)
-		if record is None:
-			return
+	def push(record: dict) -> None:
 		if len(log) < MAX_EVENTS:
 			log.append(record)
 		frappe.publish_realtime(DELEGATED_EVENT, {**tags, "event": record}, user=owner)
 
+	def sink(event: dict) -> None:
+		record = _record(event)
+		if record is not None:
+			push(record)
+
 	previous = frappe.flags.get(turn_signal.DELEGATED_SINK_FLAG)
 	frappe.flags[turn_signal.DELEGATED_SINK_FLAG] = sink
+	started = time.monotonic()
+	push({"kind": "status", "state": "working"})
 	try:
 		yield
+	except Exception as e:
+		push({"kind": "status", "state": "failed", "reason": str(e)[:300]})
+		raise
+	else:
+		push({"kind": "status", "state": "done", "elapsedMs": int((time.monotonic() - started) * 1000)})
 	finally:
 		frappe.flags[turn_signal.DELEGATED_SINK_FLAG] = previous
 		task.db_set("event_log", json.dumps(log, default=str), update_modified=False)
@@ -58,4 +68,4 @@ def scope_for(task, payload: dict, agent: str, brief: str):
 	if not owner:
 		return nullcontext()
 	step = {key: (payload.get("context") or {}).get(key) or "" for key in ("element_id", "element_name")}
-	return delegated_events(task, owner, agent, step, brief)
+	return delegated_events(task, owner, agent, step, brief, parent)
