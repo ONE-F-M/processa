@@ -24,6 +24,7 @@ from processa.processa_engine.timers import (
 TIMER_START_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
     id="Defs_TimerStart" targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:process id="PROCESS_ID" isExecutable="true">
     <bpmn:startEvent id="StartEvent_1">
@@ -48,8 +49,11 @@ TIMER_START_XML = """<?xml version="1.0" encoding="UTF-8"?>
 class TestTimerStartSweep(FrappeTestCase):
 	def setUp(self):
 		self.deployed = []
+		self.server_scripts = []
 
 	def tearDown(self):
+		for script_name in self.server_scripts:
+			frappe.delete_doc("Server Script", script_name, force=True, ignore_permissions=True)
 		# The sweep commits each instance it starts, so the test transaction's
 		# rollback cannot take these back — an active timer map left behind here
 		# would go on firing on the developer's own site every minute.
@@ -62,7 +66,7 @@ class TestTimerStartSweep(FrappeTestCase):
 			frappe.delete_doc("Process", process_name, force=True, ignore_permissions=True)
 		frappe.db.commit()
 
-	def _deploy(self, cycle: str, script: str = "timer_ran = True"):
+	def _deploy(self, cycle: str, script: str = "timer_ran = True", server_script: str = ""):
 		suffix = frappe.generate_hash(length=6)
 		process = frappe.get_doc({
 			"doctype": "Process",
@@ -73,6 +77,7 @@ class TestTimerStartSweep(FrappeTestCase):
 		process.insert(ignore_permissions=True)
 
 		process_id = f"Process_TimerStart_{suffix}"
+		task_attrs = f' spiffworkflow:serverScript="{server_script}"' if server_script else ""
 		model = frappe.get_doc({
 			"doctype": "BPMN Process Model",
 			"title": f"timer-start-model-{suffix}",
@@ -81,7 +86,8 @@ class TestTimerStartSweep(FrappeTestCase):
 			"process_name": process.name,
 			"bpmn_xml": TIMER_START_XML.replace("PROCESS_ID", process_id)
 			.replace("CYCLE", cycle)
-			.replace("timer_ran = True", script),
+			.replace("timer_ran = True", script)
+			.replace('name="Do work">', f'name="Do work"{task_attrs}>'),
 		})
 		model.flags.skip_editability_check = True
 		model.insert(ignore_permissions=True)
@@ -212,8 +218,8 @@ class TestTimerStartSweep(FrappeTestCase):
 	def _marker(self, model):
 		return frappe.db.get_value("BPMN Start Event Config", {"parent": model.name}, "last_started_at")
 
-	def _due_hourly_model(self, script: str = "timer_ran = True"):
-		model = self._deploy("0 * * * *", script)
+	def _due_hourly_model(self, script: str = "timer_ran = True", server_script: str = ""):
+		model = self._deploy("0 * * * *", script, server_script)
 		self._set_marker(model, "2026-10-27 09:00:05")
 		return model
 
@@ -287,24 +293,35 @@ class TestTimerStartSweep(FrappeTestCase):
 		self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
 		name = self._instances(model.name)[0]["name"]
 
-		# The halt is raised to the caller after the Errored state is committed.
-		with self.assertRaises(frappe.ValidationError):
-			run_timer_start(name)
+		run_timer_start(name)
 
 		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), "Errored")
+		self.assertEqual(self._errored_rows(name), ["Runtime failure (start)"])
 
-	def test_a_map_whose_script_refuses_with_a_form_check_ends_errored(self):
-		# frappe.throw from a step is a form check: a document-triggered instance
-		# shows it to its user and stays Active. A timer has no user to show it to.
-		model = self._due_hourly_model('frappe.throw("The market data gateway is unreachable")')
+	def _errored_rows(self, instance_name: str) -> list[str]:
+		return frappe.get_all(
+			"BPMN Activity Log", filters={"instance": instance_name, "action": "Errored"}, pluck="task_name"
+		)
+
+	def test_a_server_script_that_refuses_with_a_form_check_ends_errored(self):
+		script = frappe.get_doc(
+			{
+				"doctype": "Server Script",
+				"__newname": f"Timer Refusal {frappe.generate_hash(length=6)}",
+				"script_type": "API",
+				"api_method": f"timer_refusal_{frappe.generate_hash(length=6)}",
+				"script": 'frappe.throw("The market data gateway is unreachable")',
+			}
+		).insert(ignore_permissions=True)
+		self.server_scripts.append(script.name)
+		model = self._due_hourly_model(server_script=script.name)
 		self._sweep_at(datetime(2026, 10, 27, 10, 0, 10))
 		name = self._instances(model.name)[0]["name"]
 
-		with self.assertRaises(frappe.ValidationError):
-			run_timer_start(name)
+		run_timer_start(name)
 
 		self.assertEqual(frappe.db.get_value("BPMN Process Instance", name, "status"), "Errored")
-		self.assertEqual(frappe.db.count("BPMN Activity Log", {"instance": name, "action": "Errored"}), 1)
+		self.assertEqual(self._errored_rows(name), ["Runtime failure (timer-start)"])
 
 	def test_late_check_starts_the_missed_hour(self):
 		model = self._deploy("0 * * * *")

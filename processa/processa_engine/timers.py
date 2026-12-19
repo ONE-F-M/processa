@@ -11,7 +11,7 @@ from processa.processa_engine.agent_runtime.job_limits import AI_AGENT_JOB_TIMEO
 from processa.processa_engine.runtime.active_tasks import check_completion, sync_active_tasks
 from processa.processa_engine.runtime.common import log_task, refresh_user_task_extensions_from_model
 from processa.processa_engine.runtime.engine_loop import run_engine
-from processa.processa_engine.runtime.failures import is_form_check, record_runtime_failure
+from processa.processa_engine.runtime.failures import record_runtime_failure
 
 
 # Timer Start Events
@@ -198,11 +198,7 @@ def _start_timer_instance(model_name: str, config_name: str, now):
 def run_timer_start(instance_name: str):
 	"""Background job: run the map of an Active instance a Timer Start Event created.
 
-	A step that refuses with a form check (frappe.throw, a missing mandatory
-	field) is shown to the person who started a document-triggered instance and
-	leaves it Active for them to fix. A timer has no such person: the instance
-	would stay Active for good and the sweep's 2-minute guard would stop seeing
-	it, so here a form check halts the instance like any other runtime failure.
+	A timer has no user to show a failure to, so any failure ends the instance Errored and the job does not raise.
 	"""
 	instance = frappe.get_doc("BPMN Process Instance", instance_name)
 	if instance.status != "Active":
@@ -215,10 +211,11 @@ def run_timer_start(instance_name: str):
 				"trigger_type": "Timer Start Event",
 			}
 		)
-	except Exception as exc:
-		if is_form_check(exc):
+	except Exception:
+		# A halt already marked the instance Errored; a form check or refusal left it Active.
+		if instance.status != "Errored":
+			frappe.db.rollback()
 			record_runtime_failure(instance, "timer-start")
-		raise
 
 
 # Timer Catch Events
