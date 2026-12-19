@@ -157,6 +157,39 @@ def find_instance_for_task(task_name: str) -> str | None:
 	return rows[0] if rows else None
 
 
+def is_delegated_conversation(conversation: str | None) -> bool:
+	"""Whether an A2A Task owns this conversation, so its turns run for another agent or caller."""
+	return bool(conversation) and bool(frappe.db.exists("A2A Task", {"conversation": conversation}))
+
+
+def conversation_for_turn(agent_id: str, title: str, payload: dict) -> str:
+	"""The conversation a delegated turn runs in: the one linked to its parent and step, else a new one."""
+	from processa.ai_agent_conversations.chat_persistence import create_agent_conversation
+	from processa.ai_agent_registry.doctype.ai_agent_configuration.ai_agent_configuration import (
+		get_agent_config,
+	)
+
+	parent = payload.get("parent_conversation")
+	step_id = (payload.get("context") or {}).get("element_id")
+	if not (parent and step_id):
+		return create_agent_conversation(agent_id, title=title, user=frappe.session.user, commit=False)
+
+	agent_mode = get_agent_config(agent_id).get("chat_mode_label") or agent_id
+	link = {"parent_conversation": parent, "step_element_id": step_id, "agent_mode": agent_mode}
+	existing = frappe.db.get_value("Chat Conversation", link, "name")
+	if existing:
+		return existing
+	conversation = create_agent_conversation(agent_id, title=title, user=frappe.session.user, commit=False)
+	step_name = (payload.get("context") or {}).get("element_name") or step_id
+	frappe.db.set_value(
+		"Chat Conversation",
+		conversation,
+		{"parent_conversation": parent, "step_element_id": step_id, "step_element_name": step_name},
+		update_modified=False,
+	)
+	return conversation
+
+
 def build_history(task, history_length: int | None) -> list | None:
 	"""The last N turns as wire messages, chat path only."""
 	if not history_length or not task.conversation:
@@ -192,12 +225,18 @@ def _latest_bot_reply(task) -> str | None:
 	)
 
 
-def store_result(task, text: str) -> None:
+def store_result(
+	task, text: str, agent: str = "", step: dict | None = None, proposals: list | None = None
+) -> None:
+	"""Complete the task with the reply text; a chat turn also records its agent, step and proposal events."""
+	result = {"text": text or ""}
+	if agent:
+		result.update(agent=agent, step=step or {}, proposals=proposals or [])
 	task.db_set(
 		{
 			"state": "completed",
 			"status_message": (text or "")[:500],
-			"result": frappe.as_json({"text": text or ""}),
+			"result": frappe.as_json(result),
 			"artifacts": json.dumps(
 				[
 					{
