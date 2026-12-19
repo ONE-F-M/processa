@@ -27,7 +27,7 @@ def make_user(email):
 	if not frappe.db.exists("User", email):
 		frappe.get_doc(
 			{"doctype": "User", "email": email, "first_name": "Zz", "send_welcome_email": 0}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture
 	return email
 
 
@@ -51,7 +51,7 @@ def make_task(parent, state="working", **fields):
 		}
 	)
 	with patch("processa.processa_engine.triggers._maybe_start_instance", return_value=None):
-		doc.insert(ignore_permissions=True)
+		doc.insert(ignore_permissions=True)  # test fixture
 	return doc
 
 
@@ -172,7 +172,7 @@ class TestKeepOpenWhileWorking(FrappeTestCase):
 			result = end_chat_conversation(self.chat)
 			self.assertEqual(result.get("kept_open"), True)
 			self.assertEqual(frappe.db.get_value("Chat Conversation", self.chat, "status"), "Open")
-			frappe.delete_doc("A2A Task", task.name, ignore_permissions=True, force=True)
+			frappe.delete_doc("A2A Task", task.name, ignore_permissions=True, force=True)  # test fixture
 
 	def test_a_conversation_whose_steps_have_finished_is_ended_as_before(self):
 		make_task(self.chat, "completed")
