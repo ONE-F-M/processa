@@ -2,7 +2,9 @@
 	<div class="pa-wrap">
 		<AgentChatPanel
 			ref="chat"
+			v-if="ready"
 			agent-id="prosally_agent"
+			:conversation="conversation"
 			variant="docked"
 			layout="conversation"
 			:apply-targets="['apply-diagram']"
@@ -40,6 +42,7 @@
 // host-context, exactly as the old hardcoded greeting composed it.
 import { computed, ref } from "vue";
 import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
+import { useResumedConversation } from "@/composables/useResumedConversation";
 import { cardRegistry } from "@/utils/cardRegistry";
 
 const props = defineProps({
@@ -51,6 +54,11 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["close", "bpmn-generated"]);
+
+const { conversation, ready } = useResumedConversation({
+	processName: () => props.processName,
+	diagramName: () => props.diagramName,
+});
 
 const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s;
 

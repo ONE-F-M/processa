@@ -2,6 +2,7 @@
 // Transcript times: when a piece shows its time, how a time is stamped and shown, and restored history.
 
 import { dayjs } from "@/dayjs";
+import { blockFromEntry } from "@/utils/workBlocks";
 
 // True when the transcript item at index shows its time: the last piece of a reply in that minute.
 export function showsTime(items, index) {
@@ -35,6 +36,10 @@ export function restoredItems(history, isNewestPage) {
 			if (m.content) out.push({ kind: "system", text: m.content, ts: m.timestamp });
 			return;
 		}
+		if (m.role === "work") {
+			out.push({ kind: "work", block: blockFromEntry(m), ts: m.timestamp });
+			return;
+		}
 		for (const note of m.notes || []) {
 			out.push({ kind: "narration", text: note, ts: m.timestamp });
 		}
@@ -58,7 +63,8 @@ export function restoredItems(history, isNewestPage) {
 					kind: "custom",
 					name: event.name,
 					value,
-					doneAction: "restored",
+					message: m.message,
+					doneAction: event.state || "restored",
 					restored: true,
 					ts: m.timestamp,
 				});
