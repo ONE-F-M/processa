@@ -208,28 +208,28 @@ class TestStageProgressPatch(FrappeTestCase):
 	def run_patch(self, text):
 		doc = self.make_script(text)
 		with patch.object(stage_patch.frappe, "get_doc", return_value=doc):
-			stage_patch._add_progress_line("Docu Tool Write Schema", "tools=_writer_tools", "Writing the form")
+			stage_patch._add_progress_line("Docu Tool Review Schema", "tools=_reviewer_tools", "Reviewing the schema")
 		return doc
 
 	def test_a_progress_line_is_added_before_the_model_call_with_its_indent(self):
-		doc = self.run_patch("if x:\n    draft = run_sync(a.complete(tools=_writer_tools))\n")
-		self.assertIn('    turn_signal.publish_progress("Writing the form")\n    draft', doc.script)
+		doc = self.run_patch("if x:\n    draft = run_sync(a.complete(tools=_reviewer_tools))\n")
+		self.assertIn('    turn_signal.publish_progress("Reviewing the schema")\n    draft', doc.script)
 		self.assertTrue(self.saved)
 
 	def test_a_script_that_already_has_the_line_is_left_alone(self):
-		doc = self.run_patch('turn_signal.publish_progress("x")\nrun_sync(a.complete(tools=_writer_tools))\n')
+		doc = self.run_patch('turn_signal.publish_progress("x")\nrun_sync(a.complete(tools=_reviewer_tools))\n')
 		self.assertFalse(self.saved)
 		self.assertEqual(doc.script.count("publish_progress"), 1)
 
 	def test_a_script_without_exactly_one_model_call_is_logged_and_left_alone(self):
 		with patch.object(stage_patch.frappe, "log_error") as log_error:
-			doc = self.run_patch("run_sync(a.complete(tools=_writer_tools))\nrun_sync(b.complete(tools=_writer_tools))\n")
+			doc = self.run_patch("run_sync(a.complete(tools=_reviewer_tools))\nrun_sync(b.complete(tools=_reviewer_tools))\n")
 		log_error.assert_called_once()
 		self.assertFalse(self.saved)
 		self.assertNotIn("publish_progress", doc.script)
 
 	def test_execute_edits_every_script_a_pattern_matches_and_skips_agents_that_do_not_exist(self):
-		with patch.object(stage_patch.frappe, "get_all", return_value=["Docu Tool Write Schema"]), \
+		with patch.object(stage_patch.frappe, "get_all", return_value=["Docu Tool Review Schema"]), \
 			patch.object(stage_patch, "_add_progress_line") as add_line, \
 			patch.object(stage_patch.frappe.db, "exists", return_value=False), \
 			patch.object(stage_patch, "_set_thinking_budget") as set_budget:

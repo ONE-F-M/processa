@@ -13,7 +13,6 @@ MARKER = "turn_signal.publish_progress("
 STAGES = {
 	"Logix%Tool Finalize": ("complete(system=_tsys", "Writing the test checklist"),
 	"Logix%Tool Review Script": ('complete(system=_system, user="Shape kind: "', "Reviewing the script"),
-	"Docu%Tool Write Schema": ("tools=_writer_tools", "Writing the form"),
 	"Docu%Tool Review Schema": ("tools=_reviewer_tools", "Reviewing the schema"),
 	"Docu%Tool Edit Field Property v2": (".complete(", "Editing the field"),
 	"Docu%Tool Edit Client Script": (".complete(", "Writing the client script"),
