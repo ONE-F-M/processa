@@ -86,21 +86,30 @@ def work_entries(chain: list, start, end=None) -> list:
 			"completed_at",
 			"event_log",
 			"request_payload",
-			"remote_agent",
+			"agent_configuration",
 		],
 		order_by="creation asc",
 	)
-	return [_work_entry(row) for row in rows if not end or row.creation < end]
+	rows = [row for row in rows if not end or row.creation < end]
+	agents = dict(
+		frappe.get_all(
+			"AI Agent Configuration",
+			filters={"name": ["in", [row.agent_configuration for row in rows if row.agent_configuration]]},
+			fields=["name", "agent_id"],
+			as_list=True,
+		)
+	)
+	return [_work_entry(row, agents.get(row.agent_configuration, "")) for row in rows]
 
 
-def _work_entry(row) -> dict:
+def _work_entry(row, agent: str) -> dict:
 	payload = frappe.parse_json(row.request_payload or "{}")
 	step = payload.get("context") or {}
 	elapsed = (row.completed_at - row.creation).total_seconds() * 1000 if row.completed_at else None
 	return {
 		"role": "work",
 		"task": row.name,
-		"agent": row.remote_agent or "",
+		"agent": agent,
 		"step": {key: step.get(key) or "" for key in STEP_KEYS},
 		"brief": payload.get("instruction") or "",
 		"state": row.state,

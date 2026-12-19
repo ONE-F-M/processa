@@ -210,6 +210,12 @@ class TestHistoryCarriesWork(FrappeTestCase):
 		self.assertEqual(entry["step"], {"element_id": "T1", "element_name": "Add up"})
 		self.assertEqual([e["kind"] for e in entry["event_log"]], ["status", "tool_start"])
 
+	def test_a_step_names_the_agent_that_ran_it(self):
+		config = frappe.db.get_value("AI Agent Configuration", {"enabled": 1}, ["name", "agent_id"], as_dict=True)
+		self.task.db_set("agent_configuration", config.name)
+		work = [e for e in agui.conversation_history(self.chat) if e["role"] == "work"]
+		self.assertEqual(work[0]["agent"], config.agent_id)
+
 	def test_work_sits_after_the_message_that_started_it(self):
 		roles = [e["role"] for e in agui.conversation_history(self.chat)]
 		self.assertEqual(roles, ["user", "work"])

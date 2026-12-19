@@ -5,6 +5,7 @@ import { EDITOR_KEY } from "@/composables/Editor/useEditorState";
 
 const ed = inject(EDITOR_KEY);
 const readonly = toRef(ed.props, "readonly");
+const modelName = toRef(ed.props, "modelName");
 const {
 	getCanvasXml,
 	getLintIssues,
@@ -29,6 +30,7 @@ const {
 			<ProsAllyPanel
 				ref="prosAllyPanel"
 				:process-name="processNameForPanel"
+				:diagram-name="modelName"
 				:get-canvas-xml="getCanvasXml"
 				:get-scope-id="getOpenSubProcessId"
 				:get-lint-issues="getLintIssues"
@@ -52,6 +54,7 @@ const {
 			<ProsAllyPanel
 				ref="prosAllyPanel"
 				:process-name="processNameForPanel"
+				:diagram-name="modelName"
 				:get-canvas-xml="getCanvasXml"
 				:get-scope-id="getOpenSubProcessId"
 				:get-lint-issues="getLintIssues"
