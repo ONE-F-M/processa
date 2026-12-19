@@ -149,6 +149,7 @@ def list_conversations(agent: str = None, status: str = None, search: str = None
 	start = max(0, cint(start))
 
 	where, params = _listing_conditions(agent, status, search)
+	where = _top_level(where, params)
 	total = cint(frappe.db.sql(f"SELECT COUNT(*) {_LISTING_FROM} WHERE {where}", params)[0][0])
 
 	def _page(conversations):
@@ -182,10 +183,12 @@ def list_conversations(agent: str = None, status: str = None, search: str = None
 	summaries = _count_by(SUMMARY_DOCTYPE, "conversation", names)
 	stateful = set(frappe.get_all(STATE_DOCTYPE, filters={"name": ["in", names]}, pluck="name"))
 
+	delegated = _delegated_runs(names)
 	out = []
 	for r in rows:
 		last = r["last_activity"]
 		out.append({
+			"delegated": delegated.get(r["name"], []),
 			"name": r["name"],
 			"title": r["title"] or "(untitled)",
 			"agent": r["agent_mode"],
@@ -197,6 +200,44 @@ def list_conversations(agent: str = None, status: str = None, search: str = None
 			"last_activity": str(last) if last else None,
 		})
 	return _page(out)
+
+
+def _top_level(where: str, params: dict) -> str:
+	"""Rows that stand alone, plus the parent of every delegated run the filters match.
+
+	A delegated run is shown under its ProsAlly conversation, never as a row of its own.
+	"""
+	parents = frappe.db.sql(
+		f"SELECT DISTINCT c.parent_conversation {_LISTING_FROM}"
+		f" WHERE IFNULL(c.parent_conversation, '') != '' AND {where}",
+		params,
+	)
+	params["parents"] = tuple(p[0] for p in parents) or ("",)
+	return f"((IFNULL(c.parent_conversation, '') = '' AND {where}) OR c.name IN %(parents)s)"
+
+
+def _delegated_runs(parents: list) -> dict:
+	"""The runs each ProsAlly conversation delegated, newest first, keyed by parent."""
+	runs = frappe.get_all(
+		CONVERSATION_DOCTYPE,
+		filters={"parent_conversation": ["in", parents]},
+		fields=["name", "title", "agent_mode", "status", "step_element_name", "parent_conversation"],
+		order_by="creation desc",
+		limit_page_length=0,
+	)
+	last = _latest_message([r["name"] for r in runs]) if runs else {}
+	found = {}
+	for r in runs:
+		activity = last.get(r["name"])
+		found.setdefault(r["parent_conversation"], []).append({
+			"name": r["name"],
+			"title": r["title"] or "(untitled)",
+			"agent": r["agent_mode"],
+			"step": r["step_element_name"],
+			"status": _display_status(r["status"], activity),
+			"last_activity": str(activity) if activity else None,
+		})
+	return found
 
 
 def _count_by(doctype: str, field: str, names: list, extra: str = "", params: dict = None) -> dict:

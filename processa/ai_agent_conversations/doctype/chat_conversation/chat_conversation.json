@@ -11,7 +11,10 @@
   "status",
   "last_message",
   "last_updated",
-  "is_eval"
+  "is_eval",
+  "parent_conversation",
+  "step_element_id",
+  "step_element_name"
  ],
  "fields": [
   {
@@ -61,6 +64,29 @@
    "fieldname": "is_eval",
    "fieldtype": "Check",
    "label": "Eval Conversation",
+   "read_only": 1
+  },
+  {
+   "description": "The ProsAlly conversation that delegated this run.",
+   "fieldname": "parent_conversation",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Parent Conversation",
+   "options": "Chat Conversation",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "step_element_id",
+   "fieldtype": "Data",
+   "label": "Step Element Id",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "step_element_name",
+   "fieldtype": "Data",
+   "label": "Step Element Name",
    "read_only": 1
   }
  ],

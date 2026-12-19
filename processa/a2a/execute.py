@@ -104,16 +104,15 @@ def run_chat_turn(task, config, text: str) -> None:
 	"""Chat path: the whole existing turn machinery, screening included, via the standard invocation
 	entry point, in a new conversation the task owns and with the context the agent's editor chat gets."""
 	from processa.ai_agent_conversations.agui.stream import build_agent_context, shape_agent_reply
-	from processa.ai_agent_conversations.chat_persistence import create_agent_conversation
+	from rq.timeouts import JobTimeoutException
+
 	from processa.ai_agent_security.rate_limit import RateLimited
 	from processa.api.a2a import invoke_agent
 
 	agent_id = config["agent_id"] if isinstance(config, dict) else config.agent_id
 	payload = frappe.parse_json(task.request_payload or "{}") or {}
 	try:
-		conversation = create_agent_conversation(
-			agent_id, title=text[:140], user=frappe.session.user, commit=False
-		)
+		conversation = task_store.conversation_for_turn(agent_id, text[:140], payload)
 		task.db_set("conversation", conversation, update_modified=False)
 		context = build_agent_context(agent_id, payload.get("context"))
 		if payload.get("files"):
@@ -123,6 +122,8 @@ def run_chat_turn(task, config, text: str) -> None:
 	except RateLimited as refusal:
 		fail_to_start(task, config, "rejected", str(refusal))
 		return
+	except JobTimeoutException:
+		raise
 	except Exception:
 		frappe.log_error(title="A2A turn failed", message=frappe.get_traceback())
 		fail_to_start(task, config, "failed", "the agent's turn failed")
