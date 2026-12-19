@@ -63,6 +63,11 @@ def _may_change_forms() -> bool:
 	return bool(frappe.db.exists("Process", {"process_owner": user}))
 
 
+def _propose_only() -> bool:
+	"""True on a delegated chat turn, which may propose a form change but not make it."""
+	return bool(frappe.flags.get("a2a_propose_only"))
+
+
 def _docu_user() -> str:
 	"""The Docu Agent's own user, so form changes are made and recorded as the agent."""
 	from processa.ai_agent_security.identity import user_for
@@ -310,6 +315,9 @@ def apply_doctype(ir: str, confirm: int = 0, base_modified: str | None = None) -
 	# 2) Permission gate.
 	if not _may_change_forms():
 		frappe.throw(_("You are not allowed to create or change forms through Docu."), frappe.PermissionError)
+
+	if _propose_only():
+		return {"status": "proposed", "doctype": _name, "ir": ir_dict, "warnings": verdict["warnings"]}
 
 	_refuse_stale_save(_target, base_modified)
 	result = _apply_ir_now(ir_dict, verdict["warnings"], confirm)
@@ -1179,13 +1187,20 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 		if not meta.get_field(change.get("fieldname")):
 			frappe.throw(_("{0} has no field named {1}.").format(doctype, change.get("fieldname")))
 
+	if _propose_only():
+		return [
+			_("Proposed, not applied: {0}").format(
+				_describe_property(meta, c["fieldname"], c["property"], _property_value(c))
+			)
+			for c in changes
+		]
+
 	lines = []
 	with as_user(_docu_user()):
 		doc = frappe.get_doc("DocType", doctype) if meta.custom else None
 		for change in changes:
 			fieldname, prop = change["fieldname"], change["property"]
-			value = change.get("value")
-			value = (value or "").strip() if prop in ("depends_on", "label") else int(bool(frappe.utils.sbool(value)))
+			value = _property_value(change)
 			if doc:
 				doc.get("fields", {"fieldname": fieldname})[0].set(prop, value)
 			else:
@@ -1199,6 +1214,14 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 			doc.save()
 	frappe.clear_cache(doctype=doctype)
 	return lines
+
+
+def _property_value(change: dict):
+	"""The value a field property change stores: text for depends_on and label, 0 or 1 otherwise."""
+	value = change.get("value")
+	if change["property"] in ("depends_on", "label"):
+		return (value or "").strip()
+	return int(bool(frappe.utils.sbool(value)))
 
 
 def _describe_property(meta, fieldname: str, prop: str, value) -> str:
@@ -1247,6 +1270,9 @@ def _force_property_setter(doctype: str, fieldname: str, prop: str, value, prope
 def apply_client_script(doctype: str, script: str) -> str:
 	"""Create or update the DocType's Form View client script and say which."""
 	script = _checked_form_script(doctype, script)
+	if _propose_only():
+		heading = _("Proposed, not applied: the form script for {0}:").format(doctype)
+		return f"{heading}\n{script}"
 	name = _form_script_name(doctype)
 	with as_user(_docu_user()):
 		if name:
@@ -1311,6 +1337,8 @@ def apply_list_view_script(doctype: str, script: str, enabled: int = 1) -> dict:
 		frappe.throw(_("The list script cannot be applied:<br>") + "<br>".join(problems))
 
 	enabled = int(bool(frappe.utils.sbool(enabled)))
+	if _propose_only():
+		return {"name": None, "action": "proposed", "enabled": enabled, "script": script}
 	with as_user(_docu_user()):
 		name = frappe.db.get_value("Client Script", {"dt": doctype, "view": "List"}, "name")
 		if name:

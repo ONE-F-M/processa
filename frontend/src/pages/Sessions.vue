@@ -49,7 +49,7 @@
 			<div v-if="!loading && !conversations.length" class="p-10 text-center text-sm text-gray-500">
 				No conversations match those filters.
 			</div>
-			<table v-else class="w-full text-sm">
+			<table v-else class="w-full min-w-[640px] text-sm">
 				<thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500 sticky top-0">
 					<tr>
 						<th class="text-left font-medium px-6 py-2">Conversation</th>
@@ -62,15 +62,15 @@
 					</tr>
 				</thead>
 				<tbody>
+					<template v-for="c in conversations" :key="c.name">
 					<tr
-						v-for="c in conversations"
-						:key="c.name"
 						class="border-t hover:bg-gray-50 cursor-pointer"
 						@click="open(c.name)"
 					>
 						<td class="px-6 py-2">
 							<div class="text-gray-900 truncate max-w-md">{{ c.title }}</div>
 							<div class="text-xs text-gray-400 font-mono">{{ c.name }}</div>
+							<div v-if="c.delegated.length" class="text-xs text-gray-500">{{ c.delegated.length }} delegated</div>
 						</td>
 						<td class="px-3 py-2 text-gray-600">{{ c.agent }}</td>
 						<td class="px-3 py-2">
@@ -85,6 +85,29 @@
 							<span v-if="c.has_state" class="text-xs text-gray-400" title="Has a session scratchpad">state</span>
 						</td>
 					</tr>
+					<tr
+						v-for="d in c.delegated"
+						:key="d.name"
+						class="border-t hover:bg-gray-50 cursor-pointer"
+						@click="open(d.name)"
+					>
+						<td class="pl-10 pr-6 py-2">
+							<div class="border-l-2 border-gray-200 pl-3">
+								<span class="px-1.5 py-0.5 rounded text-[11px] bg-gray-100 text-gray-500">Delegated</span>
+								<span class="ml-2 text-gray-900">{{ d.step || d.title }}</span>
+								<div class="text-xs text-gray-400 font-mono">{{ d.name }}</div>
+							</div>
+						</td>
+						<td class="px-3 py-2 text-gray-600">{{ d.agent }}</td>
+						<td class="px-3 py-2">
+							<span class="px-2 py-0.5 rounded-full text-xs" :class="statusClass(d.status)">{{ d.status }}</span>
+						</td>
+						<td></td>
+						<td></td>
+						<td class="px-3 py-2 text-gray-500 text-xs">{{ d.last_activity || "—" }}</td>
+						<td></td>
+					</tr>
+					</template>
 				</tbody>
 			</table>
 
