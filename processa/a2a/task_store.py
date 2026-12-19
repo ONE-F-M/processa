@@ -157,6 +157,11 @@ def find_instance_for_task(task_name: str) -> str | None:
 	return rows[0] if rows else None
 
 
+def is_delegated_conversation(conversation: str | None) -> bool:
+	"""Whether an A2A Task owns this conversation, so its turns run for another agent or caller."""
+	return bool(conversation) and bool(frappe.db.exists("A2A Task", {"conversation": conversation}))
+
+
 def build_history(task, history_length: int | None) -> list | None:
 	"""The last N turns as wire messages, chat path only."""
 	if not history_length or not task.conversation:
