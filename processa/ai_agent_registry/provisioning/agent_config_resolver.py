@@ -422,7 +422,7 @@ def config_field_map(config_name: str) -> dict:
 	prompt, params). Empty dict if the config is missing."""
 	if not config_name or not frappe.db.exists("AI Agent Configuration", config_name):
 		return {}
-	cfg = frappe.get_doc("AI Agent Configuration", config_name)
+	cfg = frappe.get_cached_doc("AI Agent Configuration", config_name)
 	out = {}
 	for cfield, sattr in CONFIG_TO_SHAPE.items():
 		val = cfg.get(cfield)

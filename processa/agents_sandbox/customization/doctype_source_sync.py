@@ -44,9 +44,6 @@ def owned_in_source(dt: str) -> bool:
 	"""
 	from processa.api.production_review import app_for_doctype, same_owner
 
-	if frappe.db.get_value("DocType", dt, "custom"):
-		# Created through the UI. There is no source file to write into.
-		return False
 	owning = app_for_doctype(dt)
 	configured = (
 		frappe.get_cached_value("Processa Settings", None, "customization_app") or ""
@@ -375,6 +372,8 @@ def create_source_files(dt: str, schema: dict = None) -> tuple:
 		raise ValueError(f"{dt} has no owning app, so there is nowhere to write it")
 
 	doc = _canonical_export(dt)
+	# Frappe loads a DocType from an app's files only as a standard one.
+	doc.pop("custom", None)
 	notes = _fold(doc, schema or site_schema(dt))
 
 	folder = path.rsplit("/", 1)[0]
