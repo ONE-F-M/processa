@@ -1,0 +1,67 @@
+{
+	"Task_total": {
+		"element_id": "Task_total",
+		"element_name": "Add up",
+		"element_type": "ScriptTask",
+		"process_name": "Visit approval",
+		"process": "Visit Fixture",
+		"process_model": "Step Context Fixture",
+		"parent_type": "Process",
+		"shape_kind": "script_task",
+		"is_library": false,
+		"incoming": [{ "id": "UserTask_visit", "name": "Log visit", "type": "UserTask" }],
+		"outgoing": [{ "id": "UserTask_noform", "name": "Check result", "type": "UserTask" }]
+	},
+	"Tool_lookup": {
+		"element_id": "Tool_lookup",
+		"element_name": "Look up site",
+		"element_type": "ScriptTask",
+		"process_name": "Tools",
+		"process": "Visit Fixture",
+		"process_model": "Step Context Fixture",
+		"parent_type": "AdHocSubProcess",
+		"shape_kind": "agent_tool",
+		"is_library": false,
+		"incoming": [],
+		"outgoing": []
+	},
+	"Lib_helpers": {
+		"element_id": "Lib_helpers",
+		"element_name": "Helpers",
+		"element_type": "ScriptTask",
+		"process_name": "Libraries",
+		"process": "Visit Fixture",
+		"process_model": "Step Context Fixture",
+		"parent_type": "AdHocSubProcess",
+		"shape_kind": "script_task",
+		"is_library": true,
+		"incoming": [],
+		"outgoing": []
+	},
+	"UserTask_visit": {
+		"element_id": "UserTask_visit",
+		"element_name": "Log visit",
+		"element_type": "UserTask",
+		"process_name": "Visit approval",
+		"process": "Visit Fixture",
+		"process_model": "Step Context Fixture",
+		"parent_type": "Process",
+		"shape_kind": "script_task",
+		"is_library": false,
+		"incoming": [{ "id": "Start_1", "name": "Start", "type": "StartEvent" }],
+		"outgoing": [{ "id": "Task_total", "name": "Add up", "type": "ScriptTask" }]
+	},
+	"UserTask_noform": {
+		"element_id": "UserTask_noform",
+		"element_name": "Check result",
+		"element_type": "UserTask",
+		"process_name": "Visit approval",
+		"process": "Visit Fixture",
+		"process_model": "Step Context Fixture",
+		"parent_type": "Process",
+		"shape_kind": "script_task",
+		"is_library": false,
+		"incoming": [{ "id": "Task_total", "name": "Add up", "type": "ScriptTask" }],
+		"outgoing": [{ "id": "End_1", "name": "End", "type": "EndEvent" }]
+	}
+}

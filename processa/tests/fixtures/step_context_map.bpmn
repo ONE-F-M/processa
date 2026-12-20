@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" id="Definitions_1">
+  <bpmn:process id="Process_1" name="Visit approval" isExecutable="true">
+    <bpmn:startEvent id="Start_1" name="Start">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="UserTask_visit" name="Log visit" spiffworkflow:targetDoctype="Site Visit">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:scriptTask id="Task_total" name="Add up" spiffworkflow:serverScript="Fixture Total Script">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="UserTask_noform" name="Check result">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="End_1" name="End">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="UserTask_visit" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="UserTask_visit" targetRef="Task_total" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_total" targetRef="UserTask_noform" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="UserTask_noform" targetRef="End_1" />
+    <bpmn:adHocSubProcess id="Tools_1" name="Tools">
+      <bpmn:scriptTask id="Tool_lookup" name="Look up site" spiffworkflow:serverScript="Fixture Tool Script" />
+    </bpmn:adHocSubProcess>
+    <bpmn:adHocSubProcess id="Libraries_1" name="Libraries" spiffworkflow:scriptLibrary="true">
+      <bpmn:scriptTask id="Lib_helpers" name="Helpers" spiffworkflow:serverScript="Fixture Library Script" />
+    </bpmn:adHocSubProcess>
+  </bpmn:process>
+</bpmn:definitions>
