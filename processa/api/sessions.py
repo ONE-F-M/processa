@@ -213,7 +213,7 @@ def _top_level(where: str, params: dict) -> str:
 
 	A delegated run is shown under its ProsAlly conversation, never as a row of its own.
 	"""
-	parents = frappe.db.sql(
+	parents = frappe.db.sql(  # same listing filter as the page query, fixed fragments with bound values
 		f"SELECT DISTINCT c.parent_conversation {_LISTING_FROM}"
 		f" WHERE IFNULL(c.parent_conversation, '') != '' AND {where}",
 		params,

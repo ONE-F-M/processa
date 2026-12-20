@@ -280,14 +280,14 @@ def _replayed_events(metadata: dict) -> list:
 	if not isinstance(result, dict):
 		return []
 
-	from processa.ai_agent_conversations.agui.stream import _extension_events
+	from processa.ai_agent_conversations.agui.stream import extension_events
 
 	from processa.api.prosally_chat import card_key
 
 	states = metadata.get("card_states") or {}
 	seen = {}
 	events = []
-	for event in _extension_events(result):
+	for event in extension_events(result):
 		name = getattr(event, "name", "")
 		if not name:
 			continue

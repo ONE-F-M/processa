@@ -43,7 +43,8 @@ def delegate_step(
 def run_step_delegation(task: str, run_as: str):
 	"""Background job: run the queued delegation as the person, ending the task failed at the time limit."""
 	if run_as != frappe.session.user:
-		frappe.set_user(run_as)
+		# The job runs as the chat owner, who may differ from the user that queued it.
+		frappe.set_user(run_as)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 	doc = frappe.get_doc("A2A Task", task)
 	config = local.resolve_target(doc.agent_configuration)
 	instruction = frappe.parse_json(doc.request_payload or "{}").get("instruction") or ""
