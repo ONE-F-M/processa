@@ -43,9 +43,9 @@ PARAMS = {
 
 SCRIPT = '''# ProsAlly tool: delegate_step. Hands one step of the open map to Logix or Docu.
 from processa.a2a.step_jobs import delegate_step
-from processa.ai_agent_registry.definitions.prosally.helpers_step_context import build_step_context
 from processa.processa_engine.agent_runtime.turn_state import get_turn
 
+_steps = import_script("ProsAlly: Lib Step Context")
 _agent = (task_data.get("agent") or "").strip()
 _step_id = (task_data.get("step_id") or "").strip()
 _brief = (task_data.get("brief") or "").strip()
@@ -56,7 +56,7 @@ if not (_agent and _step_id and _brief and _map):
 else:
     _from = frappe.db.get_value("AI Agent Configuration", {"agent_id": "prosally_agent"}, "name")
     try:
-        delegate_step(context_docname, _agent, build_step_context(_map, _step_id), _brief, None, _from)
+        delegate_step(context_docname, _agent, _steps.build_step_context(_map, _step_id), _brief, None, _from)
         result["output"] = (
             "Handed step " + _step_id + " to " + _agent + ". Its work shows in this chat as it goes, "
             "with any proposal as a card. Tell the designer it is running and do not wait for it."

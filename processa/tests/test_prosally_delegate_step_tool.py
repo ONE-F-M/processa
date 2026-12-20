@@ -13,6 +13,7 @@ from processa.patches.v1_0.add_prosally_delegate_step_tool import (
 	SHAPE_ID,
 	with_shape,
 )
+from processa.tests.library import import_script
 
 COMPLETION = '<bpmn:completionCondition xsi:type="bpmn:tFormalExpression">True</bpmn:completionCondition>'
 MAP = f"""<bpmn:definitions>
@@ -40,6 +41,7 @@ def run_tool(task_data: dict, delegate=None, context=None, map_name: str = "My M
 		"result": result,
 		"task_data": task_data,
 		"context_docname": "CONV-1",
+		"import_script": import_script,
 	}
 	context_patch = (
 		{"side_effect": context} if isinstance(context, Exception) else {"return_value": context or CONTEXT}
@@ -48,9 +50,7 @@ def run_tool(task_data: dict, delegate=None, context=None, map_name: str = "My M
 		patch(
 			"processa.processa_engine.agent_runtime.turn_state.get_turn", return_value={"diagram_name": map_name}
 		),
-		patch(
-			"processa.ai_agent_registry.definitions.prosally.helpers_step_context.build_step_context", **context_patch
-		),
+		patch.object(import_script("ProsAlly: Lib Step Context"), "build_step_context", **context_patch),
 		patch("processa.a2a.step_jobs.delegate_step", delegate or (lambda *args: None)),
 	):
 		exec(SCRIPT, {}, scope)  # noqa: S102 - the tool script text is owned by this module
