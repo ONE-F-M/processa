@@ -49,7 +49,7 @@ def _add_progress_line(name: str, call: str, message: str) -> None:
 	indent = line[: len(line) - len(line.lstrip())]
 	lines.insert(hits[0], f'{indent}{IMPORT}\n{indent}{MARKER}"{message}")\n')
 	doc.script = "".join(lines)
-	doc.save(ignore_permissions=True)
+	doc.save(ignore_permissions=True)  # patch edits seeded scripts with no user session
 
 
 def _set_thinking_budget(name: str, budget: int) -> None:

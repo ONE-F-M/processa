@@ -94,9 +94,9 @@ PROPOSAL_EVENTS = ("onefm.script_diff", "onefm.doctype_schema")
 
 def proposals_in(reply: dict) -> list[dict]:
 	"""The editor's card events for what a reply proposes, in the shape its cards use."""
-	from processa.ai_agent_conversations.agui.stream import _extension_events
+	from processa.ai_agent_conversations.agui.stream import extension_events
 
-	events = ({"name": event.name, "value": event.value} for event in _extension_events(reply))
+	events = ({"name": event.name, "value": event.value} for event in extension_events(reply))
 	return [event for event in events if event["name"] in PROPOSAL_EVENTS]
 
 
