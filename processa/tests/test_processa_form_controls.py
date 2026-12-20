@@ -182,4 +182,4 @@ class TestFormActionsClientContract(FrappeTestCase):
 		# desks hold a cached copy under that URL. Going back to v=3 would be a
 		# value some browsers have already seen; v=4 has never been served.
 		hooks_py = (Path(frappe.get_app_path("processa")) / "hooks.py").read_text()
-		self.assertIn("bpmn_form_actions.js?v=4", hooks_py)
+		self.assertIn("bpmn_form_actions.js?v=7", hooks_py)
