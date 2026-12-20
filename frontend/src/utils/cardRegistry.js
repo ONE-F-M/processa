@@ -11,8 +11,19 @@ import DiagramPreviewCard from "@/components/Chat/Cards/DiagramPreviewCard/Diagr
 import DocTypeSchemaCard from "@/components/Chat/Cards/DocTypeSchemaCard/DocTypeSchemaCard.vue";
 import LuCrusherResultCard from "@/components/Chat/Cards/LuCrusherResultCard/LuCrusherResultCard.vue";
 import ProposalCard from "@/components/Chat/Cards/ProposalCard/ProposalCard.vue";
+import ProsAllyFieldCard from "@/components/ProsAlly/ProsAllyFieldCard/ProsAllyFieldCard.vue";
+import ProsAllyFormCard from "@/components/ProsAlly/ProsAllyFormCard/ProsAllyFormCard.vue";
+import ProsAllyScriptCard from "@/components/ProsAlly/ProsAllyScriptCard/ProsAllyScriptCard.vue";
 import ScriptDiffCard from "@/components/Chat/Cards/ScriptDiffCard/ScriptDiffCard.vue";
 import TestCaseCard from "@/components/Chat/Cards/TestCaseCard/TestCaseCard.vue";
+
+// The ProsAlly chat shows what Logix and Docu propose with Apply, Correct and Reject.
+export const prosAllyCardRegistry = {
+	"onefm.bpmn_preview": DiagramPreviewCard,
+	"onefm.script_diff": ProsAllyScriptCard,
+	"onefm.doctype_schema": ProsAllyFormCard,
+	"onefm.field_changes": ProsAllyFieldCard,
+};
 
 export const cardRegistry = {
 	"onefm.proposed_config": ProposalCard,

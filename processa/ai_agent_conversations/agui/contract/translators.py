@@ -36,6 +36,7 @@ def _script_diff(result: dict):
 				**({"diff": result["diff"]} if result.get("diff") else {}),
 				**({"apply_target": result["apply_target"]} if result.get("apply_target") else {}),
 				**({"suggested_name": result["suggested_name"]} if result.get("suggested_name") else {}),
+				**({"step_id": result["step_id"]} if result.get("step_id") else {}),
 			},
 		)
 
@@ -106,6 +107,22 @@ def _doctype_schema(result: dict):
 				**({"exists": bool(result["exists"])} if "exists" in result else {}),
 				**({"custom": bool(result["custom"])} if "custom" in result else {}),
 				**({"base_modified": result["base_modified"]} if result.get("base_modified") else {}),
+				**({"step_id": result["step_id"]} if result.get("step_id") else {}),
+			},
+		)
+
+
+@register_extension_translator
+def _field_changes(result: dict):
+	"""Docu: property changes to existing fields of one DocType."""
+	if result.get("field_changes") and result.get("doctype"):
+		yield CustomEvent(
+			name="onefm.field_changes",
+			value={
+				"doctype": result["doctype"],
+				"changes": result["field_changes"],
+				**({"step_id": result["step_id"]} if result.get("step_id") else {}),
+				**({"summary": result["response"]} if result.get("response") else {}),
 			},
 		)
 

@@ -90,7 +90,7 @@ def _choice_translator(result: dict):
 		)
 
 
-def _extension_events(result: dict):
+def extension_events(result: dict):
 	for fn in list(_EXTENSION_TRANSLATORS):
 		try:
 			yield from fn(result) or []
@@ -344,6 +344,8 @@ def agent_event_stream(
 				if handover.get("text_streamed") and isinstance(result, dict):
 					result["text_streamed"] = True
 					result["streamed_text"] = handover.get("streamed_text") or ""
+				if handover.get("tools_streamed") and isinstance(result, dict):
+					result["tools_streamed"] = True
 
 		if result is not None and not result.get("streaming"):
 			shaper = _REPLY_SHAPERS.get(agent_id)
@@ -376,7 +378,7 @@ def agent_event_stream(
 			# error — the user saw a failed request rather than an answer. An
 			# empty reply is a thing that happens (a failed AI task leaves the
 			# output variable blank), so it is reported, not raised.
-			extensions = list(_extension_events(result))
+			extensions = list(extension_events(result))
 			tool_calls = _tool_calls_from_result(result)
 			if not text and not extensions and not tool_calls:
 				text = _(
@@ -403,7 +405,7 @@ def agent_event_stream(
 			# does. The buffered runner already finished every call before
 			# this reply reached the stream, so start/end are emitted back to
 			# back rather than bracketing a live wait.
-			for call in tool_calls:
+			for call in [] if result.get("tools_streamed") else tool_calls:
 				tool_call_id = str((call or {}).get("id") or uuid.uuid4())
 				tool_name = (call or {}).get("name") or ""
 				yield encoder.encode(
@@ -588,6 +590,8 @@ def _relay_child_stream(
 			continue
 		if event_type == "RUN_ERROR":
 			raise Exception(event.get("message", "Unknown agent error"))
+		if event_type in ("TOOL_CALL_START", "TOOL_CALL_END") and state is not None:
+			state["tools_streamed"] = True
 		if event_type == "TOOL_CALL_START" and state is not None and state.get("text_streamed"):
 			# Text before a tool call is the agent talking to itself. Close it so
 			# the words after the tool open a fresh reply, and forget it so the

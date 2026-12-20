@@ -49,12 +49,15 @@ def stream_agent_turn(
 
 	parsed_context = frappe.parse_json(context) if context else {}
 
+	if conversation and _closed_on_diagram(conversation, agent_id):
+		conversation = ""
 	if not conversation:
 		from processa.ai_agent_conversations.chat_persistence import create_agent_conversation
 
 		conversation = create_agent_conversation(
 			agent_id, title=(message or _("New chat"))[:140], user=frappe.session.user
 		)
+		_link_to_diagram(conversation, agent_id, parsed_context)
 		# EventSource turns are separate GET requests; commit so the next
 		# turn (and any parallel reader) sees the conversation immediately.
 		frappe.db.commit()
@@ -66,6 +69,25 @@ def stream_agent_turn(
 		mimetype="text/event-stream",
 		headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
 	)
+
+
+def _closed_on_diagram(conversation: str, agent_id: str) -> bool:
+	"""True for a ProsAlly conversation that has ended on a diagram: the next message starts a new one."""
+	from processa.api.prosally_chat import PROSALLY_AGENT
+
+	row = frappe.db.get_value("Chat Conversation", conversation, ["status", "diagram_name", "owner"], as_dict=True)
+	return bool(
+		row and agent_id == PROSALLY_AGENT and row.diagram_name and row.status == "Closed" and row.owner == frappe.session.user
+	)
+
+
+def _link_to_diagram(conversation: str, agent_id: str, context: dict) -> None:
+	"""Record the process and diagram a ProsAlly conversation belongs to so the chat can be reopened."""
+	from processa.api.prosally_chat import PROSALLY_AGENT
+
+	process, diagram = context.get("process_name"), context.get("diagram_name")
+	if agent_id == PROSALLY_AGENT and process and diagram:
+		frappe.db.set_value("Chat Conversation", conversation, {"process_name": process, "diagram_name": diagram})
 
 
 @frappe.whitelist()
@@ -143,20 +165,43 @@ def conversation_history(conversation: str, limit: int = 30, before: str = None)
 	``before`` pages backwards: pass the oldest message already on screen and
 	the previous page comes back. A page shorter than ``limit`` is the end.
 	"""
-	from frappe.utils import cint
+	from frappe.utils import cint, get_datetime
 
+	from processa.api.prosally_chat import conversation_chain, work_entries
 	from processa.ai_agent_conversations.chat_persistence import load_history
 
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Authentication required"))
+	if frappe.db.get_value("Chat Conversation", conversation, "owner") != frappe.session.user:
+		return []
 
-	messages = load_history(conversation, limit=min(cint(limit) or 30, 100), before=before)
-	notes = _working_notes(conversation, messages)
+	chain = conversation_chain(conversation)
+	messages = load_history(conversation, limit=min(cint(limit) or 30, 100), before=before, chain=chain)
+	notes = _chain_notes(chain, messages)
 	for message in messages:
 		metadata = message.pop("metadata", None) or {}
 		message["events"] = _replayed_events(metadata) if message["role"] == "assistant" else []
 		message["notes"] = notes.get(message["message"], [])
-	return messages
+	if not messages:
+		return messages
+	end = frappe.db.get_value("Chat Message", before, "creation") if before else None
+	work = work_entries(chain, messages[0]["timestamp"], end)
+	return sorted(messages + work, key=lambda entry: get_datetime(entry["timestamp"]))
+
+
+def _chain_notes(chain: list, messages: list) -> dict:
+	"""Working notes for each conversation of the chain, from the replies it holds."""
+	owner = {
+		row.name: row.conversation
+		for row in frappe.get_all(
+			"Chat Message", filters={"name": ["in", [m["message"] for m in messages]]}, fields=["name", "conversation"]
+		)
+	}
+	notes = {}
+	for conversation in chain:
+		held = [m for m in messages if owner.get(m["message"]) == conversation]
+		notes.update(_working_notes(conversation, held))
+	return notes
 
 
 def _working_notes(conversation: str, messages: list) -> dict:
@@ -235,14 +280,25 @@ def _replayed_events(metadata: dict) -> list:
 	if not isinstance(result, dict):
 		return []
 
-	from processa.ai_agent_conversations.agui.stream import _extension_events
+	from processa.ai_agent_conversations.agui.stream import extension_events
 
+	from processa.api.prosally_chat import card_key
+
+	states = metadata.get("card_states") or {}
+	seen = {}
 	events = []
-	for event in _extension_events(result):
+	for event in extension_events(result):
 		name = getattr(event, "name", "")
 		if not name:
 			continue
-		events.append({"name": name, "value": getattr(event, "value", None) or {}})
+		ordinal = seen[name] = seen.get(name, -1) + 1
+		events.append(
+			{
+				"name": name,
+				"value": getattr(event, "value", None) or {},
+				"state": states.get(card_key(name, ordinal), ""),
+			}
+		)
 	return events
 
 
