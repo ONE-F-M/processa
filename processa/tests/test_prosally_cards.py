@@ -95,6 +95,8 @@ class TestProsAllyCards(FrappeTestCase):
 		self.assertEqual(out, {"task": "A2A-NEW"})
 		parent, agent, step, brief = delegate.call_args.args[:4]
 		self.assertEqual((parent, agent, step, brief), (self.chat, "logix_agent", STEP, "use the manager"))
+		prosally = frappe.db.get_value("AI Agent Configuration", {"agent_id": "prosally_agent"}, "name")
+		self.assertEqual(delegate.call_args.args[5], prosally)
 		self.assertEqual(self.entry()["proposals"][0]["state"], "correct")
 		texts = frappe.get_all("Chat Message", filters={"conversation": self.chat}, pluck="text")
 		self.assertIn("Script change: use the manager", texts)

@@ -30,9 +30,8 @@ def correct_card(task: str, name: str, ordinal: int, text: str, label: str = "")
 	payload = frappe.parse_json(doc.request_payload or "{}")
 	parent = payload["parent_conversation"]
 	agent = frappe.db.get_value("AI Agent Configuration", doc.agent_configuration, "agent_id")
-	correction = delegate_step(
-		parent, agent, payload.get("context") or {}, text, payload.get("files"), PROSALLY_AGENT
-	)
+	prosally = frappe.db.get_value("AI Agent Configuration", {"agent_id": PROSALLY_AGENT}, "name")
+	correction = delegate_step(parent, agent, payload.get("context") or {}, text, payload.get("files"), prosally)
 	save_user_message(parent, f"{label}: {text}" if label else text)
 	_save_state(doc, name, cint(ordinal), "correct")
 	return {"task": correction.name}
