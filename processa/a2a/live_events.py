@@ -48,7 +48,8 @@ def delegated_events(task, owner: str, agent: str, step: dict, brief: str, conve
 		"""Keep the saved log within a second of the live one so a reopened chat sees the steps so far."""
 		if time.monotonic() - saved_at[0] >= LOG_SAVE_SECONDS:
 			task.db_set("event_log", json.dumps(log, default=str), update_modified=False)
-			frappe.db.commit()
+			# Background job: commit so a reopened chat reads the steps so far.
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 			saved_at[0] = time.monotonic()
 
 	def sink(event: dict) -> None:
