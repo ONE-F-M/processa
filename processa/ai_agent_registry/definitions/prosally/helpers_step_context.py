@@ -6,11 +6,11 @@ from xml.etree import ElementTree as ET
 import frappe
 from frappe import _
 
-from processa.ai_agent_registry.definitions.logix.helpers import SERVER_SCRIPT_ATTR
 from processa.ai_agent_registry.definitions.prosally.helpers import NS
 from processa.ai_agent_registry.definitions.prosally.tools_subprocess import is_libraries_box
 
 BPMN = "{" + NS["bpmn"] + "}"
+SERVER_SCRIPT_ATTR = "{" + NS["spiffworkflow"] + "}serverScript"
 TARGET_DOCTYPE_ATTR = "{" + NS["spiffworkflow"] + "}targetDoctype"
 
 

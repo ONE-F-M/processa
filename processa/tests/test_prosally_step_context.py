@@ -7,7 +7,7 @@ from pathlib import Path
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally.step_context import build_step_context
+from processa.ai_agent_registry.definitions.prosally.helpers_step_context import build_step_context
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MODEL_TITLE = "Step Context Fixture"
