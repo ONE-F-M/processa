@@ -55,11 +55,7 @@ SPLIT_MODULES = {
 			"shared.helpers",
 			"prosally.helpers",
 			"prosally.tools_prompts",
-			"prosally.tools_properties",
 			"prosally.tools_subprocess",
-			"prosally.tools_replies",
-			"prosally.tools_lint",
-			"prosally.tools_review",
 		)
 	),
 	"processa.agents.logix_debug": (f"{DEFINITIONS}.logix.helpers", f"{DEFINITIONS}.logix.tools"),
