@@ -7,9 +7,10 @@ from pathlib import Path
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally.helpers_step_context import build_step_context
+from processa.tests.library import import_script
 
 FIXTURES = Path(__file__).parent / "fixtures"
+LIBRARY = "ProsAlly: Lib Step Context"
 MODEL_TITLE = "Step Context Fixture"
 PROCESS = "Visit Fixture"
 
@@ -40,7 +41,7 @@ class TestBuildStepContext(FrappeTestCase):
 		cls.model = make_fixture_model().name
 
 	def context(self, element_id):
-		return build_step_context(self.model, element_id)
+		return import_script(LIBRARY).build_step_context(self.model, element_id)
 
 	def test_a_script_task_has_the_editor_context_and_its_linked_script(self):
 		context = self.context("Task_total")
@@ -84,5 +85,5 @@ class TestBuildStepContext(FrappeTestCase):
 
 	def test_a_process_model_that_does_not_exist_is_named_in_the_error(self):
 		with self.assertRaises(frappe.ValidationError) as caught:
-			build_step_context("No Such Model", "Task_total")
+			import_script(LIBRARY).build_step_context("No Such Model", "Task_total")
 		self.assertIn("No Such Model", str(caught.exception))
