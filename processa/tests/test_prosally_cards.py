@@ -99,6 +99,17 @@ class TestProsAllyCards(FrappeTestCase):
 		texts = frappe.get_all("Chat Message", filters={"conversation": self.chat}, pluck="text")
 		self.assertIn("Script change: use the manager", texts)
 
+	def test_a_correction_that_cannot_be_delegated_leaves_the_chat_and_the_card_alone(self):
+		if not self.agent_configuration:
+			self.skipTest("no Logix agent on this site")
+		frappe.set_user(USER_A)
+		with patch("processa.api.prosally_cards.delegate_step", side_effect=frappe.ValidationError("refused")):
+			with self.assertRaises(frappe.ValidationError):
+				correct_card(self.task.name, "onefm.script_diff", 0, "use the manager", "Script change")
+		self.assertEqual(self.entry()["proposals"][0]["state"], "")
+		texts = frappe.get_all("Chat Message", filters={"conversation": self.chat}, pluck="text")
+		self.assertNotIn("Script change: use the manager", texts)
+
 	def test_a_correction_needs_text(self):
 		frappe.set_user(USER_A)
 		with self.assertRaises(frappe.ValidationError):

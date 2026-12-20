@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Acting on the cards a delegated step proposes in the ProsAlly chat: saved state, correction and field changes."""
+"""Acting on the cards a delegated step proposes in the ProsAlly chat: state, correction, field changes."""
 
 import frappe
 from frappe import _
@@ -30,8 +30,10 @@ def correct_card(task: str, name: str, ordinal: int, text: str, label: str = "")
 	payload = frappe.parse_json(doc.request_payload or "{}")
 	parent = payload["parent_conversation"]
 	agent = frappe.db.get_value("AI Agent Configuration", doc.agent_configuration, "agent_id")
+	correction = delegate_step(
+		parent, agent, payload.get("context") or {}, text, payload.get("files"), PROSALLY_AGENT
+	)
 	save_user_message(parent, f"{label}: {text}" if label else text)
-	correction = delegate_step(parent, agent, payload.get("context") or {}, text, payload.get("files"), PROSALLY_AGENT)
 	_save_state(doc, name, cint(ordinal), "correct")
 	return {"task": correction.name}
 
