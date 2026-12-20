@@ -1,13 +1,10 @@
 # Copyright (c) 2026, one-fm and contributors
-"""The ProsAlly Libraries box gets 'ProsAlly: Lib Step Context', the step context built from a saved map.
+"""The 'ProsAlly: Lib Step Context' library script exists; its task is drawn on the canvas, not by this patch."""
 
-A site without the ProsAlly map is left alone, and a second run changes nothing.
-"""
-
-from processa.patches.v1_0 import prosally_replies_move_to_library
+from processa.patches.v1_0.logix_helpers_move_to_libraries import DATA, _ensure_library
 
 LIBRARY = "ProsAlly: Lib Step Context"
 
 
 def execute():
-	prosally_replies_move_to_library.execute(LIBRARY, "prosally_lib_step_context.py", (), "")
+	_ensure_library(LIBRARY, (DATA / "prosally_lib_step_context.py").read_text())
