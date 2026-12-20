@@ -10,6 +10,7 @@ DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
 DOCS_SCOPE = "https://www.googleapis.com/auth/documents"
 SLIDES_SCOPE = "https://www.googleapis.com/auth/presentations"
 SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets"
+GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
 DEFAULT_SCOPES = [DRIVE_SCOPE, DOCS_SCOPE, SLIDES_SCOPE, SHEETS_SCOPE]
 
 
@@ -77,16 +78,24 @@ def load_service_account_info(connector_id=None):
 		) from e
 
 
-def get_credentials(scopes=None, connector_id=None):
+def get_credentials(scopes=None, connector_id=None, subject=None):
 	from google.oauth2 import service_account
 
-	return service_account.Credentials.from_service_account_info(
+	credentials = service_account.Credentials.from_service_account_info(
 		load_service_account_info(connector_id), scopes=scopes or DEFAULT_SCOPES
 	)
+	if subject:
+		return credentials.with_subject(subject)
+	return credentials
 
 
-def get_service(api, version, scopes=None, connector_id=None):
-	"""Build a googleapiclient service, such as get_service("docs", "v1"), with the connector's own credential."""
+def get_service(api, version, scopes=None, connector_id=None, subject=None):
+	"""Build a googleapiclient service, such as get_service("docs", "v1"), with the connector's own credential.
+
+	A subject makes the service act as that user through domain-wide delegation.
+	"""
 	from googleapiclient.discovery import build
 
-	return build(api, version, credentials=get_credentials(scopes, connector_id), cache_discovery=False)
+	return build(
+		api, version, credentials=get_credentials(scopes, connector_id, subject), cache_discovery=False
+	)
