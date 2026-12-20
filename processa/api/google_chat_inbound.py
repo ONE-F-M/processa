@@ -6,8 +6,7 @@ from frappe import _
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 
-CHAT_ISSUER = "chat@system.gserviceaccount.com"
-CHAT_CERTS_URL = "https://www.googleapis.com/service_accounts/v1/metadata/x509/" + CHAT_ISSUER
+ADDON_SERVICE_ACCOUNT_SUFFIX = "@gcp-sa-gsuiteaddons.iam.gserviceaccount.com"
 HANDLER_PATH = "/api/method/processa.api.google_chat_inbound.handle_event"
 GATEWAY_USER = "google-chat-gateway@processa.local"
 INTAKE_MESSAGE = "GoogleChat_Message_Action"
@@ -33,15 +32,16 @@ def authenticate_chat_call() -> None:
 
 def start_intake(event: dict) -> dict:
 	"""Start the intake map as the sender's user; the map applies every other rule."""
-	if event.get("type") != "MESSAGE":
+	chat = event.get("chat") or {}
+	message = (chat.get("messagePayload") or {}).get("message")
+	if not message:
 		return {}
 
-	message = event.get("message") or {}
 	sender = message.get("sender") or {}
-	space = event.get("space") or message.get("space") or {}
-	user = user_for_email(sender.get("email"))
+	space = message.get("space") or {}
+	user = user_for_email(sender.get("email") or (chat.get("user") or {}).get("email"))
 	if not user:
-		return {"text": _("You do not have access to this agent.")}
+		return chat_reply(_("You do not have access to this agent."))
 
 	payload = {
 		"sender": user,
@@ -53,11 +53,16 @@ def start_intake(event: dict) -> dict:
 	from processa.processa_engine.instances.starting import trigger_process_by_message
 
 	trigger_process_by_message(INTAKE_MESSAGE, frappe.as_json(payload), "User", user, run_as_user=user)
-	return {"text": _("Received.")}
+	return chat_reply(_("Received."))
+
+
+def chat_reply(text: str) -> dict:
+	"""A plain text message in the shape a Workspace add-on returns to Chat."""
+	return {"hostAppDataAction": {"chatDataAction": {"createMessageAction": {"message": {"text": text}}}}}
 
 
 def verify_token(authorization: str | None) -> dict:
-	"""Check the bearer token Google signs for this project; any failure is a refusal."""
+	"""Check the ID token a Workspace add-on call carries: Google-signed, for our URL, from an add-on account."""
 	audience = frappe.db.get_single_value("Processa Settings", "google_chat_audience")
 	if not audience:
 		frappe.throw(_("Google Chat is not configured."), frappe.PermissionError)
@@ -67,13 +72,12 @@ def verify_token(authorization: str | None) -> dict:
 		frappe.throw(_("Missing Google Chat token."), frappe.PermissionError)
 
 	try:
-		claims = id_token.verify_token(
-			token, google_requests.Request(), audience=audience, certs_url=CHAT_CERTS_URL
-		)
+		claims = id_token.verify_oauth2_token(token, google_requests.Request(), audience=audience)
 	except ValueError as e:
 		raise frappe.PermissionError(_("Invalid Google Chat token.")) from e
 
-	if claims.get("iss") != CHAT_ISSUER:
+	email = claims.get("email") or ""
+	if not claims.get("email_verified") or not email.endswith(ADDON_SERVICE_ACCOUNT_SUFFIX):
 		frappe.throw(_("Token was not issued by Google Chat."), frappe.PermissionError)
 	return claims
 
