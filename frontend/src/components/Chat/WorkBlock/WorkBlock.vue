@@ -7,7 +7,7 @@
 			type="button"
 			class="wb-head"
 			:aria-expanded="!block.collapsed"
-			@click="block.collapsed = !block.collapsed"
+			@click="emit('toggle')"
 		>
 			<span class="wb-avatar">{{ initials }}</span>
 			<span class="wb-title">{{ block.title }}</span>
@@ -74,6 +74,7 @@ import WorkBlockStep from "../WorkBlockStep/WorkBlockStep.vue";
 const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s;
 
 const props = defineProps({ block: { type: Object, required: true } });
+const emit = defineEmits(["toggle"]);
 
 const now = ref(Date.now());
 let timer = null;
