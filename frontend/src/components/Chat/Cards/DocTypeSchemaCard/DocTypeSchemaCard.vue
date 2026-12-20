@@ -1,10 +1,19 @@
 <template>
 	<CardShell :title="title" :done="done || !!doneAction" :done-text="doneText">
 		<FieldList :fields="fields" />
+		<slot name="extra" />
 		<template #actions>
-			<ActionButton v-if="canApply" label="Apply to builder" kind="solid" :disabled="busy || done"
-				@press="$emit('action', 'apply-schema', value)" />
-			<ActionButton label="Discard" kind="ghost" :disabled="busy || done" @press="$emit('action', 'dismiss')" />
+			<template v-if="review">
+				<ActionButton v-if="canApply" label="Apply" kind="solid" :disabled="busy || done || applyDisabled"
+					@press="$emit('action', 'apply-schema', value)" />
+				<ActionButton label="Correct" kind="subtle" :disabled="busy || done" @press="$emit('correct')" />
+				<ActionButton label="Reject" kind="ghost" :disabled="busy || done" @press="$emit('action', 'reject')" />
+			</template>
+			<template v-else>
+				<ActionButton v-if="canApply" label="Apply to builder" kind="solid" :disabled="busy || done"
+					@press="$emit('action', 'apply-schema', value)" />
+				<ActionButton label="Discard" kind="ghost" :disabled="busy || done" @press="$emit('action', 'dismiss')" />
+			</template>
 		</template>
 		<!-- Fields and the raw doctype_ir JSON, stacked so both show at once. -->
 		<template #expanded>
@@ -23,6 +32,7 @@
 // DocTypeSchemaCard = CardShell[FieldList, Actions].
 // Renders onefm.doctype_schema; the host's loadIr() applies the IR.
 import { computed } from "vue";
+import { reviewDoneText } from "@/utils/reviewCards";
 import ActionButton from "../../Primitives/ActionButton/ActionButton.vue";
 import CardShell from "../../Primitives/CardShell/CardShell.vue";
 import FieldList from "../../Primitives/FieldList/FieldList.vue";
@@ -38,12 +48,18 @@ const props = defineProps({
 	artifactType: { type: String, default: "" },
 	// Apply-capability handshake: false = no schema builder here, preview only.
 	canApply: { type: Boolean, default: true },
+	// A proposal the person reviews: Apply, Correct or Reject; Apply waits until applyDisabled clears.
+	review: { type: Boolean, default: false },
+	applyDisabled: { type: Boolean, default: false },
 });
-const doneText = computed(() => ({ "apply-schema": "Applied — builder updated", dismiss: "Discarded — nothing was changed" })[props.doneAction] || (props.done ? "Done" : ""));
-defineEmits(["action"]);
+const doneText = computed(() => {
+	if (props.review) return reviewDoneText(props.doneAction) || (props.done ? "Done" : "");
+	return ({ "apply-schema": "Applied — builder updated", dismiss: "Discarded — nothing was changed" })[props.doneAction] || (props.done ? "Done" : "");
+});
+defineEmits(["action", "correct"]);
 const fields = computed(() => (props.value.doctype_ir || {}).fields || []);
 const title = computed(() => {
-	const name = (props.value.doctype_ir || {}).name;
+	const name = (props.value.doctype_ir || {}).doctype_name || (props.value.doctype_ir || {}).name;
 	return `Proposed fields${name ? ` — ${name}` : ""}`;
 });
 </script>

@@ -2,14 +2,16 @@
 	<div class="pa-wrap">
 		<AgentChatPanel
 			ref="chat"
+			v-if="ready"
 			agent-id="prosally_agent"
+			:conversation="conversation"
 			variant="docked"
 			layout="conversation"
-			:apply-targets="['apply-diagram']"
+			:apply-targets="['apply-diagram', 'apply-script', 'apply-schema', 'apply-field-changes']"
 			:context="turnContext"
 			:context-provider="withCanvasXml"
 			:host-context-line="hostContextLine"
-			:cards="cardRegistry"
+			:cards="prosAllyCardRegistry"
 			@choice="onChoice"
 			@turn-sent="confirmedAction = ''"
 			@turn-complete="confirmedAction = ''"
@@ -38,9 +40,11 @@
 // Greeting and composer placeholder come from the prosally_agent
 // configuration; the process-specific line rides as
 // host-context, exactly as the old hardcoded greeting composed it.
-import { computed, ref } from "vue";
+import { computed, provide, ref } from "vue";
 import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
-import { cardRegistry } from "@/utils/cardRegistry";
+import { CARD_HOST, useProsAllyCards } from "@/composables/ProsAlly/useProsAllyCards";
+import { useResumedConversation } from "@/composables/useResumedConversation";
+import { prosAllyCardRegistry } from "@/utils/cardRegistry";
 
 const props = defineProps({
 	processName: { type: String, default: "" },
@@ -48,9 +52,22 @@ const props = defineProps({
 	getCanvasXml: { type: Function, default: null },
 	getScopeId: { type: Function, default: null },
 	getLintIssues: { type: Function, default: null },
+	linkScript: { type: Function, default: () => false },
 });
 
+const cards = useProsAllyCards({
+	process: () => props.processName,
+	getCanvasXml: () => props.getCanvasXml?.(),
+	linkScript: (stepId, scriptName) => props.linkScript(stepId, scriptName),
+});
+provide(CARD_HOST, cards.host);
+
 const emit = defineEmits(["close", "bpmn-generated"]);
+
+const { conversation, ready } = useResumedConversation({
+	processName: () => props.processName,
+	diagramName: () => props.diagramName,
+});
 
 const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s;
 
@@ -98,8 +115,10 @@ function onChoice({ option, actionIntent }) {
 	confirmedAction.value = option.toLowerCase().startsWith("yes") ? actionIntent : "";
 }
 
-function onCardAction({ name, action, value, confirm, fail }) {
-	if (name !== "onefm.bpmn_preview" || action !== "apply-diagram") return;
+function onCardAction(event) {
+	const { name, action, value, confirm, fail } = event;
+	if (name !== "onefm.bpmn_preview") return cards.onCardAction(event);
+	if (action !== "apply-diagram") return;
 	if (!value.bpmn_xml) {
 		fail("The proposed diagram was empty, so nothing was applied.");
 		return;

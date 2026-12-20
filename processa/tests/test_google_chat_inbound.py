@@ -29,11 +29,16 @@ def make_user(email, roles, enabled=1):
 
 
 def chat_event(email, space_type="DM", sender_type="HUMAN", text="hello"):
-	return {
-		"type": "MESSAGE",
+	message = {
+		"text": text,
+		"sender": {"email": email, "type": sender_type},
 		"space": {"name": "spaces/AAAA", "type": space_type},
-		"message": {"text": text, "sender": {"email": email, "type": sender_type}},
 	}
+	return {"chat": {"messagePayload": {"message": message}}}
+
+
+def reply_text(reply):
+	return reply["hostAppDataAction"]["chatDataAction"]["createMessageAction"]["message"]["text"]
 
 
 class TestGoogleChatInbound(FrappeTestCase):
@@ -65,14 +70,24 @@ class TestGoogleChatInbound(FrappeTestCase):
 			inbound.verify_token("Bearer token")
 
 	def test_token_google_rejects_is_refused(self):
-		with patch.object(inbound.id_token, "verify_token", side_effect=ValueError("bad signature")):
+		with patch.object(inbound.id_token, "verify_oauth2_token", side_effect=ValueError("bad signature")):
 			with self.assertRaises(frappe.PermissionError):
 				inbound.verify_token("Bearer token")
 
-	def test_token_from_another_issuer_is_refused(self):
-		with patch.object(inbound.id_token, "verify_token", return_value={"iss": "someone@else.com"}):
-			with self.assertRaises(frappe.PermissionError):
-				inbound.verify_token("Bearer token")
+	def test_token_from_another_account_is_refused(self):
+		for claims in (
+			{"email": "someone@else.com", "email_verified": True},
+			{"email": "service-1" + inbound.ADDON_SERVICE_ACCOUNT_SUFFIX, "email_verified": False},
+		):
+			with patch.object(inbound.id_token, "verify_oauth2_token", return_value=claims):
+				with self.assertRaises(frappe.PermissionError):
+					inbound.verify_token("Bearer token")
+
+	def test_add_on_token_for_our_url_is_accepted(self):
+		claims = {"email": "service-1" + inbound.ADDON_SERVICE_ACCOUNT_SUFFIX, "email_verified": True}
+		with patch.object(inbound.id_token, "verify_oauth2_token", return_value=claims) as verify:
+			self.assertEqual(inbound.verify_token("Bearer token"), claims)
+		self.assertEqual(verify.call_args.kwargs["audience"], AUDIENCE)
 
 	def test_hook_ignores_other_paths(self):
 		with patch.object(inbound.frappe, "request", SimpleNamespace(path="/api/method/ping", headers={})):
@@ -84,7 +99,7 @@ class TestGoogleChatInbound(FrappeTestCase):
 	def test_hook_refuses_a_bad_token_on_the_handler_path(self):
 		request = SimpleNamespace(path=inbound.HANDLER_PATH, headers={"Authorization": "Bearer token"})
 		with patch.object(inbound.frappe, "request", request), patch.object(
-			inbound.id_token, "verify_token", side_effect=ValueError("bad")
+			inbound.id_token, "verify_oauth2_token", side_effect=ValueError("bad")
 		):
 			with self.assertRaises(frappe.PermissionError):
 				inbound.authenticate_chat_call()
@@ -123,13 +138,13 @@ class TestGoogleChatInbound(FrappeTestCase):
 		self.assertEqual(trigger.call_args.kwargs, {"run_as_user": INSIDER})
 		self.assertEqual(frappe.parse_json(payload)["text"], "status of ONB-1")
 		self.assertEqual(frappe.parse_json(payload)["space"], "spaces/AAAA")
-		self.assertEqual(reply, {"text": "Received."})
+		self.assertEqual(reply_text(reply), "Received.")
 
 	def test_unknown_email_is_refused_and_no_user_is_created(self):
 		with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
 			reply = inbound.start_intake(chat_event("nobody-here@example.com"))
 		trigger.assert_not_called()
-		self.assertIn("do not have access", reply["text"])
+		self.assertIn("do not have access", reply_text(reply))
 		self.assertFalse(frappe.db.exists("User", "nobody-here@example.com"))
 
 	def test_disabled_user_is_refused(self):
@@ -143,6 +158,6 @@ class TestGoogleChatInbound(FrappeTestCase):
 
 	def test_events_that_are_not_messages_start_nothing(self):
 		with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
-			reply = inbound.start_intake({"type": "ADDED_TO_SPACE"})
+			reply = inbound.start_intake({"chat": {"addedToSpacePayload": {}}})
 		trigger.assert_not_called()
 		self.assertEqual(reply, {})

@@ -11,7 +11,12 @@
   "status",
   "last_message",
   "last_updated",
-  "is_eval"
+  "is_eval",
+  "parent_conversation",
+  "step_element_id",
+  "step_element_name",
+  "process_name",
+  "diagram_name"
  ],
  "fields": [
   {
@@ -62,6 +67,45 @@
    "fieldtype": "Check",
    "label": "Eval Conversation",
    "read_only": 1
+  },
+  {
+   "description": "The ProsAlly conversation that delegated this run.",
+   "fieldname": "parent_conversation",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Parent Conversation",
+   "options": "Chat Conversation",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "step_element_id",
+   "fieldtype": "Data",
+   "label": "Step Element Id",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "step_element_name",
+   "fieldtype": "Data",
+   "label": "Step Element Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "process_name",
+   "fieldtype": "Data",
+   "label": "Process",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The process whose diagram this ProsAlly conversation belongs to."
+  },
+  {
+   "fieldname": "diagram_name",
+   "fieldtype": "Data",
+   "label": "Diagram",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The diagram this ProsAlly conversation belongs to; with its owner it finds the chat to reopen."
   }
  ],
  "grid_page_length": 50,
