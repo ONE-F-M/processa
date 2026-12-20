@@ -653,6 +653,7 @@ def _run_server_script(instance, script_name: str, task, bpmn_id: str, shape_con
 	# when a tool runs inline inside a web request. So the sid and data are put
 	# back in the finally, and the switch is skipped entirely when we are already
 	# the right user.
+	from processa.a2a import task_store
 	from processa.ai_agent_security import identity
 
 	agent = getattr(instance, "_a2a_delegating_agent", None)
@@ -663,9 +664,15 @@ def _run_server_script(instance, script_name: str, task, bpmn_id: str, shape_con
 	saved_ignore = frappe.flags.ignore_permissions
 	saved_in_script = frappe.flags.in_processa_script
 	saved_requester = frappe.flags.get("requesting_user")
+	saved_propose_only = frappe.flags.get("a2a_propose_only")
 	need_switch = bool(agent_user) and agent_user != original_user
 	try:
 		frappe.flags.in_processa_script = True
+		# set from the data, never from the caller: a delegated chat turn may only propose
+		in_chat = getattr(instance, "context_doctype", None) == "Chat Conversation"
+		frappe.flags.a2a_propose_only = in_chat and task_store.is_delegated_conversation(
+			getattr(instance, "context_docname", None)
+		)
 		# the person who started the chat, so a script can check their rights rather than the agent's
 		frappe.flags.requesting_user = getattr(instance, "initiated_by", None) or original_user
 		if need_switch:
@@ -693,6 +700,7 @@ def _run_server_script(instance, script_name: str, task, bpmn_id: str, shape_con
 		frappe.flags.ignore_permissions = saved_ignore
 		frappe.flags.in_processa_script = saved_in_script
 		frappe.flags.requesting_user = saved_requester
+		frappe.flags.a2a_propose_only = saved_propose_only
 
 	if isinstance(result_dict, dict) and result_dict:
 		task.data.update(result_dict)
