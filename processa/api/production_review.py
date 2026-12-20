@@ -425,6 +425,7 @@ def sync_doctypes(model_name: str) -> dict:
 	changes = _diff_doctypes(local, remote)
 	if not changes:
 		return {"synced": False, "message": _("No changes seen in the relevant doctype(s)")}
+	_refuse_uncreatable_doctypes(changes)
 
 	# A customization file carries Custom Fields, Property Setters, perms and
 	# links. It cannot express an edit made to a standard DocType's own field,
@@ -648,6 +649,19 @@ def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, pr
 	}
 
 
+def _refuse_uncreatable_doctypes(changes: list) -> None:
+	"""Refuse the sync when a DocType missing on Production has no app of ours to be created in."""
+	uncreatable = [c["doctype"] for c in changes if c["object_type"] == "DocType" and not c["destination"]]
+	if uncreatable:
+		frappe.throw(
+			_(
+				"{0} is missing on Production and its module does not belong to one of our apps, so a pull "
+				"request cannot create it. Move it to a module of our app and sync again. No pull request "
+				"was opened."
+			).format(", ".join(uncreatable))
+		)
+
+
 def _promised_new_fields(changes: list) -> dict:
 	"""DocType to the fieldnames the review lists as created on it."""
 	created = [c for c in changes if c["action"] == "Create"]
@@ -671,16 +685,30 @@ def _require_promised_fields(dt: str, path: str, text: str, fieldnames: list) ->
 
 
 def _with_fetch_sources(doctypes: list) -> list:
-	"""The DocTypes plus any DocType holding a fetched-from Custom Field that Production lacks."""
+	"""The DocTypes plus what Production lacks of their child tables and fetched-from Custom Fields."""
 	sources = _fetch_sources(doctypes)
-	if not sources:
+	children = _child_tables(doctypes)
+	if not sources and not children:
 		return sorted(doctypes)
-	remote = _call_production_api(SNAPSHOT_DOCTYPES, {"doctypes": json.dumps(sorted(sources))}) or {}
+	remote = _call_production_api(
+		SNAPSHOT_DOCTYPES, {"doctypes": json.dumps(sorted(children | set(sources)))}
+	) or {}
 	missing = [
 		dt for dt, fieldnames in sources.items()
 		if any(f"{dt}-{f}" not in ((remote.get(dt) or {}).get("custom_fields") or {}) for f in fieldnames)
 	]
+	missing += [dt for dt in children if not (remote.get(dt) or {}).get("exists")]
 	return sorted(set(doctypes) | set(missing))
+
+
+def _child_tables(doctypes: list) -> set:
+	"""The child table DocTypes that the fields of ``doctypes`` point at."""
+	return {
+		df.options
+		for dt in doctypes
+		if frappe.db.exists("DocType", dt)
+		for df in frappe.get_meta(dt).get_table_fields()
+	}
 
 
 def _fetch_sources(doctypes: list) -> dict:
@@ -762,7 +790,7 @@ def _pr_body(app: str, dts: list, model_name: str, artefacts: list, routing: dic
 		+ f"Files touched:\n{listed}\n\n"
 		+ ("The data modules are regenerated from the BA site's current state, so any hand edit "
 		   "made to those two files will be replaced — review that hunk with care." if foreign else
-		   "Each DocType JSON was EDITED, not regenerated: a property nobody changed keeps its "
+		   "A DocType JSON already in the repository was EDITED, not regenerated: a property nobody changed keeps its "
 		   "value and field order is preserved.")
 	)
 
