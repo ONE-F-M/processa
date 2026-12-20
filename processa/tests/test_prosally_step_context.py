@@ -7,6 +7,7 @@ from pathlib import Path
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from processa.patches.v1_0 import prosally_step_context_library as patch_module
 from processa.tests.library import import_script
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -87,3 +88,17 @@ class TestBuildStepContext(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError) as caught:
 			import_script(LIBRARY).build_step_context("No Such Model", "Task_total")
 		self.assertIn("No Such Model", str(caught.exception))
+
+
+class TestStepContextLibraryPatch(FrappeTestCase):
+	def test_the_patch_creates_the_library_script_once_and_repairs_a_stale_one(self):
+		frappe.db.delete("Server Script", {"name": patch_module.LIBRARY})
+		patch_module.execute()
+		patch_module.execute()
+		self.assertEqual(frappe.db.count("Server Script", {"name": patch_module.LIBRARY}), 1)
+		frappe.db.set_value("Server Script", patch_module.LIBRARY, "script", "# old")
+		patch_module.execute()
+		self.assertEqual(
+			frappe.db.get_value("Server Script", patch_module.LIBRARY, "script"),
+			patch_module.DATA_FILE.read_text(),
+		)

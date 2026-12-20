@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""The 'ProsAlly: Lib Step Context' library script exists. Its task is drawn on the canvas, not by this patch."""
+"""The 'ProsAlly: Lib Step Context' script exists. Its task is drawn on the canvas, not by this patch."""
 
 from pathlib import Path
 
