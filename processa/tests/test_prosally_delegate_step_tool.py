@@ -47,7 +47,9 @@ def run_tool(task_data: dict, delegate=None, context=None, map_name: str = "My M
 		{"side_effect": context} if isinstance(context, Exception) else {"return_value": context or CONTEXT}
 	)
 	with (
-		patch("processa.processa_engine.agent_runtime.turn_state.get_turn", return_value={"diagram_name": map_name}),
+		patch(
+			"processa.processa_engine.agent_runtime.turn_state.get_turn", return_value={"diagram_name": map_name}
+		),
 		patch(
 			"processa.ai_agent_registry.definitions.prosally.helpers_step_context.build_step_context", **context_patch
 		),
@@ -73,14 +75,18 @@ class TestDelegateStepScript(FrappeTestCase):
 
 	def test_a_missing_brief_hands_nothing_over(self):
 		calls = []
-		out = run_tool({"agent": "logix", "step_id": "Task_1", "brief": " "}, delegate=lambda *args: calls.append(args))
+		out = run_tool(
+			{"agent": "logix", "step_id": "Task_1", "brief": " "}, delegate=lambda *args: calls.append(args)
+		)
 		self.assertEqual(calls, [])
 		self.assertIn("Nothing was handed over", out["output"])
 
 	def test_an_unsaved_map_hands_nothing_over(self):
 		calls = []
 		out = run_tool(
-			{"agent": "logix", "step_id": "Task_1", "brief": "x"}, delegate=lambda *args: calls.append(args), map_name=""
+			{"agent": "logix", "step_id": "Task_1", "brief": "x"},
+			delegate=lambda *args: calls.append(args),
+			map_name="",
 		)
 		self.assertEqual(calls, [])
 		self.assertIn("a saved map", out["output"])
