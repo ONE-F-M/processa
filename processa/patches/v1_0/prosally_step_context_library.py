@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""The ProsAlly Libraries box gets 'ProsAlly: Lib Step Context', which builds the step context from a saved map.
+"""The ProsAlly Libraries box gets 'ProsAlly: Lib Step Context', the step context built from a saved map.
 
 A site without the ProsAlly map is left alone, and a second run changes nothing.
 """
