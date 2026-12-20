@@ -171,7 +171,11 @@ def require_signature_given(instance, row, action: str, user: str) -> None:
 
 	signature_status = frappe.get_attr("bumblebee.api.v1.gcpnext.requirements.signature_status")
 	if signature_status(instance.context_doctype, instance.context_docname, user, action, row.started_at) == "required":
-		frappe.throw(_("{0} needs your digital signature. Open the document in ERPNext and sign it there.").format(action))
+		frappe.throw(
+			_("{0} needs your digital signature. Sign it from the document form, and reload the page if the signing window does not open.").format(
+				action
+			)
+		)
 
 
 def get_parked_ai_tasks(instance_name: str) -> list:
