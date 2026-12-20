@@ -87,6 +87,7 @@ def work_entries(chain: list, start, end=None) -> list:
 			"event_log",
 			"request_payload",
 			"agent_configuration",
+			"result",
 		],
 		order_by="creation asc",
 	)
@@ -116,5 +117,19 @@ def _work_entry(row, agent: str) -> dict:
 		"reason": row.error_message or "",
 		"elapsed_ms": int(elapsed) if elapsed is not None else None,
 		"event_log": frappe.parse_json(row.event_log or "[]"),
+		"proposals": task_proposals(row.result),
 		"timestamp": str(row.creation),
 	}
+
+
+def task_proposals(result: str | None) -> list:
+	"""The cards a finished step proposed, each with the state the person left it in."""
+	result = frappe.parse_json(result or "{}")
+	states = result.get("card_states") or {}
+	seen: dict = {}
+	cards = []
+	for proposal in result.get("proposals") or []:
+		name = proposal["name"]
+		ordinal = seen[name] = seen.get(name, -1) + 1
+		cards.append({**proposal, "ordinal": ordinal, "state": states.get(card_key(name, ordinal)) or ""})
+	return cards

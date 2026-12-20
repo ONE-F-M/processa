@@ -89,13 +89,14 @@ def _errored_instance(task, process_model: str, message: str) -> str:
 	return instance.name
 
 
-PROPOSAL_EVENTS = ("onefm.script_diff", "onefm.doctype_schema")
+PROPOSAL_EVENTS = ("onefm.script_diff", "onefm.doctype_schema", "onefm.field_changes")
 
 
-def proposals_in(reply: dict) -> list[dict]:
-	"""The editor's card events for what a reply proposes, in the shape its cards use."""
+def proposals_in(reply: dict, step: dict | None = None) -> list[dict]:
+	"""The editor's card events for what a reply proposes, each carrying the id of the step it is for."""
 	from processa.ai_agent_conversations.agui.stream import _extension_events
 
+	reply = {**reply, "step_id": (step or {}).get("element_id") or ""}
 	events = ({"name": event.name, "value": event.value} for event in _extension_events(reply))
 	return [event for event in events if event["name"] in PROPOSAL_EVENTS]
 
@@ -164,9 +165,9 @@ def run_chat_turn(task, config, text: str) -> None:
 		delegation.sync_from_task(task)
 	else:
 		step = {key: (payload.get("context") or {}).get(key) or "" for key in ("element_id", "element_name")}
-		task_store.store_result(
-			task, result.get("response") or "", agent_id, step, proposals_in(result)
-		)
+		proposals = proposals_in(result, step)
+		task_store.store_result(task, result.get("response") or "", agent_id, step, proposals)
+		live_events.publish_cards(task, agent_id, step, proposals)
 
 
 def run_background(task, config, text: str, *, fresh: bool = False) -> None:

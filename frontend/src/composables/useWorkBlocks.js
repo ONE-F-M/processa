@@ -2,6 +2,8 @@
 // Work blocks in the ProsAlly transcript: delegated Logix and Docu turns from realtime, ProsAlly's own from the stream.
 
 import { onBeforeUnmount, onMounted, reactive, watch } from "vue";
+import { cardItems } from "@/utils/delegatedCards";
+import { stampNow } from "@/utils/showsTime";
 import { applyRecord, collapseFinished, delegatedBlock, newBlock, recordFromStream } from "@/utils/workBlocks";
 
 const DELEGATED_EVENT = "processa_delegated_event";
@@ -22,6 +24,11 @@ export function useWorkBlocks({ items, conversationName, busy, status, errorMess
 
 	function onDelegated(message) {
 		if (!enabled || !message?.event || message.conversation !== conversationName.value) return;
+		if (message.event.kind === "cards") {
+			items.value.push(...cardItems({ task: message.task, proposals: message.event.proposals, ts: stampNow() }));
+			scrollDown();
+			return;
+		}
 		let block = blocks().find((b) => b.id === message.task);
 		if (!block) {
 			block = reactive(delegatedBlock(message));

@@ -72,6 +72,18 @@ def delegated_events(task, owner: str, agent: str, step: dict, brief: str, conve
 		task.db_set("event_log", json.dumps(log, default=str), update_modified=False)
 
 
+def publish_cards(task, agent: str, step: dict, proposals: list) -> None:
+	"""Tell the owner of the parent conversation which cards a finished step proposes."""
+	payload = frappe.parse_json(task.request_payload or "{}")
+	parent = payload.get("parent_conversation")
+	owner = frappe.db.get_value("Chat Conversation", parent, "owner") if parent else None
+	if not (owner and proposals):
+		return
+	tags = {"agent": agent, "step": step, "brief": payload.get("instruction") or "", "task": task.name}
+	record = {"kind": "cards", "proposals": proposals}
+	frappe.publish_realtime(DELEGATED_EVENT, {**tags, "conversation": parent, "event": record}, user=owner)
+
+
 def scope_for(task, payload: dict, agent: str, brief: str):
 	"""The events scope for a turn delegated from a ProsAlly conversation, else a scope that does nothing."""
 	parent = payload.get("parent_conversation")

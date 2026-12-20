@@ -5,10 +5,13 @@ import { watch } from "vue";
 import { frappeRequest } from "frappe-ui";
 
 const TEMPORARY = "restored";
+const SAVE_REPLY = "/api/method/processa.api.prosally_chat.set_card_state";
+const SAVE_DELEGATED = "/api/method/processa.api.prosally_cards.set_delegated_card_state";
 
 // The reply a card belongs to and its place among that reply's cards of the same name.
 function locate(items, index) {
 	const card = items[index];
+	if (card.task) return { task: card.task, ordinal: card.ordinal };
 	let message = card.message || "";
 	let first = card.message ? index : -1;
 	for (let i = index; !message && i >= 0; i--) {
@@ -35,9 +38,9 @@ export function useCardStates({ items }) {
 				if (!place) return;
 				saved.add(item);
 				frappeRequest({
-					url: "/api/method/processa.api.prosally_chat.set_card_state",
+					url: place.task ? SAVE_DELEGATED : SAVE_REPLY,
 					method: "POST",
-					params: { message: place.message, name: item.name, ordinal: place.ordinal, action },
+					params: { ...place, name: item.name, action },
 				});
 			});
 		},

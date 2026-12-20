@@ -395,7 +395,7 @@ const HOST_ONLY_EVENTS = new Set([
 const PRIMARY_ACTIONS = {
 	"onefm.script_diff": "apply-script",
 	"onefm.bpmn_preview": "apply-diagram",
-	"onefm.doctype_schema": "apply-schema",
+	"onefm.doctype_schema": "apply-schema", "onefm.field_changes": "apply-field-changes",
 	"onefm.proposed_update": "apply-fields",
 	"onefm.proposed_config": "confirm-create",
 	"onefm.test_cases": "run-test",
@@ -858,13 +858,9 @@ async function retrySend(item) {
 	await send(item.text, item.retryContext || null, item.clientMessageId || null);
 }
 
-const APPLY_ACTIONS = ["apply-script", "apply-diagram", "apply-schema"];
+const APPLY_ACTIONS = ["apply-script", "apply-diagram", "apply-schema", "apply-field-changes"];
 function onCardAction(item, action, payload) {
-	// "quick-send" is the card asking to say something on the user's behalf —
-	// LuCrusher's Select / Approve / next-step buttons are all shorthand for a
-	// sentence the user would otherwise type. The panel answers it
-	// itself: no host can apply a sentence, and the card must NOT retire —
-	// lumina.js left its panels intact and clickable after every send.
+	// "quick-send" is a card speaking for the user: the panel sends the sentence itself and the card stays live.
 	if (action === "quick-send") {
 		send((payload && payload.message) || "");
 		return;
@@ -877,7 +873,7 @@ function onCardAction(item, action, payload) {
 	if (APPLY_ACTIONS.includes(action)) item.pendingAction = action;
 	else if (!(payload && payload.partial)) item.doneAction = action;
 	emit("card-action", {
-		name: item.name,
+		name: item.name, item, push: (entry) => items.value.push(entry),
 		action,
 		value: item.value,
 		payload,

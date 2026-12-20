@@ -2,6 +2,7 @@
 // Transcript times: when a piece shows its time, how a time is stamped and shown, and restored history.
 
 import { dayjs } from "@/dayjs";
+import { cardItems } from "@/utils/delegatedCards";
 import { blockFromEntry } from "@/utils/workBlocks";
 
 // True when the transcript item at index shows its time: the last piece of a reply in that minute.
@@ -38,6 +39,7 @@ export function restoredItems(history, isNewestPage) {
 		}
 		if (m.role === "work") {
 			out.push({ kind: "work", block: blockFromEntry(m), ts: m.timestamp });
+			out.push(...cardItems({ task: m.task, proposals: m.proposals, ts: m.timestamp }));
 			return;
 		}
 		for (const note of m.notes || []) {

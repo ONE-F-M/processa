@@ -97,6 +97,7 @@
 					"modified_script": {"type": "string"},
 					"apply_target": {"type": "string"},
 					"suggested_name": {"type": "string"},
+					"step_id": {"type": "string"},
 					"summary": {"type": "string"}
 				}
 			},
@@ -186,6 +187,7 @@
 					"doctype_ir": {"type": "object"},
 					"exists": {"type": "boolean"},
 					"custom": {"type": "boolean"},
+					"step_id": {"type": "string"},
 					"summary": {"type": "string"}
 				}
 			},
@@ -194,6 +196,40 @@
 				"custom": true,
 				"doctype_ir": {"name": "Employee Onboarding", "fields": [{"fieldname": "contact_name", "fieldtype": "Data", "reqd": 1}]},
 				"summary": "Adds an Emergency Contact section"
+			}
+		},
+		"onefm.field_changes": {
+			"producers": ["docu_agent"],
+			"rendered_as": "FieldChangeCard",
+			"notes": "Property changes to existing fields of one DocType. The host applies them through the field-change endpoint, which checks write on the DocType.",
+			"schema": {
+				"type": "object",
+				"required": ["doctype", "changes"],
+				"additionalProperties": false,
+				"properties": {
+					"doctype": {"type": "string"},
+					"changes": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"type": "object",
+							"required": ["fieldname", "property"],
+							"additionalProperties": false,
+							"properties": {
+								"fieldname": {"type": "string"},
+								"property": {"type": "string"},
+								"value": {}
+							}
+						}
+					},
+					"step_id": {"type": "string"},
+					"summary": {"type": "string"}
+				}
+			},
+			"example": {
+				"doctype": "Employee",
+				"changes": [{"fieldname": "passport_number", "property": "reqd", "value": 1}],
+				"summary": "Make the passport number mandatory"
 			}
 		},
 		"onefm.table": {
