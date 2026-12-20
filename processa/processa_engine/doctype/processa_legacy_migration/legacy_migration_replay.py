@@ -166,7 +166,7 @@ def fast_forward(ctx: frappe._dict, record: frappe._dict) -> frappe._dict:
 		script_task_extensions=ctx.to_spec.get("script_task_extensions", {}),
 		context_doctype=record.context_doctype,
 		context_docname=record.context_docname,
-		initiated_by=frappe.session.user,
+		initiated_by="Administrator",
 		instance=frappe._dict(process_model=ctx.plm.to_model),
 	)
 	wf.task_tree.data.update(_record_values(record))

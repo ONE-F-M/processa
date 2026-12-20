@@ -44,6 +44,7 @@ from processa.processa_engine.doctype.processa_legacy_migration.test_processa_le
 	old_instance,
 	run_batch_jobs,
 	run_start,
+	straight_xml,
 	with_changes,
 )
 from processa.processa_engine.engine import restore_workflow
@@ -52,6 +53,7 @@ from processa.processa_engine.runtime.common import log_task
 
 MAPPING = [(DRAFT, DRAFT), (APPROVED, APPROVED)]
 NOBODY = "_plm_edge_nobody@example.com"
+ANALYST = "_plm_edge_analyst@example.com"
 PENDING = "PLM Edge Pending"
 NOWHERE = "PLM Edge Nowhere"
 
@@ -653,6 +655,62 @@ class TestLegacyMigrationEdgeCases(FrappeTestCase):
 			patcher.start()
 			self.addCleanup(patcher.stop)
 		return self._returning_map(title, ["Approve"], script=script)
+
+	@staticmethod
+	def _owned_by_administrator_xml(pid):
+		"""The OLD map, whose start event only starts a record that Administrator owns."""
+		plain = '<bpmn:startEvent id="Start_1" name="Start"><bpmn:outgoing>Flow_0</bpmn:outgoing></bpmn:startEvent>'
+		conditional = (
+			'<bpmn:startEvent id="Start_1" name="Start"><bpmn:outgoing>Flow_0</bpmn:outgoing>'
+			'<bpmn:conditionalEventDefinition spiffworkflow:triggerDoctype="GP Letter Request" '
+			'spiffworkflow:triggerType="After Insert" spiffworkflow:triggerFieldName="owner" '
+			'spiffworkflow:triggerFieldValue="Administrator">'
+			'<bpmn:condition>docstatus == 0</bpmn:condition>'
+			"</bpmn:conditionalEventDefinition></bpmn:startEvent>"
+		)
+		return straight_xml(pid, OLD).replace(plain, conditional)
+
+	def test_with_no_old_map_a_record_the_start_event_would_not_start_is_not_counted_or_moved(self):
+		new_map = deploy("PLM Edge Conditional Start", self._owned_by_administrator_xml)
+		starts, left_out = self._unstarted(APPROVED), self._unstarted(APPROVED)
+		frappe.db.set_value(DT, left_out, "owner", NOBODY)
+		mapping = [(APPROVED, APPROVED)]
+		draft = frappe.get_doc("Processa Legacy Migration", migration(None, new_map, mapping, status="Queued"))
+		legacy_migration._count_unstarted(draft)
+		self.assertEqual([d.record_count for d in draft.state_map], [1])
+		frappe.delete_doc("Processa Legacy Migration", draft.name, force=True)
+
+		plm = self._run_on(new_map, mapping)
+		self.assertEqual((plm.total_records, plm.migrated_count, plm.status), (1, 1, "Completed"))
+		self.assertEqual(plm.error_logs, [])
+		self.assertTrue(self._instance_of(starts))
+		self.assertIsNone(self._instance_of(left_out))
+
+	def test_a_replayed_script_runs_as_administrator_when_a_business_analyst_runs_the_migration(self):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": ANALYST,
+				"first_name": "plm",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Business Analyst"}],
+			}
+		).insert()
+		script = (
+			'if "Purchase Manager" not in frappe.get_roles(frappe.session.user):\n'
+			'    frappe.throw("Only a Purchase Manager may take this action")\n'
+			"step_valid = True"
+		)
+		new_map = self._ungated_map("PLM Edge Role Check", script)
+		record = self._unstarted(PENDING)
+		name = migration(None, new_map, [(PENDING, PENDING)], status="Queued")
+		with self.set_user(ANALYST):
+			_jobs, errors = run_start(name)
+		plm = self._plm(name)
+		self.assertEqual(errors, [])
+		self.assertEqual((plm.total_records, plm.migrated_count, plm.status), (1, 1, "Completed"))
+		self.assertEqual(plm.error_logs, [])
+		self.assertEqual(self._waits_of(record), {"Task_wait"})
 
 	def test_with_no_old_map_a_commit_made_by_a_script_does_not_reach_the_database(self):
 		script = "frappe.db.commit()\nstep_valid = True"
