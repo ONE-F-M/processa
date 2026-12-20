@@ -26,6 +26,7 @@ TASK_IDS = {
 	"ProsAlly: Lib Stage Replies": "lib_stage_replies",
 	"ProsAlly: Lib Context": "lib_context",
 	"ProsAlly: Lib Layout": "lib_layout",
+	"ProsAlly: Lib Step Context": "lib_step_context",
 }
 LOAD = f'_replies = import_script("{LIBRARY}")'
 MOVED = (
