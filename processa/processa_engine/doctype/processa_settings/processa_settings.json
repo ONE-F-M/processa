@@ -42,6 +42,7 @@
   "sandbox_reported_apps_at",
   "section_break_google_chat",
   "google_chat_service_account_json",
+  "google_chat_audience",
   "google_directory_account",
   "section_break_push",
   "push_service_account_json",
@@ -307,6 +308,12 @@
    "fieldname": "google_chat_service_account_json",
    "fieldtype": "Password",
    "label": "Google Chat Service Account JSON"
+  },
+  {
+   "description": "Project number of the Google Cloud project whose Chat app may call in.",
+   "fieldname": "google_chat_audience",
+   "fieldtype": "Data",
+   "label": "Google Chat Audience"
   },
   {
    "description": "Workspace account the directory lookup runs as. Empty falls back to matching on name.",
@@ -835,7 +842,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-17 12:00:00.000000",
+ "modified": "2026-12-19 12:00:00.000000",
  "modified_by": "s.shariff@one-fm.com",
  "module": "Processa Engine",
  "name": "Processa Settings",
