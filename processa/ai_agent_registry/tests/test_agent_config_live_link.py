@@ -2,6 +2,8 @@
 # For license information, please see license.txt
 """Live-link: config authoritative at dispatch + write-back."""
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
@@ -44,6 +46,21 @@ class TestAgentConfigLiveLink(FrappeTestCase):
 		self.assertEqual(overrides.get("aiSystemPrompt"), "Original prompt.")
 		self.assertEqual(overrides.get("aiTemperature"), 0.5)
 		self.assertEqual(overrides.get("aiMaxTokens"), 512)
+
+	def test_config_field_map_is_read_from_the_cache_on_the_second_call(self):
+		config_field_map(TEST_CONFIG)
+		with patch.object(frappe, "get_doc", wraps=frappe.get_doc) as get_doc:
+			config_field_map(TEST_CONFIG)
+		loaded = [c for c in get_doc.call_args_list if c.args and c.args[0] == "AI Agent Configuration"]
+		self.assertEqual(loaded, [])
+
+	def test_config_field_map_sees_a_saved_change(self):
+		config_field_map(TEST_CONFIG)
+		doc = frappe.get_doc("AI Agent Configuration", TEST_CONFIG)
+		self.addCleanup(frappe.db.set_value, "AI Agent Configuration", TEST_CONFIG, "system_prompt", doc.system_prompt)
+		doc.system_prompt = "Changed after the first read."
+		doc.save()
+		self.assertEqual(config_field_map(TEST_CONFIG)["aiSystemPrompt"], "Changed after the first read.")
 
 	def test_dispatch_overrides_missing_config_falls_back_empty(self):
 		self.assertEqual(resolve_dispatch_overrides("No Such Config 404"), {})

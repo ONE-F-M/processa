@@ -122,6 +122,8 @@ after_migrate = [
 	"processa.install.grant_process_owner_doctype_access",
 ]
 
+auth_hooks = ["processa.api.google_chat_inbound.authenticate_chat_call"]
+
 # Jinja globals for aiUserPrompt templates.
 jinja = {
 	"methods": [
