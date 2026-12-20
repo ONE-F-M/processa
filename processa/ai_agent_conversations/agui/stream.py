@@ -90,7 +90,7 @@ def _choice_translator(result: dict):
 		)
 
 
-def _extension_events(result: dict):
+def extension_events(result: dict):
 	for fn in list(_EXTENSION_TRANSLATORS):
 		try:
 			yield from fn(result) or []
@@ -376,7 +376,7 @@ def agent_event_stream(
 			# error — the user saw a failed request rather than an answer. An
 			# empty reply is a thing that happens (a failed AI task leaves the
 			# output variable blank), so it is reported, not raised.
-			extensions = list(_extension_events(result))
+			extensions = list(extension_events(result))
 			tool_calls = _tool_calls_from_result(result)
 			if not text and not extensions and not tool_calls:
 				text = _(
