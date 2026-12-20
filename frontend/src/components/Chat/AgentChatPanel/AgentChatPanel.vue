@@ -62,7 +62,7 @@
 						</button>
 					</div>
 				</div>
-				<WorkBlock v-else-if="item.kind === 'work'" :block="item.block" />
+				<WorkBlock v-else-if="item.kind === 'work'" :block="item.block" @toggle="item.block.collapsed = !item.block.collapsed" />
 				<!-- registered card -->
 				<component
 					:is="cards[item.name]"
