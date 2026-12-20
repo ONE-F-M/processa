@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""The delegate_step tool of ProsAlly: its script, and the patch that puts it on the map."""
+"""The delegate_step tool of ProsAlly: its script, and the patch that adds the script and the prompt section."""
 
 from unittest.mock import patch
 
@@ -7,29 +7,10 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from processa.a2a.guardrails import DelegationRefused
-from processa.patches.v1_0.add_prosally_delegate_step_tool import (
-	ADHOC_ID,
-	SCRIPT,
-	SHAPE_ID,
-	with_shape,
-)
+from processa.patches.v1_0 import add_prosally_delegate_step_tool as tool
+from processa.patches.v1_0.add_prosally_delegate_step_tool import SCRIPT
 from processa.tests.library import import_script
 
-COMPLETION = '<bpmn:completionCondition xsi:type="bpmn:tFormalExpression">True</bpmn:completionCondition>'
-MAP = f"""<bpmn:definitions>
-  <bpmn:process id="p">
-    <bpmn:adHocSubProcess id="{ADHOC_ID}">
-      <bpmn:scriptTask id="read_process_map" name="read_process_map"></bpmn:scriptTask>
-      {COMPLETION}
-    </bpmn:adHocSubProcess>
-    <bpmn:adHocSubProcess id="prosally_libraries">
-      <bpmn:scriptTask id="lib_ir" name="Lib IR"></bpmn:scriptTask>
-      {COMPLETION}
-    </bpmn:adHocSubProcess>
-  </bpmn:process>
-  <bpmndi:BPMNDiagram><bpmndi:BPMNPlane id="plane">
-  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
-</bpmn:definitions>"""
 CONTEXT = {"element_id": "Task_1", "element_name": "Check the request"}
 
 
@@ -107,30 +88,36 @@ class TestDelegateStepScript(FrappeTestCase):
 		self.assertIn("Element Nope is not on the saved map", out["output"])
 
 
-class TestDelegateStepShape(FrappeTestCase):
-	def test_the_shape_goes_into_the_tools_sub_process_only(self):
-		xml = with_shape(MAP)
-		tools = xml[xml.index(f'id="{ADHOC_ID}"') : xml.index('id="prosally_libraries"')]
-		libraries = xml[xml.index('id="prosally_libraries"') : xml.index("<bpmndi:")]
-		self.assertIn(f'<bpmn:scriptTask id="{SHAPE_ID}"', tools)
-		self.assertNotIn(f'id="{SHAPE_ID}"', libraries)
+class TestDelegateStepPatch(FrappeTestCase):
+	def test_the_script_is_created_once_with_the_tool_text(self):
+		frappe.db.delete("Server Script", {"name": tool.SCRIPT_NAME})
+		tool._ensure_script()
+		tool._ensure_script()
+		self.assertEqual(frappe.db.count("Server Script", {"name": tool.SCRIPT_NAME}), 1)
+		self.assertEqual(frappe.db.get_value("Server Script", tool.SCRIPT_NAME, "script"), tool.SCRIPT)
 
-	def test_the_shape_carries_its_arguments_and_one_diagram_box(self):
-		xml = with_shape(MAP)
-		self.assertIn("aiToolParams=", xml)
-		self.assertIn("Docu Agent", xml)
-		self.assertEqual(xml.count(f'bpmnElement="{SHAPE_ID}"'), 1)
+	def test_a_stale_script_text_is_replaced(self):
+		tool._ensure_script()
+		frappe.db.set_value("Server Script", tool.SCRIPT_NAME, "script", "# old")
+		tool._ensure_script()
+		self.assertEqual(frappe.db.get_value("Server Script", tool.SCRIPT_NAME, "script"), tool.SCRIPT)
 
-	def test_applying_it_twice_changes_nothing(self):
-		once = with_shape(MAP)
-		self.assertEqual(with_shape(once), once)
+	def test_the_prompt_gets_the_section_once(self):
+		with (
+			patch.object(frappe.db, "get_value", return_value="You are ProsAlly."),
+			patch.object(frappe.db, "set_value") as set_value,
+		):
+			tool._steer_prompt("prosally")
+		self.assertEqual(set_value.call_args.args[3], "You are ProsAlly." + tool.PROMPT_SECTION)
+		with (
+			patch.object(frappe.db, "get_value", return_value="x " + tool.PROMPT_MARKER),
+			patch.object(frappe.db, "set_value") as set_value,
+		):
+			tool._steer_prompt("prosally")
+		set_value.assert_not_called()
 
-	def test_a_stale_shape_is_replaced_not_duplicated(self):
-		stale = with_shape(MAP).replace("Hands one step", "Old words for one step")
-		fresh = with_shape(stale)
-		self.assertEqual(fresh.count(f'<bpmn:scriptTask id="{SHAPE_ID}"'), 1)
-		self.assertNotIn("Old words", fresh)
-
-	def test_a_map_without_the_tools_sub_process_is_refused(self):
-		with self.assertRaises(frappe.ValidationError):
-			with_shape("<bpmn:definitions></bpmn:definitions>")
+	def test_a_site_without_the_prosally_agent_is_left_alone(self):
+		frappe.db.delete("Server Script", {"name": tool.SCRIPT_NAME})
+		with patch.object(frappe.db, "get_value", return_value=None):
+			tool.execute()
+		self.assertFalse(frappe.db.exists("Server Script", tool.SCRIPT_NAME))
