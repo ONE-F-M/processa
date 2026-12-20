@@ -1,7 +1,6 @@
 # Copyright (c) 2026, one-fm and contributors
 """The delegate_step tool of ProsAlly: its script, and the patch that puts it on the map."""
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
@@ -41,7 +40,6 @@ def run_tool(task_data: dict, delegate=None, context=None, map_name: str = "My M
 		"result": result,
 		"task_data": task_data,
 		"context_docname": "CONV-1",
-		"import_script": lambda name: SimpleNamespace(prosally_config=lambda: {"agent_id": "prosally_agent"}),
 	}
 	context_patch = (
 		{"side_effect": context} if isinstance(context, Exception) else {"return_value": context or CONTEXT}

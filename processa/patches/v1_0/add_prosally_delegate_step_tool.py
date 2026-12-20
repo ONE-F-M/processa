@@ -42,7 +42,6 @@ PARAMS = {
 }
 
 SCRIPT = '''# ProsAlly tool: delegate_step. Hands one step of the open map to Logix or Docu.
-from processa.a2a.guardrails import DelegationRefused
 from processa.a2a.step_jobs import delegate_step
 from processa.ai_agent_registry.definitions.prosally.helpers_step_context import build_step_context
 from processa.processa_engine.agent_runtime.turn_state import get_turn
@@ -55,15 +54,14 @@ _map = get_turn(context_docname).get("diagram_name") or ""
 if not (_agent and _step_id and _brief and _map):
     result["output"] = "Nothing was handed over: it needs an agent, a step id, a brief and a saved map."
 else:
-    _prosally = import_script("ProsAlly: Lib Context").prosally_config()
-    _from = frappe.db.get_value("AI Agent Configuration", {"agent_id": _prosally["agent_id"]}, "name")
+    _from = frappe.db.get_value("AI Agent Configuration", {"agent_id": "prosally_agent"}, "name")
     try:
         delegate_step(context_docname, _agent, build_step_context(_map, _step_id), _brief, None, _from)
         result["output"] = (
             "Handed step " + _step_id + " to " + _agent + ". Its work shows in this chat as it goes, "
             "with any proposal as a card. Tell the designer it is running and do not wait for it."
         )
-    except (frappe.ValidationError, DelegationRefused) as e:
+    except frappe.ValidationError as e:
         result["output"] = "Nothing was handed over: " + str(e)
 '''
 
