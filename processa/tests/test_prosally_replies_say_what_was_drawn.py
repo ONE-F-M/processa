@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import helpers, tools_pipeline, tools_subprocess
+from processa.ai_agent_registry.definitions.prosally import helpers, tools_subprocess
 from processa.processa_engine.agent_runtime.turn_state import clear_turn, get_turn, set_turn
 from processa.patches.v1_0.prosally_replies_say_what_was_drawn import STAGES, with_reply_call
 
@@ -281,7 +281,8 @@ class TestRelayout(FrappeTestCase):
 		).replace(f'<bpmn:userTask id="{step}"', f'<bpmn:userTask id="{step}" spiffworkflow:assignee="kept"')
 		new_xml, reason = library("prosally_lib_layout.py").relayout(messy)
 		self.assertEqual(reason, "")
-		self.assertEqual(tools_pipeline.element_names(new_xml).keys(), tools_pipeline.element_names(messy).keys())
+		element_names = library("prosally_lib_map_xml.py").element_names
+		self.assertEqual(element_names(new_xml).keys(), element_names(messy).keys())
 		self.assertNotIn('x="9999"', new_xml)
 
 	def test_a_layout_changes_only_coordinates_with_and_without_lanes(self):

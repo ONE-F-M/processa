@@ -7,7 +7,6 @@ import unittest
 
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import tools_pipeline
 from processa.tests.library import library
 
 apply_operations = library("prosally_lib_ir.py").apply_operations
@@ -255,9 +254,9 @@ class TestOperationsThroughThePipeline(FrappeTestCase):
 		new_xml, removed = transfer_properties(current, library("prosally_lib_layout.py").compile_ir(edited)["xml"])
 
 		self.assertEqual(problem, "")
-		names = tools_pipeline.element_names(new_xml)
+		names = library("prosally_lib_map_xml.py").element_names(new_xml)
 		for kept in ("t1", "t4", "t6", "t7", "t9", "e", "f_t4_t6", "f_t9_e"):
-			self.assertEqual(names[kept], tools_pipeline.element_names(current)[kept])
+			self.assertEqual(names[kept], library("prosally_lib_map_xml.py").element_names(current)[kept])
 		for gone in ("t2", "t3", "t5", "g", "r"):
 			self.assertNotIn(gone, names)
 		self.assertIn('assignee="kept"', new_xml)

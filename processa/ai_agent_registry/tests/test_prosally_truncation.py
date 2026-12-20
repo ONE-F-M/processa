@@ -202,10 +202,6 @@ class TestProsAllyTruncationHandling(FrappeTestCase):
 				"processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings",
 				return_value=adapter,
 			),
-			patch(
-				"processa.ai_agent_registry.definitions.prosally.validators.validate_bpmn_xml",
-				return_value={"valid": True},
-			),
 			ExitStack() as stack,
 		):
 			for patcher in (
