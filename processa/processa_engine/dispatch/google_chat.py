@@ -6,8 +6,10 @@ import json
 
 import frappe
 import requests
+from frappe.utils import sbool
 
 from processa.processa_engine.dispatch.common import split_config, template_renderer
+from processa.utils.google_chat_stream import commit_stream, start_stream
 
 CHAT_SCOPES = ["https://www.googleapis.com/auth/chat.bot"]
 
@@ -88,6 +90,17 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 		}
 		payload = {"text": raw_message}
 
+		if task_cfg.get("gchatStreamStart"):
+			render, _ = template_renderer(
+				instance,
+				f"BPMN ServiceTask: google_chat stream render failed ({bpmn_id})",
+				data=task.data if isinstance(getattr(task, "data", None), dict) else None,
+				strict=True,
+			)
+			gchat_space_id = render(gchat_space_id)
+			if start_stream(render(task_cfg["gchatStreamStart"]), gchat_space_id, raw_message, headers):
+				return
+
 		if gchat_type == "individual":
 			# Each recipient is sent and logged on its own so one failure does not silence the rest.
 			for address in recipients:
@@ -120,6 +133,10 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 						)
 						setup_resp.raise_for_status()
 						space_name = setup_resp.json().get("name", "")
+
+					streamed = sbool(task_cfg.get("gchatStreamReply"))
+					if streamed and commit_stream(space_name, raw_message, headers):
+						continue
 
 					resp = requests.post(
 						f"https://chat.googleapis.com/v1/{space_name}/messages",

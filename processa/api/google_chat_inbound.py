@@ -48,12 +48,13 @@ def start_intake(event: dict) -> dict:
 		"text": (message.get("argumentText") or message.get("text") or "").strip(),
 		"space": space.get("name") or "",
 		"space_type": space.get("type") or space.get("spaceType") or "",
+		"google_message": message.get("name") or "",
 		"sender_type": sender.get("type") or "",
 	}
 	from processa.processa_engine.instances.starting import trigger_process_by_message
 
 	trigger_process_by_message(INTAKE_MESSAGE, frappe.as_json(payload), "User", user, run_as_user=user)
-	return chat_reply(_("Received."))
+	return {}
 
 
 def chat_reply(text: str) -> dict:

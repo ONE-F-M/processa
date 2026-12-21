@@ -30,6 +30,7 @@ def make_user(email, roles, enabled=1):
 
 def chat_event(email, space_type="DM", sender_type="HUMAN", text="hello"):
 	message = {
+		"name": "spaces/AAAA/messages/BBBB",
 		"text": text,
 		"sender": {"email": email, "type": sender_type},
 		"space": {"name": "spaces/AAAA", "type": space_type},
@@ -138,7 +139,8 @@ class TestGoogleChatInbound(FrappeTestCase):
 		self.assertEqual(trigger.call_args.kwargs, {"run_as_user": INSIDER})
 		self.assertEqual(frappe.parse_json(payload)["text"], "status of ONB-1")
 		self.assertEqual(frappe.parse_json(payload)["space"], "spaces/AAAA")
-		self.assertEqual(reply_text(reply), "Received.")
+		self.assertEqual(frappe.parse_json(payload)["google_message"], "spaces/AAAA/messages/BBBB")
+		self.assertEqual(reply, {})
 
 	def test_unknown_email_is_refused_and_no_user_is_created(self):
 		with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
