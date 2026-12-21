@@ -47,6 +47,7 @@ from processa.ai_agent_security.code_checks.client_script_validator import (
 	validate_list_view_script,
 )
 from processa.api.common import parse_json_or_passthrough, shape_reply
+from processa.api.docu_settings import apply_standard_doctype_settings
 from processa.utils.session import as_user
 
 DOCU_AGENT = "Docu Agent"
@@ -409,6 +410,9 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 			else:
 				_recreate_custom_fields(name, recreate)
 				action = _customize_standard_doctype(name, fields, skipped)
+				written, refused = apply_standard_doctype_settings(name, settings)
+				action = "customized" if written else action
+				warnings = warnings + refused
 				_apply_standard_doctype_permissions(name, permissions)
 			if permissions is not None:
 				# Cached DocType meta predates the new rules, so roles stay locked out
