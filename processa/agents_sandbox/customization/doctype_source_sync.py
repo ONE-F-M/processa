@@ -39,10 +39,10 @@ def owned_in_source(dt: str) -> bool:
 	Ownership of the DocType decides, not the presence of a customization: a
 	DocType we own can legitimately carry a Custom Field another app added, and
 	that still belongs in our JSON. Reuses the ownership question
-	``_customization_app_for_doctype`` already answers rather than defining a
+	``customization_app_for_doctype`` already answers rather than defining a
 	second one.
 	"""
-	from processa.api.production_review import app_for_doctype, same_owner
+	from processa.api.customization_repo import app_for_doctype, same_owner
 
 	owning = app_for_doctype(dt)
 	configured = (
@@ -55,7 +55,7 @@ def owned_in_source(dt: str) -> bool:
 
 def source_json_path(dt: str) -> str | None:
 	"""Repo-relative path of the DocType's own JSON, as Frappe lays it out."""
-	from processa.api.production_review import app_for_doctype
+	from processa.api.customization_repo import app_for_doctype
 
 	module = frappe.db.get_value("DocType", dt, "module")
 	app = app_for_doctype(dt)
