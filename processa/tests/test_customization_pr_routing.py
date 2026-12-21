@@ -306,3 +306,88 @@ class TestSyncPullRequestBase(FrappeTestCase):
 
         self.assertTrue(out["synced"])
         self.assertEqual(opener.call_args.kwargs["base_branch"], "staging")
+
+
+class TestPermissionPatch(FrappeTestCase):
+    """The generated patch applies the new and changed rules once and leaves every other rule alone."""
+
+    def setUp(self):
+        self.addCleanup(frappe.clear_cache, doctype="ToDo")
+
+    def _run(self, owned, rules, times=1):
+        from processa.agents_sandbox.customization import customization_codegen as gen
+
+        code = gen.render_patch("one_fm", "Some Map", [], "abc123", (), {"ToDo": (owned, rules)})
+        namespace = {}
+        exec(compile(code, "patch.py", "exec"), namespace)
+        for _ in range(times):
+            namespace["execute"]()
+            frappe.clear_cache(doctype="ToDo")
+
+    def _custom_rules(self):
+        rows = frappe.get_all(
+            "Custom DocPerm", filters={"parent": "ToDo"}, fields=["role", "permlevel", "if_owner", "read", "write"]
+        )
+        return sorted((r.role, r.permlevel, r.if_owner, r.read, r.write) for r in rows)
+
+    def test_a_new_rule_is_added_and_every_other_rule_is_kept(self):
+        from processa.agents_sandbox.customization.doctype_source_sync import permission_rules
+
+        before = permission_rules("ToDo")
+        rule = dict(next(iter(before.values())), role="Blogger", permlevel=2, read=1, write=1)
+        self._run(False, [rule])
+
+        after = permission_rules("ToDo")
+        self.assertEqual(after.pop("Blogger|2|0"), rule)
+        self.assertEqual(after, before)
+
+    def test_a_second_run_changes_nothing(self):
+        from processa.agents_sandbox.customization.doctype_source_sync import permission_rules
+
+        rule = dict(next(iter(permission_rules("ToDo").values())), role="Blogger", permlevel=2, read=1)
+        self._run(False, [rule])
+        once = self._custom_rules()
+        self._run(False, [rule])
+
+        self.assertEqual(self._custom_rules(), once)
+
+    def test_a_changed_rule_is_written_over_its_own_row(self):
+        from processa.agents_sandbox.customization.doctype_source_sync import permission_rules
+
+        key, rule = next(iter(permission_rules("ToDo").items()))
+        changed = dict(rule, export=0 if rule["export"] else 1)
+        self._run(False, [changed])
+
+        self.assertEqual(permission_rules("ToDo")[key], changed)
+        self.assertEqual(len([r for r in self._custom_rules() if r[0] == rule["role"] and r[1] == rule["permlevel"]]), 1)
+
+    def test_a_doctype_of_ours_without_custom_docperm_is_left_to_its_json(self):
+        frappe.db.delete("Custom DocPerm", {"parent": "ToDo"})
+        self._run(True, [{"role": "Blogger", "permlevel": 2, "if_owner": 0, "read": 1}])
+
+        self.assertEqual(self._custom_rules(), [])
+
+    def test_a_doctype_whose_only_change_is_a_rule_gets_the_patch_and_no_custom_perms(self):
+        import json
+        import os
+
+        if not frappe.db.exists("DocType", "Interview"):
+            self.skipTest("Interview is not installed")
+        previous = frappe.db.get_single_value(SETTINGS, "customization_app")
+        _set_app("one_fm")
+        self.addCleanup(_set_app, previous)
+        rule = {"role": "Blogger", "permlevel": 0, "if_owner": 0, "read": 1}
+        files, build_files, _artefacts, _routing = _customization_pr_files(
+            "one_fm", ["Interview"], "Some Map", "abc123", None, {"Interview": [rule]}
+        )
+        patch = files["one_fm/patches/v15_0/processa_sync_some_map_abc123.py"]
+        self.assertIn('apply_permission_rules("Interview", False,', patch)
+
+        root = os.path.dirname(frappe.get_app_path("one_fm"))
+
+        def reader(path):
+            full = os.path.join(root, path)
+            return open(full).read() if os.path.exists(full) else None
+
+        merged = json.loads(build_files(reader)["one_fm/one_fm/custom/interview.json"])
+        self.assertEqual(merged["custom_perms"], [])

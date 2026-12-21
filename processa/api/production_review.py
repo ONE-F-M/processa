@@ -262,7 +262,7 @@ def _build_doctype_snapshot(doctypes: list) -> dict:
 	``docfields`` closes that hole. It is keyed by ``fieldname`` rather than by
 	row name — see ``_clean_docfield``.
 	"""
-	from processa.agents_sandbox.customization.doctype_source_sync import deleted_fieldnames
+	from processa.agents_sandbox.customization.doctype_source_sync import deleted_fieldnames, permission_rules
 
 	snap = {}
 	for dt in doctypes:
@@ -270,6 +270,7 @@ def _build_doctype_snapshot(doctypes: list) -> dict:
 		snap[dt] = {
 			"exists": exists,
 			"deleted_fields": sorted(deleted_fieldnames(dt)) if exists else [],
+			"permissions": permission_rules(dt) if exists else {},
 			"custom": bool(frappe.db.get_value("DocType", dt, "custom")) if exists else False,
 			"custom_fields": {
 				r["name"]: _clean(r)
@@ -314,10 +315,15 @@ def _diff_doctypes(local: dict, remote: dict) -> list:
 	DocType, so the dialog can say "this lands in a2a_task.json" rather than
 	naming a Property Setter that will not exist.
 	"""
+	from processa.agents_sandbox.customization.doctype_source_sync import permission_changes
+
 	changes = []
 	for dt, lsnap in local.items():
 		rsnap = (remote or {}).get(dt) or {}
 		destination = _sync_destination(dt)
+		# An older Production reports no permissions, which must not read as none.
+		if "permissions" in rsnap:
+			changes += permission_changes(dt, lsnap.get("permissions"), rsnap["permissions"], destination)
 		if lsnap.get("exists") and not rsnap.get("exists"):
 			changes.append({"object_type": "DocType", "name": dt, "doctype": dt,
 			                "action": "Create", "detail": _("Missing on Production"),
@@ -416,6 +422,7 @@ def review_doctypes(model_name: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def sync_doctypes(model_name: str) -> dict:
 	"""Open a GitHub PR (per owning app) carrying the changed customizations."""
+	from processa.agents_sandbox.customization.doctype_source_sync import changed_rules
 	from processa.agents_sandbox.customization.github_sync import open_customization_pr
 
 	_require_ba_instance()
@@ -489,7 +496,9 @@ def sync_doctypes(model_name: str) -> dict:
 		stamp = frappe.generate_hash(length=6)
 		head_branch = f"processa/sync-{frappe.scrub(model_name)}-{stamp}"
 		promised = _promised_new_fields(changes)
-		files, build_files, artefacts, routing = _customization_pr_files(app, dts, model_name, stamp, promised)
+		files, build_files, artefacts, routing = _customization_pr_files(
+			app, dts, model_name, stamp, promised, changed_rules(changes)
+		)
 		if not files and not routing["owned"]:
 			# Nothing this app can carry. Reported rather than opened empty.
 			skipped.append({"app": app, "doctypes": dts,
@@ -519,7 +528,9 @@ def sync_doctypes(model_name: str) -> dict:
 	return {"synced": bool(prs), "prs": prs, "skipped": skipped, "source_edits": source_edits}
 
 
-def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, promised: dict = None):
+def _customization_pr_files(
+	app: str, dts: list, model_name: str, stamp: str, promised: dict = None, rules: dict | None = None
+):
 	"""Build the PR's file set in the customization app's own convention.
 
 	Returns ``(files, build_files, artefacts, routing)``; ``routing`` holds owned and foreign doctypes and notes:
@@ -566,11 +577,13 @@ def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, pr
 			files[cs_path] = gen.render_client_script_module(dt, css)
 			artefacts.append(cs_path)
 	cs_dts = sorted(client_scripts)
-	patched = bool(foreign or cs_dts)
+	rules = {dt: rules[dt] for dt in dts if (rules or {}).get(dt)}
+	patched = bool(foreign or cs_dts or rules)
 
 	if patched:
 		patch_path = gen.patch_path(app, model_name, stamp)
-		files[patch_path] = gen.render_patch(app, model_name, foreign, stamp, cs_dts)
+		permission_rules = {dt: (dt in owned, dt_rules) for dt, dt_rules in rules.items()}
+		files[patch_path] = gen.render_patch(app, model_name, foreign, stamp, cs_dts, permission_rules)
 		artefacts.append(patch_path)
 
 	spliced = [gen.aggregator_path(app, k) for k in ("custom_field", "property_setter")] if foreign else []
@@ -600,7 +613,7 @@ def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, pr
 				out.update(created)
 				source_notes[dt] = notes
 				continue
-			text, notes = source.merge_into_source(existing, dt)
+			text, notes = source.merge_into_source(existing, dt, rules=rules.get(dt))
 			source_notes[dt] = notes
 			if text is not None:
 				out[path] = text
@@ -623,7 +636,7 @@ def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, pr
 			pt_text = reader(pt_path)
 			if pt_text is None:
 				raise ValueError(f"{pt_path} is not in the repository; the patch would never run.")
-			patched_dts = list(foreign) + [d for d in cs_dts if d not in foreign]
+			patched_dts = list(dict.fromkeys(list(foreign) + cs_dts + list(rules)))
 			out[pt_path] = gen.splice_patches_txt(
 				pt_text, app, model_name, stamp, today, note=f"Processa sync: {', '.join(patched_dts)}"
 			)
@@ -685,7 +698,9 @@ def _require_promised_fields(dt: str, path: str, text: str, fieldnames: list) ->
 
 
 def _with_fetch_sources(doctypes: list) -> list:
-	"""The DocTypes plus what Production lacks of their child tables and fetched-from Custom Fields."""
+	"""The DocTypes plus their child tables we own, and what Production lacks of the others and of fetched-from Custom Fields."""
+	from processa.agents_sandbox.customization.doctype_source_sync import owned_in_source
+
 	sources = _fetch_sources(doctypes)
 	children = _child_tables(doctypes)
 	if not sources and not children:
@@ -697,7 +712,7 @@ def _with_fetch_sources(doctypes: list) -> list:
 		dt for dt, fieldnames in sources.items()
 		if any(f"{dt}-{f}" not in ((remote.get(dt) or {}).get("custom_fields") or {}) for f in fieldnames)
 	]
-	missing += [dt for dt in children if not (remote.get(dt) or {}).get("exists")]
+	missing += [dt for dt in children if owned_in_source(dt) or not (remote.get(dt) or {}).get("exists")]
 	return sorted(set(doctypes) | set(missing))
 
 
