@@ -4,6 +4,8 @@ Both changes are made to the map's own agent configuration and script. A site wi
 changed, is left alone.
 """
 
+import json
+
 import frappe
 
 WRITER = "Docu – Schema Writer"
@@ -12,12 +14,13 @@ FINALIZE_PATTERN = "Docu%Tool Finalize%"
 
 LIMIT_TEST = '_error_code == "LLMTruncatedError" or "token output limit" in (_tool_error.get("error") or "")'
 BRANCH_OLD = "        if _error_code in PROVIDER_ERROR_CODES:\n"
+LIMIT_TEXT = (
+	"This change is too big for the model to write in one go. Ask for a smaller part of it, "
+	"such as one field or one section, and I will make it."
+)
 BRANCH_NEW = (
 	f"        if {LIMIT_TEST}:\n"
-	"            _reply = frappe._(\n"
-	'                "This change is too big for the model to write in one go. Ask for a smaller part of it, "\n'
-	'                "such as one field or one section, and I will make it."\n'
-	"            )\n"
+	f"            _reply = frappe._({json.dumps(LIMIT_TEXT)})\n"
 	"        elif _error_code in PROVIDER_ERROR_CODES:\n"
 )
 
