@@ -16,7 +16,7 @@ from processa.processa_engine.runtime.failures import record_runtime_failure
 
 # Timer Start Events
 
-TIMER_START_JOB_TIMEOUT = 4000
+TIMER_START_JOB_TIMEOUT = 7000
 
 
 def timer_start_is_due(expression: str, now, last_started_at=None) -> bool:

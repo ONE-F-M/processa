@@ -233,11 +233,11 @@ class TestTimerStartSweep(FrappeTestCase):
 		self.assertEqual(len(instances), 1)
 		self.assertEqual(instances[0]["status"], "Active")
 		self.assertEqual(self._marker(model), now)
-		self.assertEqual(TIMER_START_JOB_TIMEOUT, 4000)
+		self.assertEqual(TIMER_START_JOB_TIMEOUT, 7000)
 		enqueue.assert_called_once_with(
 			"processa.processa_engine.timers.run_timer_start",
 			queue="long",
-			timeout=4000,
+			timeout=7000,
 			enqueue_after_commit=True,
 			job_id=f"bpmn-timer-start-{instances[0]['name']}",
 			deduplicate=True,
