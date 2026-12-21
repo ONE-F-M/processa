@@ -34,12 +34,8 @@ class TestCreateAgentFromProcessa(FrappeTestCase):
 		return payload
 
 	def test_requires_create_permission(self):
-		self.set_user("Guest")
-		try:
-			with self.assertRaises(frappe.PermissionError):
-				create_agent_configuration(self._payload())
-		finally:
-			self.set_user("Administrator")
+		with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
+			create_agent_configuration(self._payload())
 
 	def test_requires_name_and_label(self):
 		with self.assertRaises(frappe.ValidationError):
