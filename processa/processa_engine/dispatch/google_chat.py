@@ -57,13 +57,26 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 		)
 		return
 
-	if "{{" in raw_message or "{%" in raw_message:
+	if "{{" in raw_message or "{%" in raw_message or "{{" in gchat_space_id:
 		title = f"BPMN ServiceTask: google_chat Jinja render failed ({bpmn_id})"
 		try:
 			render, _ = template_renderer(instance, title, strict=True)
 			raw_message = render(raw_message)
+			gchat_space_id = render(gchat_space_id)
 		except Exception:
 			frappe.log_error(title=title, message=frappe.get_traceback())
+
+	title = conversation_title(instance) if sbool(task_cfg.get("gchatReplyInConversation")) else ""
+	if title:
+		from processa.utils.google_chat_reply import send_reply
+
+		try:
+			send_reply(title, raw_message)
+		except Exception:
+			frappe.log_error(
+				title=f"BPMN ServiceTask: google_chat reply failed ({bpmn_id})", message=frappe.get_traceback()
+			)
+		return
 
 	sa_json = frappe.get_cached_doc("Processa Settings").get_password(
 		"google_chat_service_account_json", raise_exception=False
@@ -156,6 +169,8 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 					)
 		else:
 			space_name = gchat_space_id.strip().rstrip("/")
+			if sbool(task_cfg.get("gchatStreamReply")) and commit_stream(space_name, raw_message, headers):
+				return
 			resp = requests.post(
 				f"https://chat.googleapis.com/v1/{space_name}/messages",
 				headers=headers, json=payload, timeout=10,
@@ -167,6 +182,14 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 			title=f"BPMN ServiceTask: google_chat API call failed ({bpmn_id})",
 			message=frappe.get_traceback(),
 		)
+
+
+def conversation_title(instance) -> str:
+	"""The title of the Google Chat conversation this instance runs in, else empty."""
+	if instance.context_doctype != "Chat Conversation":
+		return ""
+	title = frappe.db.get_value("Chat Conversation", instance.context_docname, "title") or ""
+	return title if title.startswith("Google Chat ") else ""
 
 
 def session_thread(instance) -> str:

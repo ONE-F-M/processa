@@ -153,6 +153,28 @@ class TestGoogleChatInbound(FrappeTestCase):
 				inbound.start_intake(event)
 			self.assertEqual(frappe.parse_json(trigger.call_args.args[1])["thread"], expected)
 
+	def test_a_message_in_a_space_keeps_its_thread(self):
+		thread = "spaces/AAAA/threads/CCCC"
+		for space_type, expected in (("SPACE", thread), ("GROUP_CHAT", thread), ("DM", "")):
+			event = chat_event(INSIDER, space_type=space_type)
+			event["chat"]["messagePayload"]["message"]["thread"] = {"name": thread}
+			with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
+				inbound.start_intake(event)
+			self.assertEqual(frappe.parse_json(trigger.call_args.args[1])["thread"], expected)
+
+	def test_the_picked_app_command_is_passed_on(self):
+		slash = chat_event(INSIDER, text="/docu build a form")
+		slash["chat"]["messagePayload"]["message"]["slashCommand"] = {"commandId": 2}
+		slash["chat"]["messagePayload"]["message"]["argumentText"] = " build a form"
+		picked = chat_event(INSIDER, text="check this")["chat"]["messagePayload"]["message"]
+		addon = {"chat": {"appCommandPayload": {"appCommandMetadata": {"appCommandId": 3}, "message": picked}}}
+		cases = ((slash, "2", "build a form"), (addon, "3", "check this"), (chat_event(INSIDER), "", "hello"))
+		for event, expected, text in cases:
+			with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
+				inbound.start_intake(event)
+			payload = frappe.parse_json(trigger.call_args.args[1])
+			self.assertEqual((payload["command"], payload["text"]), (expected, text))
+
 	def test_unknown_email_is_refused_and_no_user_is_created(self):
 		with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
 			reply = inbound.start_intake(chat_event("nobody-here@example.com"))

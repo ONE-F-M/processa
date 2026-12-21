@@ -8,11 +8,16 @@ from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Count
 from frappe.utils import create_batch, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 from rq.timeouts import JobTimeoutException
 
+from processa.processa_engine import triggers
+from processa.processa_engine.compiler.start_events import (
+	first_start_triggers,
+	parse_bpmn_root,
+	top_level_start_events,
+)
 from processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move import (
 	MIGRATE_ANY_PROCESS_ROLES,
 	log_error_row,
@@ -455,7 +460,8 @@ def records_to_move(plm: "ProcessaLegacyMigration") -> list[str]:
 			order_by="started_at asc",
 		)
 	record = frappe.qb.DocType(plm.target_doctype)
-	return _unstarted(plm).select(record.name).orderby(record.creation).run(pluck=True)
+	names = _unstarted(plm).select(record.name).orderby(record.creation).run(pluck=True)
+	return _meets_start_condition(plm, names)
 
 
 def _count_unstarted(plm) -> None:
@@ -464,8 +470,10 @@ def _count_unstarted(plm) -> None:
 	# Save runs this before Frappe's mandatory check, so the State Mapping can still be empty.
 	if not plm.state_map:
 		return
-	state = frappe.qb.DocType(plm.target_doctype)[state_field(plm.target_doctype)]
-	counts = dict(_unstarted(plm).select(state, Count("*")).groupby(state).run())
+	record = frappe.qb.DocType(plm.target_doctype)
+	rows = _unstarted(plm).select(record.name, record[state_field(plm.target_doctype)]).run()
+	starting = set(_meets_start_condition(plm, [name for name, _state in rows]))
+	counts = Counter(state for name, state in rows if name in starting)
 	for d in plm.state_map:
 		d.record_count = counts.get(d.old_state, 0)
 	if not any(d.record_count for d in plm.state_map):
@@ -507,3 +515,37 @@ def _unstarted(plm):
 		.where(record[state_field(plm.target_doctype)].isin([d.old_state for d in plm.state_map]))
 		.where(record.name.notin(running))
 	)
+
+
+def _meets_start_condition(plm, names: list[str]) -> list[str]:
+	"""The records the new map's start events would start, in input order; all of them when no start event
+	has a start condition or field condition. The trigger state is not checked: the records are past it."""
+	model = frappe.get_doc("BPMN Process Model", plm.to_model)
+	root = parse_bpmn_root(model.bpmn_xml)
+	events = [
+		event
+		for event in top_level_start_events(root, model.process_id)
+		if event["trigger_doctype"] == plm.target_doctype
+	]
+	if not events:
+		first = first_start_triggers(root)
+		events = [
+			{"id": None, "condition": first["conditional_start"], "field_condition": first["field_condition"]}
+		]
+	if not any(event["condition"] or event["field_condition"] for event in events):
+		return names
+	rows = {
+		row.name: row
+		for row in frappe.get_all(plm.target_doctype, filters={"name": ["in", names]}, fields=["*"])
+	}
+	kept = []
+	for name in names:
+		doc = frappe.get_doc({"doctype": plm.target_doctype, **rows[name]})
+		if any(
+			triggers._start_event_matches(
+				doc, plm.to_model, event["id"], None, event["condition"], event["field_condition"]
+			)
+			for event in events
+		):
+			kept.append(name)
+	return kept
