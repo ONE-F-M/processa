@@ -231,7 +231,7 @@ class TestPermissionRulesAreReviewed(FrappeTestCase):
 		frappe.get_doc(
 			{"doctype": "Custom DocPerm", "parent": "ToDo", "parenttype": "DocType",
 			 "parentfield": "permissions", "role": "Blogger", "permlevel": 1, "read": 1}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture
 
 		rules = _build_doctype_snapshot(["ToDo"])["ToDo"]["permissions"]
 

@@ -264,7 +264,7 @@ _PERMISSION_HELPER = (
 	"\t\telse:\n"
 	"\t\t\tfrappe.get_doc(\n"
 	"\t\t\t\t{\"doctype\": \"Custom DocPerm\", \"parent\": doctype, \"parenttype\": \"DocType\", \"parentfield\": \"permissions\", **rule}\n"
-	"\t\t\t).insert(ignore_permissions=True)\n"
+	"\t\t\t).insert(ignore_permissions=True)  # a patch runs with no session user\n"
 	"\tfrappe.clear_cache(doctype=doctype)"
 )
 
