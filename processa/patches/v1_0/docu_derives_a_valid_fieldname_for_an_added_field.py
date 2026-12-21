@@ -10,7 +10,7 @@ SCRIPT_PATTERN = "Docu%Tool Edit Field Property v2"
 
 IMPORT_ANCHOR = "from processa.api.docu import apply_doctype, apply_field_properties\n"
 IMPORT_LINE = (
-	"from processa.ai_agent_registry.definitions.docu.field_edits import "
+	"from processa.ai_agent_registry.definitions.docu.helpers_field_edits import "
 	"fieldname_from_label, plain_validation_reply\n"
 )
 EDITS = (

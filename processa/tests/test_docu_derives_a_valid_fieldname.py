@@ -3,7 +3,7 @@
 
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.docu.field_edits import fieldname_from_label, plain_validation_reply
+from processa.ai_agent_registry.definitions.docu.helpers_field_edits import fieldname_from_label, plain_validation_reply
 from processa.ai_agent_registry.definitions.docu.validators import validate_doctype_ir
 from processa.patches.v1_0 import docu_derives_a_valid_fieldname_for_an_added_field as fix
 
