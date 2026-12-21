@@ -33,7 +33,8 @@ def authenticate_chat_call() -> None:
 def start_intake(event: dict) -> dict:
 	"""Start the intake map as the sender's user; the map applies every other rule."""
 	chat = event.get("chat") or {}
-	message = (chat.get("messagePayload") or {}).get("message")
+	command = chat.get("appCommandPayload") or {}
+	message = (chat.get("messagePayload") or {}).get("message") or command.get("message")
 	if not message:
 		return {}
 
@@ -50,6 +51,7 @@ def start_intake(event: dict) -> dict:
 		"space_type": space.get("type") or space.get("spaceType") or "",
 		"google_message": message.get("name") or "",
 		"thread": session_thread(message, space),
+		"command": command_id(command, message),
 		"sender_type": sender.get("type") or "",
 	}
 	from processa.processa_engine.instances.starting import trigger_process_by_message
@@ -63,6 +65,13 @@ def session_thread(message: dict, space: dict) -> str:
 	if space.get("sessionState") != "THREAD":
 		return ""
 	return (message.get("thread") or {}).get("name") or ""
+
+
+def command_id(command: dict, message: dict) -> str:
+	"""The id of the app command the user picked, from an add-on command event or a slash command message."""
+	metadata = command.get("appCommandMetadata") or {}
+	picked = metadata.get("appCommandId") or (message.get("slashCommand") or {}).get("commandId")
+	return str(picked or "")
 
 
 def chat_reply(text: str) -> dict:
