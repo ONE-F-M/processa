@@ -65,27 +65,6 @@ def source_json_path(dt: str) -> str | None:
 	return f"{app}/{frappe.scrub(module)}/doctype/{slug}/{slug}.json"
 
 
-def rule_key(rule: dict) -> str:
-	"""The identity of a permission rule: role, permlevel and if_owner."""
-	return f"{rule.get('role')}|{frappe.utils.cint(rule.get('permlevel'))}|{frappe.utils.cint(rule.get('if_owner'))}"
-
-
-def permission_rules(dt: str) -> dict:
-	"""The rules in force for a DocType, keyed by ``rule_key``.
-
-	Frappe reads Custom DocPerm instead of DocPerm once any Custom DocPerm row exists for the DocType.
-	"""
-	from processa.ai_agent_registry.definitions.docu.tools import DOCTYPE_PERMISSION_FLAGS
-
-	keys = list(dict.fromkeys(["role", "permlevel", "if_owner", *DOCTYPE_PERMISSION_FLAGS]))
-	source = "Custom DocPerm" if frappe.db.exists("Custom DocPerm", {"parent": dt}) else "DocPerm"
-	rules = {}
-	for row in frappe.get_all(source, filters={"parent": dt}, fields=keys):
-		rule = {k: row.get("role") if k == "role" else frappe.utils.cint(row.get(k)) for k in keys}
-		rules[rule_key(rule)] = rule
-	return rules
-
-
 def _typed(value, property_type: str):
 	"""A Property Setter stores its value as text; the JSON wants it typed.
 
@@ -281,25 +260,6 @@ def _fold(doc: dict, schema: dict) -> list:
 	if "field_order" not in schema["doctype_level"] and _reorder(doc, rows, schema["fields"]):
 		notes.append(_("field order"))
 
-	notes += _fold_permissions(doc, schema.get("permissions") or [])
-
-	return notes
-
-
-def _fold_permissions(doc: dict, rules: list) -> list:
-	"""Write new and changed rules into ``permissions``; every other rule in the file stays as it is."""
-	if not rules:
-		return []
-	rows = doc.setdefault("permissions", [])
-	by_key = {rule_key(r): r for r in rows if isinstance(r, dict)}
-	notes = []
-	for rule in rules:
-		target = by_key.get(rule_key(rule))
-		if target is None:
-			rows.append({k: rule[k] for k in sorted(rule) if _set(rule[k])})
-			notes.append(_("added permission for {0}").format(rule["role"]))
-		elif _apply(target, rule):
-			notes.append(_("permission for {0} changed").format(rule["role"]))
 	return notes
 
 
@@ -414,12 +374,6 @@ def create_source_files(dt: str, schema: dict = None) -> tuple:
 	doc = _canonical_export(dt)
 	# Frappe loads a DocType from an app's files only as a standard one.
 	doc.pop("custom", None)
-	# The export carries DocPerm rows only; a site that edited rules holds them in Custom DocPerm.
-	rules = [{k: v for k, v in sorted(r.items()) if _set(v)} for r in permission_rules(dt).values()]
-	if rules:
-		doc["permissions"] = rules
-	else:
-		doc.pop("permissions", None)
 	notes = _fold(doc, schema or site_schema(dt))
 
 	folder = path.rsplit("/", 1)[0]
