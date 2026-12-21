@@ -55,6 +55,8 @@ _AI_QUEUE = "bpmn_ai_agent"
 
 
 DELEGATED_SINK_FLAG = "bpmn_delegated_event_sink"
+# A delegated turn is waited for up to its 600 s step job, less a margin.
+DELEGATED_WAIT_SECONDS = 570
 TOOL_START_EVENT = "TOOL_CALL_START"
 TOOL_END_EVENT = "TOOL_CALL_END"
 REASONING_EVENT = "onefm.reasoning"
@@ -198,7 +200,7 @@ def wait(instance_name: str, timeout: float) -> bool:
 	"""Block until the turn ends or ``timeout`` passes, handing each event to a delegated turn's sink."""
 	key = _key(instance_name)
 	sink = frappe.flags.get(DELEGATED_SINK_FLAG)
-	deadline = time.monotonic() + max(0.0, timeout)
+	deadline = time.monotonic() + max(0.0, max(timeout, DELEGATED_WAIT_SECONDS) if sink else timeout)
 	while True:
 		try:
 			raw = _pop_before(key, deadline)

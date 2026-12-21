@@ -14,7 +14,7 @@ from processa.tests.library import import_script
 CONTEXT = {"element_id": "Task_1", "element_name": "Check the request"}
 
 
-def run_tool(task_data: dict, delegate=None, context=None, map_name: str = "My Map") -> dict:
+def run_tool(task_data: dict, delegate=None, context=None, map_name: str = "My Map", turns=None) -> dict:
 	"""Run the tool script the way the engine does: separate globals and locals, with its inputs as names."""
 	result = {}
 	scope = {
@@ -33,12 +33,38 @@ def run_tool(task_data: dict, delegate=None, context=None, map_name: str = "My M
 		),
 		patch.object(import_script("ProsAlly: Lib Step Context"), "build_step_context", **context_patch),
 		patch("processa.a2a.step_jobs.delegate_step", delegate or (lambda *args: None)),
+		patch(
+			"processa.processa_engine.agent_runtime.turn_state.update_turn",
+			side_effect=lambda *args, **kwargs: turns.append((args, kwargs)) if turns is not None else None,
+		),
 	):
 		exec(SCRIPT, {}, scope)  # noqa: S102 - the tool script text is owned by this module
 	return result
 
 
 class TestDelegateStepScript(FrappeTestCase):
+	def test_the_turn_ends_with_a_reply_that_says_the_step_was_handed_over(self):
+		turns = []
+		run_tool({"agent": "logix", "step_id": "Task_1", "brief": "x"}, turns=turns)
+		args, kwargs = turns[0]
+		self.assertEqual(args, ("CONV-1",))
+		self.assertTrue(kwargs["done"])
+		self.assertEqual(kwargs["output"]["intent"], "DELEGATE_STEP")
+		self.assertIn("I handed step Task_1 to logix", kwargs["output"]["response"])
+
+	def test_the_turn_ends_with_the_reason_when_nothing_was_handed_over(self):
+		turns = []
+
+		def refuse(*args):
+			raise DelegationRefused("ProsAlly may not hand work to that agent.", reason_code="not_allowed")
+
+		run_tool({"agent": "logix", "step_id": "Task_1", "brief": "x"}, delegate=refuse, turns=turns)
+		_args, kwargs = turns[0]
+		self.assertTrue(kwargs["done"])
+		self.assertEqual(
+			kwargs["output"]["response"], "I could not hand that step over: ProsAlly may not hand work to that agent."
+		)
+
 	def test_it_hands_the_step_to_the_agent_with_its_context_and_brief(self):
 		calls = []
 		out = run_tool(
@@ -110,11 +136,22 @@ class TestDelegateStepPatch(FrappeTestCase):
 			tool._steer_prompt("prosally")
 		self.assertEqual(set_value.call_args.args[3], "You are ProsAlly." + tool.PROMPT_SECTION)
 		with (
-			patch.object(frappe.db, "get_value", return_value="x " + tool.PROMPT_MARKER),
+			patch.object(frappe.db, "get_value", return_value="You are ProsAlly." + tool.PROMPT_SECTION),
 			patch.object(frappe.db, "set_value") as set_value,
 		):
 			tool._steer_prompt("prosally")
 		set_value.assert_not_called()
+
+	def test_an_older_section_is_replaced_with_the_one_that_routes_to_the_tool(self):
+		older = "You are ProsAlly.\n\nDELEGATING A STEP:\n  - delegate_step hands one step over."
+		with (
+			patch.object(frappe.db, "get_value", return_value=older),
+			patch.object(frappe.db, "set_value") as set_value,
+		):
+			tool._steer_prompt("prosally")
+		steered = set_value.call_args.args[3]
+		self.assertEqual(steered.count(tool.PROMPT_MARKER), 1)
+		self.assertIn("skip classify_intent and call delegate_step once", steered)
 
 	def test_a_site_without_the_prosally_agent_is_left_alone(self):
 		frappe.db.delete("Server Script", {"name": tool.SCRIPT_NAME})
