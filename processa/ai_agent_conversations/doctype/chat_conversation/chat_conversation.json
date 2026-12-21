@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "agent_mode",
+  "reference_doctype",
   "title",
   "participants",
   "status",
@@ -26,6 +27,14 @@
    "default": "General Chat",
    "read_only_depends_on": "eval:doc.last_message",
    "description": "The chat mode label of the AI Agent Configuration driving this conversation. Free-form, so any registered agent's label is accepted."
+  },
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Data",
+   "label": "Reference DocType",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The DocType a Docu thread was opened on. A text, not a link, because Docu also chats about forms that do not exist yet."
   },
   {
    "fieldname": "title",
@@ -112,7 +121,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-26 14:00:00.000000",
+ "modified": "2026-10-10 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Conversations",
  "name": "Chat Conversation",

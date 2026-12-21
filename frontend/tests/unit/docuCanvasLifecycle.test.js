@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("frappe-ui", () => ({ frappeRequest: vi.fn() }));
+vi.mock("frappe-ui", () => ({ frappeRequest: vi.fn(), Button: { render: () => null } }));
 vi.mock("@iconify/vue", () => ({ Icon: { render: () => null } }));
 vi.mock("@/components/Chat/AgentChatPanel/AgentChatPanel.vue", () => ({
 	default: {

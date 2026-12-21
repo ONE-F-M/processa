@@ -22,18 +22,35 @@
 				</div>
 				<div class="dc-root">
 					<div class="dc-chat-panel">
-						<AgentChatPanel
-							agent-id="docu_agent"
-							variant="docked"
-							layout="conversation"
-							:apply-targets="['apply-schema', 'apply-script']"
-							:context="docuTurnContext"
-							:context-provider="autosave.flushAutosave"
-							:host-context-line="hostContextLine"
-							:cards="cardRegistry"
-							@card-action="onDocuCardAction"
-							@turn-complete="reloadAfterTurn"
+						<DocuThreadList
+							v-if="showThreadList"
+							:threads="threads"
+							:loading="threadsLoading"
+							:error="threadsError"
+							@open="openThread"
+							@new="startThread"
 						/>
+						<template v-else>
+							<div v-if="threads.length" class="flex items-center gap-2 border-b border-outline-gray-2 p-2">
+								<Button @click="showHistory">{{ __("Past chats") }}</Button>
+								<Button @click="startThread">{{ __("New chat") }}</Button>
+							</div>
+							<AgentChatPanel
+								:key="chatKey"
+								agent-id="docu_agent"
+								variant="docked"
+								layout="conversation"
+								:apply-targets="['apply-schema', 'apply-script']"
+								:conversation="conversation"
+								:context="docuTurnContext"
+								:context-provider="autosave.flushAutosave"
+								:host-context-line="hostContextLine"
+								:cards="cardRegistry"
+								@card-action="onDocuCardAction"
+								@conversation="onConversation"
+								@turn-complete="reloadAfterTurn"
+							/>
+						</template>
 					</div>
 					<div class="dc-builder-panel" :inert="!canChange">
 						<div class="dc-view-tabs">
@@ -94,6 +111,7 @@ import {
 	watch,
 } from "vue";
 import { Icon } from "@iconify/vue";
+import { Button } from "frappe-ui";
 import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
 import DocuApplyBar from "@/components/Docu/DocuApplyBar/DocuApplyBar.vue";
 import DocuChangesPreview from "@/components/Docu/DocuChangesPreview/DocuChangesPreview.vue";
@@ -102,6 +120,7 @@ import DocuFormCanvas from "@/components/Docu/DocuFormCanvas/DocuFormCanvas.vue"
 import DocuPropertiesPanel from "@/components/Docu/DocuPropertiesPanel/DocuPropertiesPanel.vue";
 import DocuRename from "@/components/Docu/DocuRename/DocuRename.vue";
 import DocuSettingsView from "@/components/Docu/DocuSettingsView/DocuSettingsView.vue";
+import DocuThreadList from "@/components/Docu/DocuThreadList/DocuThreadList.vue";
 import { DOCU_KEY } from "@/composables/Docu/useDocu";
 import { useDocuAutosave } from "@/composables/Docu/useDocuAutosave";
 import { useDocuChat } from "@/composables/Docu/useDocuChat";
@@ -109,6 +128,7 @@ import { useDocuHistory } from "@/composables/Docu/useDocuHistory";
 import { useDocuIr } from "@/composables/Docu/useDocuIr";
 import { useDocuRename } from "@/composables/Docu/useDocuRename";
 import { useDocuSettings } from "@/composables/Docu/useDocuSettings";
+import { useDocuThreads } from "@/composables/Docu/useDocuThreads";
 import { useDocuTree } from "@/composables/Docu/useDocuTree";
 import { cardRegistry } from "@/utils/cardRegistry";
 import { serverMessage } from "@/utils/serverMessage.js";
@@ -164,6 +184,19 @@ const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, loadRoles, loa
 const { view, tabs, selectForm, buildTree } = tree;
 const { canChange } = autosave;
 const { docuTurnContext, hostContextLine, onDocuCardAction } = chat;
+const {
+	threads,
+	loading: threadsLoading,
+	error: threadsError,
+	showList: showThreadList,
+	conversation,
+	chatKey,
+	initThreads,
+	showHistory,
+	openThread,
+	startThread,
+	onConversation,
+} = useDocuThreads({ props });
 
 // Only a DocType that already exists on the site can be deleted; the server decides whether it may be.
 const showDelete = ref(false);
@@ -229,6 +262,7 @@ onMounted(async () => {
 	loadRoles(); // populate the permission-rule role picker
 	await autosave.loadCanChange();
 	if (props.doctype) {
+		initThreads(); // past chats for this DocType; none leaves the empty chat open
 		// A doctype is already selected on the shape: load its form builder view.
 		await ir.loadSchema(props.doctype);
 		chat.loadChildChanges(ir.currentIr()); // the columns of each child table on the saved form
