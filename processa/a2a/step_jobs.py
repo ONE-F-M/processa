@@ -6,9 +6,11 @@ from frappe import _
 from rq.timeouts import JobTimeoutException
 
 from processa.a2a import execute, local
-from processa.processa_engine.agent_runtime.job_limits import AI_AGENT_QUEUE
+from processa.processa_engine.agent_runtime.job_limits import PROSALLY_AI_QUEUE
 
 STEP_JOB_TIMEOUT = 600
+# The job waits for the agent's turn, so it must not sit on the queue that turn runs on.
+STEP_JOB_QUEUE = PROSALLY_AI_QUEUE
 RUN_STEP_DELEGATION = "processa.a2a.step_jobs.run_step_delegation"
 
 
@@ -31,7 +33,7 @@ def delegate_step(
 	task.db_set("parent_conversation", parent_conversation)
 	frappe.enqueue(
 		RUN_STEP_DELEGATION,
-		queue=AI_AGENT_QUEUE,
+		queue=STEP_JOB_QUEUE,
 		timeout=STEP_JOB_TIMEOUT,
 		enqueue_after_commit=True,
 		task=task.name,
