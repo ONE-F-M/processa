@@ -100,8 +100,8 @@ def force_property_setter(doctype: str, fieldname: str, prop: str, value, proper
 		ps = frappe.get_doc("Property Setter", ps_name)
 		ps.value = ps_value
 		ps.property_type = property_type
-		ps.flags.ignore_permissions = True
-		ps.save(ignore_permissions=True)
+		ps.flags.ignore_permissions = True  # callers check write permission on the DocType first
+		ps.save(ignore_permissions=True)  # callers check write permission on the DocType first
 	else:
 		frappe.make_property_setter(
 			{
