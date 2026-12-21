@@ -6,9 +6,6 @@ from frappe import _
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 
-from processa.utils.google_chat_stream import start_stream
-
-DM_SPACE_TYPES = ("DM", "DIRECT_MESSAGE")
 ADDON_SERVICE_ACCOUNT_SUFFIX = "@gcp-sa-gsuiteaddons.iam.gserviceaccount.com"
 HANDLER_PATH = "/api/method/processa.api.google_chat_inbound.handle_event"
 GATEWAY_USER = "google-chat-gateway@processa.local"
@@ -51,14 +48,13 @@ def start_intake(event: dict) -> dict:
 		"text": (message.get("argumentText") or message.get("text") or "").strip(),
 		"space": space.get("name") or "",
 		"space_type": space.get("type") or space.get("spaceType") or "",
+		"google_message": message.get("name") or "",
 		"sender_type": sender.get("type") or "",
 	}
 	from processa.processa_engine.instances.starting import trigger_process_by_message
 
-	is_dm = payload["space_type"] in DM_SPACE_TYPES
-	streaming = is_dm and start_stream(message.get("name") or "", payload["space"])
 	trigger_process_by_message(INTAKE_MESSAGE, frappe.as_json(payload), "User", user, run_as_user=user)
-	return {} if streaming else chat_reply(_("Received."))
+	return {}
 
 
 def chat_reply(text: str) -> dict:
