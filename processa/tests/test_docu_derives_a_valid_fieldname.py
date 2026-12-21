@@ -1,10 +1,10 @@
 # Copyright (c) 2026, one-fm and contributors
 """Docu names an added field from its label with a valid fieldname and says plainly why a refused field was refused."""
 
+import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.docu.helpers_field_edits import fieldname_from_label, plain_validation_reply
-from processa.ai_agent_registry.definitions.docu.validators import validate_doctype_ir
+from processa.ai_agent_registry.definitions.docu.validators import RESERVED_FIELDNAMES, validate_doctype_ir
 from processa.patches.v1_0 import docu_derives_a_valid_fieldname_for_an_added_field as fix
 
 LABEL = "DSOT bag required for deployment?"
@@ -14,7 +14,6 @@ REFUSED = (
 )
 # The live edit script around the four lines the patch changes.
 SCRIPT = (
-	"from processa.api.docu import apply_doctype, apply_field_properties\n"
 	'                _label = (_op.get("label") or "").strip()\n'
 	"                if frappe.scrub(_label) in _labels:\n"
 	"                    continue\n"
@@ -22,6 +21,12 @@ SCRIPT = (
 	"            except frappe.ValidationError as e:\n"
 	"                reply = frappe.utils.strip_html(str(e)).strip()\n"
 )
+
+
+_LIB = {"frappe": frappe, "reserved_fieldnames": lambda: RESERVED_FIELDNAMES}
+exec(fix.LIB_FUNCTIONS, _LIB)
+fieldname_from_label = _LIB["fieldname_from_label"]
+plain_validation_reply = _LIB["plain_validation_reply"]
 
 
 def _form(fieldname):
@@ -73,9 +78,14 @@ class TestEditScriptPatch(FrappeTestCase):
 	def test_the_script_derives_the_name_and_replies_with_the_labelled_problem(self):
 		script = fix.patched_script(SCRIPT)
 		self.assertNotIn("frappe.scrub(_label)", script)
-		self.assertIn('"fieldname": fieldname_from_label(_label, _labels)', script)
-		self.assertIn("plain_validation_reply(str(e), _fields, [_a[3] for _a in _added])", script)
-		self.assertIn(fix.IMPORT_LINE, script)
+		self.assertIn('"fieldname": _schema.fieldname_from_label(_label, _labels)', script)
+		self.assertIn("_schema.plain_validation_reply(str(e), _fields, [_a[3] for _a in _added])", script)
+
+	def test_the_library_gains_the_functions_once(self):
+		library = fix.patched_library("def reserved_fieldnames():\n\treturn set()\n")
+		self.assertIn("def fieldname_from_label", library)
+		self.assertIn("def plain_validation_reply", library)
+		self.assertEqual(fix.patched_library(library), library)
 
 	def test_a_label_already_on_the_form_is_still_reported_as_present(self):
 		self.assertIn("_label.lower() in [str(_v).lower() for _v in _labels.values()]", fix.patched_script(SCRIPT))
