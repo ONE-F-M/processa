@@ -65,6 +65,18 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 		except Exception:
 			frappe.log_error(title=title, message=frappe.get_traceback())
 
+	title = conversation_title(instance) if sbool(task_cfg.get("gchatReplyInConversation")) else ""
+	if title:
+		from processa.utils.google_chat_reply import send_reply
+
+		try:
+			send_reply(title, raw_message)
+		except Exception:
+			frappe.log_error(
+				title=f"BPMN ServiceTask: google_chat reply failed ({bpmn_id})", message=frappe.get_traceback()
+			)
+		return
+
 	sa_json = frappe.get_cached_doc("Processa Settings").get_password(
 		"google_chat_service_account_json", raise_exception=False
 	)
@@ -167,6 +179,14 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 			title=f"BPMN ServiceTask: google_chat API call failed ({bpmn_id})",
 			message=frappe.get_traceback(),
 		)
+
+
+def conversation_title(instance) -> str:
+	"""The title of the Google Chat conversation this instance runs in, else empty."""
+	if instance.context_doctype != "Chat Conversation":
+		return ""
+	title = frappe.db.get_value("Chat Conversation", instance.context_docname, "title") or ""
+	return title if title.startswith("Google Chat ") else ""
 
 
 def session_thread(instance) -> str:

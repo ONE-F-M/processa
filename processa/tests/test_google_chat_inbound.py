@@ -153,6 +153,15 @@ class TestGoogleChatInbound(FrappeTestCase):
 				inbound.start_intake(event)
 			self.assertEqual(frappe.parse_json(trigger.call_args.args[1])["thread"], expected)
 
+	def test_a_message_in_a_space_keeps_its_thread(self):
+		thread = "spaces/AAAA/threads/CCCC"
+		for space_type, expected in (("SPACE", thread), ("GROUP_CHAT", thread), ("DM", "")):
+			event = chat_event(INSIDER, space_type=space_type)
+			event["chat"]["messagePayload"]["message"]["thread"] = {"name": thread}
+			with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
+				inbound.start_intake(event)
+			self.assertEqual(frappe.parse_json(trigger.call_args.args[1])["thread"], expected)
+
 	def test_the_picked_app_command_is_passed_on(self):
 		slash = chat_event(INSIDER, text="/docu build a form")
 		slash["chat"]["messagePayload"]["message"]["slashCommand"] = {"commandId": 2}

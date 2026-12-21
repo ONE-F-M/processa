@@ -77,3 +77,32 @@ class TestGoogleChatSendReply(FrappeTestCase):
 	def test_a_long_answer_is_cut_to_the_message_limit(self):
 		post, _ = self.send(TITLE, text="x" * 5000)
 		self.assertEqual(len(post.call_args.kwargs["json"]["text"]), reply.MAX_TEXT)
+
+
+class TestGoogleChatConversationReply(FrappeTestCase):
+	def dispatch(self, title, flag="1"):
+		from processa.processa_engine.dispatch import google_chat
+
+		instance = SimpleNamespace(context_doctype="Chat Conversation", context_docname="CONV")
+		config = {
+			"gchatType": "individual",
+			"gchatRecipientBasis": "User",
+			"gchatEmail": "a@example.com",
+			"gchatMessage": "Answer",
+			"gchatReplyInConversation": flag,
+		}
+		with (
+			patch.object(google_chat.frappe.db, "get_value", return_value=title),
+			patch.object(reply, "send_reply") as send,
+			patch.object(google_chat.frappe, "get_cached_doc", side_effect=AssertionError("DM path used")),
+		):
+			google_chat.dispatch_google_chat(instance, SimpleNamespace(data={}), config, "send")
+		return send
+
+	def test_the_answer_goes_to_the_space_and_thread_of_the_conversation(self):
+		send = self.dispatch(TITLE)
+		send.assert_called_once_with(TITLE, "Answer")
+
+	def test_a_conversation_outside_google_chat_keeps_the_direct_message_path(self):
+		with self.assertRaises(AssertionError):
+			self.dispatch("Docu chat")
