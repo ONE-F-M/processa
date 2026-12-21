@@ -38,6 +38,8 @@ def _derive_api_method(script_name: str) -> str:
 # Matches the per-call ceiling of an AI Agent Task, so the request gives up
 # when the work itself would.
 CHAT_TURN_WAIT_SECONDS = 300
+# A turn delegated from a ProsAlly conversation waits as long as its 600 s step job allows, less a margin.
+DELEGATED_TURN_WAIT_SECONDS = 570
 # How long a delivery keeps trying while the map loops back to its wait gateway.
 # The gap is well under a second; this is slack, not a budget to spend.
 REARM_WAIT_SECONDS = 20
@@ -83,7 +85,8 @@ def _wait_for_worker_reply(inst_name: str, conversation_name: str, reply_before:
 	# The worker reads this turn on its own connection.
 	# nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 	frappe.db.commit()
-	turn_signal.wait(inst_name, CHAT_TURN_WAIT_SECONDS)
+	delegated = frappe.flags.get(turn_signal.DELEGATED_SINK_FLAG)
+	turn_signal.wait(inst_name, DELEGATED_TURN_WAIT_SECONDS if delegated else CHAT_TURN_WAIT_SECONDS)
 	# REPEATABLE READ pins a snapshot at the first read, so without this
 	# the request keeps reading the rows from before the wait.
 	# nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit

@@ -526,3 +526,4 @@ processa.patches.v1_0.docu_schema_writer_proposes_instead_of_reporting_changes #
 processa.patches.v1_0.agents_publish_stage_progress_and_thinking #19-12-2026 Logix and Docu stage scripts publish a progress line when their model call starts, and ProsAlly and Docu Agent think longer
 processa.patches.v1_0.seed_gmail_connector #14-12-2026 the gmail connector with Send Email and Save to Drafts, sent as a named user
 processa.patches.v1_0.add_prosally_delegate_step_tool #20-12-2026 ProsAlly gets a delegate_step tool that hands one step of the open map to Logix or Docu
+processa.patches.v1_0.prosally_delegate_step_routing #21-12-2026 delegate_step replies to the designer and the ProsAlly prompt routes a delegation request to it
