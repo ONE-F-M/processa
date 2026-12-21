@@ -528,3 +528,4 @@ processa.patches.v1_0.seed_gmail_connector #14-12-2026 the gmail connector with 
 processa.patches.v1_0.add_prosally_delegate_step_tool #20-12-2026 ProsAlly gets a delegate_step tool that hands one step of the open map to Logix or Docu
 processa.patches.v1_0.prosally_delegate_step_routing #21-12-2026 delegate_step replies to the designer and the ProsAlly prompt routes a delegation request to it
 processa.patches.v1_0.docu_confirms_a_show_when_change_before_saying_done #22-12-2026 the Docu field editor reads the form back after a show-when change, says it in plain words and aims at the section row
+processa.patches.v1_0.docu_adds_a_field_from_plain_wording #22-12-2026 the Docu field editor adds a field from plain wording such as a PAM file and asks what to add instead of saying a field was not found
