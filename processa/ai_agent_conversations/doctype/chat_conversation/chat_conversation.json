@@ -16,7 +16,9 @@
   "step_element_id",
   "step_element_name",
   "process_name",
-  "diagram_name"
+  "diagram_name",
+  "process_model",
+  "script_task_id"
  ],
  "fields": [
   {
@@ -106,6 +108,22 @@
    "read_only": 1,
    "search_index": 1,
    "description": "The diagram this ProsAlly conversation belongs to; with its owner it finds the chat to reopen."
+  },
+  {
+   "fieldname": "process_model",
+   "fieldtype": "Data",
+   "label": "Process Model",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The process model that holds the Script Task this Logix thread is about."
+  },
+  {
+   "fieldname": "script_task_id",
+   "fieldtype": "Data",
+   "label": "Script Task Id",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The Script Task id, within its process model, this Logix thread is about."
   }
  ],
  "grid_page_length": 50,
