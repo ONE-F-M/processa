@@ -49,12 +49,20 @@ def start_intake(event: dict) -> dict:
 		"space": space.get("name") or "",
 		"space_type": space.get("type") or space.get("spaceType") or "",
 		"google_message": message.get("name") or "",
+		"thread": session_thread(message, space),
 		"sender_type": sender.get("type") or "",
 	}
 	from processa.processa_engine.instances.starting import trigger_process_by_message
 
 	trigger_process_by_message(INTAKE_MESSAGE, frappe.as_json(payload), "User", user, run_as_user=user)
 	return {}
+
+
+def session_thread(message: dict, space: dict) -> str:
+	"""The session thread name when sessions are on in this direct message, else empty."""
+	if space.get("sessionState") != "THREAD":
+		return ""
+	return (message.get("thread") or {}).get("name") or ""
 
 
 def chat_reply(text: str) -> dict:

@@ -142,6 +142,17 @@ class TestGoogleChatInbound(FrappeTestCase):
 		self.assertEqual(frappe.parse_json(payload)["google_message"], "spaces/AAAA/messages/BBBB")
 		self.assertEqual(reply, {})
 
+	def test_session_thread_is_passed_only_when_sessions_are_on(self):
+		thread = {"name": "spaces/AAAA/threads/CCCC"}
+		for state, expected in (("THREAD", thread["name"]), ("", "")):
+			event = chat_event(INSIDER)
+			message = event["chat"]["messagePayload"]["message"]
+			message["thread"] = thread
+			message["space"]["sessionState"] = state
+			with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
+				inbound.start_intake(event)
+			self.assertEqual(frappe.parse_json(trigger.call_args.args[1])["thread"], expected)
+
 	def test_unknown_email_is_refused_and_no_user_is_created(self):
 		with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
 			reply = inbound.start_intake(chat_event("nobody-here@example.com"))

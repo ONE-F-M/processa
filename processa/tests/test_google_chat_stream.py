@@ -99,3 +99,48 @@ class TestGoogleChatStreamStep(FrappeTestCase):
 		_start, post = self.run_step(False)
 		self.assertTrue(post.call_args.args[0].endswith(SPACE + "/messages"))
 		self.assertEqual(post.call_args.kwargs["json"], {"text": "Working on it..."})
+
+
+class TestGoogleChatSessionReply(FrappeTestCase):
+	DM = "spaces/DM1"
+	THREAD = "spaces/DM1/threads/T1"
+
+	def send(self, title, thread_flag="1"):
+		instance = SimpleNamespace(context_doctype="Chat Conversation", context_docname="CONV")
+		config = {
+			"gchatType": "individual",
+			"gchatRecipientBasis": "User",
+			"gchatEmail": "a@example.com",
+			"gchatMessage": "Answer",
+			"gchatSessionReply": thread_flag,
+		}
+		settings = MagicMock()
+		settings.get_password.return_value = "{}"
+		found = MagicMock(status_code=200)
+		found.json.return_value = {"name": self.DM}
+		with (
+			patch.object(google_chat.frappe, "get_cached_doc", return_value=settings),
+			patch.object(google_chat.frappe.db, "get_value", return_value=title),
+			patch.object(google_chat, "chat_user_id", return_value="U1"),
+			patch("google.oauth2.service_account.Credentials.from_service_account_info"),
+			patch("google.auth.transport.requests.Request"),
+			patch.object(google_chat.requests, "get", return_value=found),
+			patch.object(google_chat.requests, "post") as post,
+		):
+			google_chat.dispatch_google_chat(instance, SimpleNamespace(data={}), config, "send")
+		return post.call_args
+
+	def test_answer_is_posted_into_the_session_thread(self):
+		call = self.send("Google Chat " + self.THREAD)
+		self.assertEqual(call.kwargs["json"]["thread"], {"name": self.THREAD})
+		option = "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD"
+		self.assertEqual(call.kwargs["params"], {"messageReplyOption": option})
+
+	def test_answer_has_no_thread_when_the_conversation_is_for_another_space(self):
+		call = self.send("Google Chat spaces/OTHER/threads/T9")
+		self.assertNotIn("thread", call.kwargs["json"])
+		self.assertEqual(call.kwargs["params"], {})
+
+	def test_answer_has_no_thread_when_the_step_does_not_ask_for_it(self):
+		call = self.send("Google Chat " + self.THREAD, thread_flag="")
+		self.assertNotIn("thread", call.kwargs["json"])
