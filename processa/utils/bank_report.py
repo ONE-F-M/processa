@@ -5,6 +5,7 @@ import base64
 import io
 import json
 import re
+from types import SimpleNamespace
 
 import frappe
 import pypdf
@@ -17,6 +18,7 @@ from processa.processa_engine.agent_runtime.llm_factory import get_llm_adapter_f
 from processa.processa_engine.agent_runtime.turn_state import run_sync
 
 AGENT_KEY = "ai_onboarding_officer"
+REPORT_FILE_ENDINGS = (".pdf", ".png", ".jpg", ".jpeg")
 READ_SYSTEM = "You read a scanned bank report. Reply with JSON only."
 READ_PROMPT = (
 	'Return a JSON object {"rows": [{"id_number": "", "name": "", "customer_no": "", "account_number": ""}], '
@@ -26,26 +28,30 @@ READ_PROMPT = (
 
 
 def pdf_rows(doctype: str, name: str) -> dict:
-	"""The rows read from the newest PDF attached to the document, and that PDF's File name."""
-	file = _newest_pdf(doctype, name)
+	"""The rows read from the newest PDF or image attached to the document, and that File name."""
+	file = _newest_report(doctype, name)
 	adapter = get_llm_adapter_from_settings(get_agent_config(AGENT_KEY))
+	pages = [SimpleNamespace(name=file.file_name, data=file.get_content())]
+	if file.file_name.lower().endswith(".pdf"):
+		reader = pypdf.PdfReader(io.BytesIO(file.get_content()))
+		pages = [image for page in reader.pages for image in page.images]
 	rows = []
-	for page in pypdf.PdfReader(io.BytesIO(file.get_content())).pages:
-		for image in page.images:
-			rows += _read_page(adapter, image)
+	for page in pages:
+		rows += _read_page(adapter, page)
 	return {"file": file.name, "rows": rows}
 
 
-def _newest_pdf(doctype: str, name: str):
+def _newest_report(doctype: str, name: str):
 	files = frappe.get_all(
 		"File",
-		filters={"attached_to_doctype": doctype, "attached_to_name": name, "file_name": ["like", "%.pdf"]},
+		filters={"attached_to_doctype": doctype, "attached_to_name": name},
+		or_filters=[["file_name", "like", "%" + ending] for ending in REPORT_FILE_ENDINGS],
 		pluck="name",
 		order_by="creation desc",
 		limit=1,
 	)
 	if not files:
-		frappe.throw(_("No PDF is attached to {0} {1}.").format(doctype, name))
+		frappe.throw(_("No PDF or image is attached to {0} {1}.").format(doctype, name))
 	return frappe.get_doc("File", files[0])
 
 
