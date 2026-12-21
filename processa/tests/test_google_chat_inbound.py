@@ -130,8 +130,38 @@ class TestGoogleChatInbound(FrappeTestCase):
 		self.assertEqual(enqueue.call_args_list[0].kwargs["run_as_user"], INSIDER)
 		self.assertEqual(enqueue.call_args_list[1].kwargs["run_as_user"], frappe.session.user)
 
+	def test_direct_message_gets_a_progress_reply_and_an_empty_answer(self):
+		with (
+			patch.object(inbound, "start_stream", return_value=True) as start,
+			patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger,
+		):
+			reply = inbound.start_intake(chat_event(INSIDER))
+		self.assertEqual(reply, {})
+		self.assertEqual(start.call_args.args, ("", "spaces/AAAA"))
+		trigger.assert_called_once()
+
+	def test_stream_that_cannot_start_falls_back_to_received(self):
+		with (
+			patch.object(inbound, "start_stream", return_value=False),
+			patch("processa.processa_engine.instances.starting.trigger_process_by_message"),
+		):
+			reply = inbound.start_intake(chat_event(INSIDER))
+		self.assertEqual(reply_text(reply), "Received.")
+
+	def test_group_space_never_starts_a_stream(self):
+		with (
+			patch.object(inbound, "start_stream") as start,
+			patch("processa.processa_engine.instances.starting.trigger_process_by_message"),
+		):
+			reply = inbound.start_intake(chat_event(INSIDER, space_type="SPACE"))
+		start.assert_not_called()
+		self.assertEqual(reply_text(reply), "Received.")
+
 	def test_known_user_starts_the_intake_map_as_that_user(self):
-		with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:
+		with (
+			patch.object(inbound, "start_stream", return_value=False),
+			patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger,
+		):
 			reply = inbound.start_intake(chat_event(INSIDER, text="status of ONB-1"))
 		message, payload, doctype, name = trigger.call_args.args
 		self.assertEqual((message, doctype, name), (inbound.INTAKE_MESSAGE, "User", INSIDER))

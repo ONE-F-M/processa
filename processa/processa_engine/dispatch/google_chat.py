@@ -6,8 +6,10 @@ import json
 
 import frappe
 import requests
+from frappe.utils import sbool
 
 from processa.processa_engine.dispatch.common import split_config, template_renderer
+from processa.utils.google_chat_stream import commit_stream
 
 CHAT_SCOPES = ["https://www.googleapis.com/auth/chat.bot"]
 
@@ -120,6 +122,10 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 						)
 						setup_resp.raise_for_status()
 						space_name = setup_resp.json().get("name", "")
+
+					streamed = sbool(task_cfg.get("gchatStreamReply"))
+					if streamed and commit_stream(space_name, raw_message, headers):
+						continue
 
 					resp = requests.post(
 						f"https://chat.googleapis.com/v1/{space_name}/messages",
