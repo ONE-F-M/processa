@@ -1,22 +1,38 @@
 # Copyright (c) 2026, one-fm and contributors
 """Docu aims a show-when change at the section, reads the form back, and only then reports it in plain words."""
 
+import textwrap
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.docu.helpers_property_changes import apply_confirmed_properties
+from processa.api.docu import apply_field_properties
 from processa.patches.v1_0 import docu_confirms_a_show_when_change_before_saying_done as fix
 
 PROBE = "Docu Confirm Probe"
 SHOW_WHEN_FILLED = {"property": "depends_on", "value": "eval:doc.legal_investigation"}
 # The live edit script and prompt around the lines the patch changes.
-SCRIPT = (
-	"from processa.api.docu import apply_doctype, apply_field_properties\n"
-	"        _lines = _lines + apply_field_properties(doctype, _props)\n"
-)
+SCRIPT = "        try:\n            _lines = _lines + apply_field_properties(doctype, _props)\n"
 PROMPT = "Display conditions use depends_on. For a section, set depends_on on its Section Break row, matched by label.\n"
+
+
+_LIB = {"frappe": frappe}
+exec(fix.LIB_FUNCTIONS, _LIB)
+_SCHEMA = SimpleNamespace(**{k: v for k, v in _LIB.items() if callable(v) and not k.startswith("_")})
+
+
+def apply_confirmed_properties(doctype, props):
+	"""Runs the edit script's patched property lines against a real form."""
+	scope = {"doctype": doctype, "_props": props, "_lines": [], "_schema": _SCHEMA}
+	scope["apply_field_properties"] = _apply
+	exec(textwrap.dedent(fix.CALL_NEW), scope)
+	return scope["_lines"]
+
+
+def _apply(doctype, props):
+	return apply_field_properties(doctype, props)
 
 
 def _probe_fields(extra=()):
@@ -81,7 +97,7 @@ class TestConfirmedShowWhen(_Probe):
 
 	def test_a_change_that_is_not_in_force_after_saving_is_not_reported_as_done(self):
 		with patch(
-			"processa.ai_agent_registry.definitions.docu.helpers_property_changes.apply_field_properties",
+			"processa.tests.test_docu_confirms_a_show_when_change._apply",
 			return_value=["Investigation Details shows only when Legal Investigation is ticked."],
 		):
 			with self.assertRaises(frappe.ValidationError) as caught:
@@ -119,12 +135,17 @@ class TestTwoSectionsShareTheLabel(_Probe):
 
 
 class TestEditScriptAndPromptPatch(FrappeTestCase):
-	def test_the_script_applies_through_the_confirming_call(self):
+	def test_the_script_applies_through_the_library_checks(self):
 		script = fix.patched_script(SCRIPT)
-		self.assertIn("apply_confirmed_properties(doctype, _props)", script)
-		self.assertNotIn("+ apply_field_properties(", script)
-		self.assertIn(fix.IMPORT_LINE, script)
+		self.assertIn("_schema.confirm_properties(doctype, _props)", script)
+		self.assertIn("_schema.aim_at_section(doctype, _p)", script)
 		self.assertEqual(fix.patched_script(script), script)
+		self.assertEqual(fix.patched_script("no call"), "no call")
+
+	def test_the_library_gains_the_functions_once(self):
+		library = fix.patched_library("def reserved_fieldnames():\n\treturn set()\n")
+		self.assertIn("def confirm_properties", library)
+		self.assertEqual(fix.patched_library(library), library)
 
 	def test_the_prompt_names_the_section_row_for_a_shared_label_once(self):
 		prompt = fix.patched_prompt(PROMPT)
