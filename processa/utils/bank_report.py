@@ -35,10 +35,12 @@ def pdf_rows(doctype: str, name: str) -> dict:
 	if file.file_name.lower().endswith(".pdf"):
 		reader = pypdf.PdfReader(io.BytesIO(file.get_content()))
 		pages = [image for page in reader.pages for image in page.images]
-	rows = []
+	rows, unverified = [], False
 	for page in pages:
-		rows += _read_page(adapter, page)
-	return {"file": file.name, "rows": rows}
+		data = _read_page(adapter, page)
+		rows += data["rows"]
+		unverified = unverified or not data["total_records"]
+	return {"file": file.name, "rows": rows, "unverified": unverified}
 
 
 def _newest_report(doctype: str, name: str):
@@ -55,7 +57,7 @@ def _newest_report(doctype: str, name: str):
 	return frappe.get_doc("File", files[0])
 
 
-def _read_page(adapter, image) -> list:
+def _read_page(adapter, image) -> dict:
 	media_type = "image/png" if image.name.lower().endswith(".png") else "image/jpeg"
 	reply = run_sync(
 		adapter.complete(
@@ -66,7 +68,7 @@ def _read_page(adapter, image) -> list:
 		)
 	).text
 	data = json.loads(re.search(r"\{.*\}", reply, re.S).group(0))
-	if len(data["rows"]) != data["total_records"]:
+	if data["total_records"] and len(data["rows"]) != data["total_records"]:
 		message = _("Read {0} rows on a page that prints {1}.")
 		frappe.throw(message.format(len(data["rows"]), data["total_records"]))
-	return data["rows"]
+	return data
