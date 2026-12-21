@@ -4,6 +4,8 @@ The Field Property Editor prompt maps file words to Attach and answers every add
 script asks what to add when no operation comes back. A site without the prompt or script is left unchanged.
 """
 
+import json
+
 import frappe
 
 AGENT_ID = "docu_agent"
@@ -24,14 +26,16 @@ EMPTY_NEW = (
 	"and is not a request to add a field."
 )
 
-REPLY_OLD = (
-	'frappe._("I couldn\'t find that field or section on {0}. Which one do you mean? '
-	'Give its label as it appears on the form.")'
+OLD_TEXT = (
+	"I couldn't find that field or section on {0}. Which one do you mean? "
+	"Give its label as it appears on the form."
 )
-REPLY_NEW = (
-	'frappe._("I could not tell what to change on {0}. To add a field, give its label and type; '
-	'to change one, give its label as it appears on the form.")'
+NEW_TEXT = (
+	"I could not tell what to change on {0}. To add a field, give its label and type; "
+	"to change one, give its label as it appears on the form."
 )
+REPLY_OLD = f"frappe._({json.dumps(OLD_TEXT)})"
+REPLY_NEW = f"frappe._({json.dumps(NEW_TEXT)})"
 
 
 def execute():
