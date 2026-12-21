@@ -291,7 +291,9 @@ class TestSyncPullRequestBase(FrappeTestCase):
         opener = MagicMock(return_value="https://github.com/ONE-F-M/one_fm/pull/1")
         with patch.object(review, "_require_ba_instance"), patch.object(
             review, "_refs_for_model", return_value={"doctypes": ["Interview"]}
-        ), patch.object(review, "_build_doctype_snapshot", return_value={}), patch.object(
+        ), patch.object(review, "_with_fetch_sources", side_effect=sorted), patch.object(
+            review, "_build_doctype_snapshot", return_value={}
+        ), patch.object(
             review, "_call_production_api", return_value={}
         ), patch.object(review, "_diff_doctypes", return_value=[change]), patch.object(
             review, "customization_app_for_doctype", return_value="one_fm"
