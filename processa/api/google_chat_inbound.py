@@ -61,8 +61,9 @@ def start_intake(event: dict) -> dict:
 
 
 def session_thread(message: dict, space: dict) -> str:
-	"""The session thread name when sessions are on in this direct message, else empty."""
-	if space.get("sessionState") != "THREAD":
+	"""The thread name of a session in a direct message, or of any message in a space, else empty."""
+	in_space = (space.get("type") or space.get("spaceType")) in ("SPACE", "GROUP_CHAT")
+	if space.get("sessionState") != "THREAD" and not in_space:
 		return ""
 	return (message.get("thread") or {}).get("name") or ""
 
