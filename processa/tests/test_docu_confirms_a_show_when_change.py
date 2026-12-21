@@ -137,7 +137,7 @@ class TestTwoSectionsShareTheLabel(_Probe):
 class TestEditScriptAndPromptPatch(FrappeTestCase):
 	def test_the_script_applies_through_the_library_checks(self):
 		script = fix.patched_script(SCRIPT)
-		self.assertIn("_schema.confirm_properties(doctype, _props)", script)
+		self.assertIn("_schema.confirm_properties(doctype, _props, _applied)", script)
 		self.assertIn("_schema.aim_at_section(doctype, _p)", script)
 		self.assertEqual(fix.patched_script(script), script)
 		self.assertEqual(fix.patched_script("no call"), "no call")

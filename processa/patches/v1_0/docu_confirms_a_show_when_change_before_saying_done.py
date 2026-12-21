@@ -33,8 +33,8 @@ def aim_at_section(doctype: str, change: dict) -> dict:
 	return aimed
 
 
-def confirm_properties(doctype: str, changes: list) -> None:
-	if frappe.flags.get("a2a_propose_only"):
+def confirm_properties(doctype: str, changes: list, lines: list) -> None:
+	if lines and lines[0].startswith("Proposed, not applied"):
 		return
 	words = {
 		"depends_on": "show-when condition",
@@ -62,7 +62,7 @@ def plain_property_lines(doctype: str, changes: list, lines: list) -> list:
 	import re
 
 	meta = frappe.get_meta(doctype)
-	proposed = bool(frappe.flags.get("a2a_propose_only"))
+	proposed = bool(lines) and lines[0].startswith("Proposed, not applied")
 	plain = []
 	for change, line in zip(changes, lines):
 		if change["property"] != "depends_on":
@@ -96,7 +96,7 @@ CALL_NEW = (
 	"                _aimed.append(_schema.aim_at_section(doctype, _p))\n"
 	"            _props = _aimed\n"
 	"            _applied = apply_field_properties(doctype, _props)\n"
-	"            _schema.confirm_properties(doctype, _props)\n"
+	"            _schema.confirm_properties(doctype, _props, _applied)\n"
 	"            _lines = _lines + _schema.plain_property_lines(doctype, _props, _applied)\n"
 )
 
