@@ -1,9 +1,9 @@
 # Copyright (c) 2026, one-fm and contributors
 """A Docu form too big for the model's output gets room to be written, and a plain reply with a next step if it still is."""
 
+import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.docu.helpers_failure_text import hit_output_limit, output_limit_reply
 from processa.patches.v1_0 import docu_gives_a_large_form_room_and_reports_a_cut_off_plainly as fix
 
 RAW = (
@@ -26,7 +26,7 @@ WRITE_SCHEMA = '    draft = run_sync(_adapter.complete(system=_system, user=prom
 
 
 def _reply(tool_error):
-	scope = {"_tool_error": tool_error}
+	scope = {"_tool_error": tool_error, "frappe": frappe}
 	exec(fix.patched_finalize(FINALIZE), scope)
 	return scope["_reply"]
 
@@ -36,7 +36,7 @@ class TestCutOffFormReply(FrappeTestCase):
 		errors = ({"error": RAW, "error_class": "LLMTruncatedError"}, {"error": RAW, "error_code": "FAILED_MODEL_CALL"})
 		for error in errors:
 			reply = _reply(error)
-			self.assertEqual(reply, output_limit_reply())
+			self.assertIn("This change is too big for the model to write in one go", reply)
 			self.assertIn("Ask for a smaller part of it", reply)
 			self.assertNotIn("Max Tokens", reply)
 
@@ -44,12 +44,6 @@ class TestCutOffFormReply(FrappeTestCase):
 		reply = _reply({"error": "slow", "error_code": "TIMEOUT"})
 		self.assertIn("The model took too long", reply)
 		self.assertEqual(_reply({"error": "key rejected", "error_code": "FAILED_MODEL_CALL"}), "unavailable")
-
-	def test_the_output_limit_is_recognised_by_class_or_by_message(self):
-		self.assertTrue(hit_output_limit("LLMTruncatedError", ""))
-		self.assertTrue(hit_output_limit("FAILED_MODEL_CALL", RAW))
-		self.assertFalse(hit_output_limit("TIMEOUT", "The model took too long"))
-		self.assertFalse(hit_output_limit("", None))
 
 
 class TestWriteSchemaRoom(FrappeTestCase):

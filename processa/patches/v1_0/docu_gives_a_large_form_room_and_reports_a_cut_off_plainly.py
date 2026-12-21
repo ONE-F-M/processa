@@ -1,6 +1,6 @@
 """Docu's Write Schema stage gets 32768 output tokens, and Finalize replies plainly when the model still runs out.
 
-A site without these scripts, or scripts that already carry the change, is left unchanged.
+Both changes are made to the map's own scripts. A site without them, or with them already changed, is left alone.
 """
 
 import frappe
@@ -15,15 +15,14 @@ CALL_NEW = (
 	f'max_tokens={WRITE_SCHEMA_MAX_TOKENS})).text or ""'
 )
 
-IMPORT_ANCHOR = "from processa.api.server_scripts import PROVIDER_ERROR_CODES, turn_failure_text\n"
-IMPORT_LINE = (
-	"from processa.ai_agent_registry.definitions.docu.helpers_failure_text import "
-	"hit_output_limit, output_limit_reply\n"
-)
+LIMIT_TEST = '_error_code == "LLMTruncatedError" or "token output limit" in (_tool_error.get("error") or "")'
 BRANCH_OLD = "        if _error_code in PROVIDER_ERROR_CODES:\n"
 BRANCH_NEW = (
-	'        if hit_output_limit(_error_code, _tool_error.get("error")):\n'
-	"            _reply = output_limit_reply()\n"
+	f"        if {LIMIT_TEST}:\n"
+	"            _reply = frappe._(\n"
+	'                "This change is too big for the model to write in one go. Ask for a smaller part of it, "\n'
+	'                "such as one field or one section, and I will make it."\n'
+	"            )\n"
 	"        elif _error_code in PROVIDER_ERROR_CODES:\n"
 )
 
@@ -39,11 +38,10 @@ def patched_write_schema(text: str) -> str:
 
 
 def patched_finalize(text: str) -> str:
-	"""The Finalize script with the output-limit reply; unchanged when done or an anchor is missing."""
-	if IMPORT_LINE in text or text.count(BRANCH_OLD) != 1 or text.count(IMPORT_ANCHOR) != 1:
+	"""The Finalize script with the output-limit reply; unchanged when done or the branch is missing."""
+	if LIMIT_TEST in text or text.count(BRANCH_OLD) != 1:
 		return text
-	text = text.replace(BRANCH_OLD, BRANCH_NEW, 1)
-	return text.replace(IMPORT_ANCHOR, IMPORT_ANCHOR + IMPORT_LINE, 1)
+	return text.replace(BRANCH_OLD, BRANCH_NEW, 1)
 
 
 def _edit(pattern: str, patched) -> None:
