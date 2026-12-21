@@ -1,6 +1,8 @@
 # Copyright (c) 2026, one-fm and contributors
 """A Docu form too big for the model's output gets room to be written, and a plain reply with a next step if it still is."""
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
@@ -22,7 +24,6 @@ FINALIZE = (
 	"        elif _tool_error:\n"
 	'            _reply = turn_failure_text(_error_code, _tool_error.get("error"))\n'
 )
-WRITE_SCHEMA = '    draft = run_sync(_adapter.complete(system=_system, user=prompt, tools=_writer_tools)).text or ""\n'
 
 
 def _reply(tool_error):
@@ -46,12 +47,25 @@ class TestCutOffFormReply(FrappeTestCase):
 		self.assertEqual(_reply({"error": "key rejected", "error_code": "FAILED_MODEL_CALL"}), "unavailable")
 
 
-class TestWriteSchemaRoom(FrappeTestCase):
-	def test_the_writer_call_is_given_a_larger_output_limit(self):
-		self.assertIn("max_tokens=32768", fix.patched_write_schema(WRITE_SCHEMA))
+class TestWriterRoom(FrappeTestCase):
+	def _run(self, tokens):
+		with (
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(frappe.db, "get_value", return_value=tokens),
+			patch.object(frappe.db, "set_value") as set_value,
+			patch.object(frappe, "get_all", return_value=[]),
+		):
+			fix.execute()
+		return set_value
 
-	def test_the_patches_apply_once_and_skip_a_script_missing_an_anchor(self):
+	def test_a_writer_below_the_minimum_is_raised(self):
+		self.assertEqual(self._run(16384).call_args.args[1:], (fix.WRITER, "max_tokens", 32768))
+
+	def test_a_writer_at_or_above_the_minimum_is_left_alone(self):
+		self.assertFalse(self._run(32768).called)
+		self.assertFalse(self._run(40000).called)
+
+	def test_the_finalize_patch_applies_once_and_skips_a_script_missing_the_branch(self):
 		finalized = fix.patched_finalize(FINALIZE)
 		self.assertEqual(fix.patched_finalize(finalized), finalized)
-		self.assertEqual(fix.patched_finalize("no anchors"), "no anchors")
-		self.assertEqual(fix.patched_write_schema("no call"), "no call")
+		self.assertEqual(fix.patched_finalize("no branch"), "no branch")

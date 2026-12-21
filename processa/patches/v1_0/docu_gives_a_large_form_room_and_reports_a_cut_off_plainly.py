@@ -1,19 +1,14 @@
-"""Docu's Write Schema stage gets 32768 output tokens, and Finalize replies plainly when the model still runs out.
+"""Docu's schema writer gets at least 32768 output tokens, and Finalize replies plainly when the model still runs out.
 
-Both changes are made to the map's own scripts. A site without them, or with them already changed, is left alone.
+Both changes are made to the map's own agent configuration and script. A site without them, or with them already
+changed, is left alone.
 """
 
 import frappe
 
-WRITE_SCHEMA_PATTERN = "Docu%Tool Write Schema"
+WRITER = "Docu – Schema Writer"
+WRITER_MIN_TOKENS = 32768
 FINALIZE_PATTERN = "Docu%Tool Finalize%"
-
-WRITE_SCHEMA_MAX_TOKENS = 32768
-CALL_OLD = 'draft = run_sync(_adapter.complete(system=_system, user=prompt, tools=_writer_tools)).text or ""'
-CALL_NEW = (
-	"draft = run_sync(_adapter.complete(system=_system, user=prompt, tools=_writer_tools, "
-	f'max_tokens={WRITE_SCHEMA_MAX_TOKENS})).text or ""'
-)
 
 LIMIT_TEST = '_error_code == "LLMTruncatedError" or "token output limit" in (_tool_error.get("error") or "")'
 BRANCH_OLD = "        if _error_code in PROVIDER_ERROR_CODES:\n"
@@ -28,13 +23,13 @@ BRANCH_NEW = (
 
 
 def execute():
-	_edit(WRITE_SCHEMA_PATTERN, patched_write_schema)
-	_edit(FINALIZE_PATTERN, patched_finalize)
-
-
-def patched_write_schema(text: str) -> str:
-	"""The Write Schema script with the larger output limit on its model call."""
-	return text.replace(CALL_OLD, CALL_NEW, 1) if text.count(CALL_OLD) == 1 else text
+	if frappe.db.exists("AI Agent Configuration", WRITER) and _writer_tokens() < WRITER_MIN_TOKENS:
+		frappe.db.set_value("AI Agent Configuration", WRITER, "max_tokens", WRITER_MIN_TOKENS)
+		frappe.cache.delete_value("agent_config:docu_schema_writer")
+	for name in frappe.get_all("Server Script", filters={"name": ["like", FINALIZE_PATTERN]}, pluck="name"):
+		text = frappe.db.get_value("Server Script", name, "script") or ""
+		if patched_finalize(text) != text:
+			frappe.db.set_value("Server Script", name, "script", patched_finalize(text))
 
 
 def patched_finalize(text: str) -> str:
@@ -44,8 +39,5 @@ def patched_finalize(text: str) -> str:
 	return text.replace(BRANCH_OLD, BRANCH_NEW, 1)
 
 
-def _edit(pattern: str, patched) -> None:
-	for name in frappe.get_all("Server Script", filters={"name": ["like", pattern]}, pluck="name"):
-		text = frappe.db.get_value("Server Script", name, "script") or ""
-		if patched(text) != text:
-			frappe.db.set_value("Server Script", name, "script", patched(text))
+def _writer_tokens() -> int:
+	return frappe.db.get_value("AI Agent Configuration", WRITER, "max_tokens") or 0
