@@ -755,7 +755,7 @@ class TestPermissionRulesInOurOwnJson(FrappeTestCase):
         frappe.get_doc(
             {"doctype": "Custom DocPerm", "parent": OURS, "parenttype": "DocType",
              "parentfield": "permissions", "role": "Blogger", "permlevel": 3, "read": 1}
-        ).insert(ignore_permissions=True)
+        ).insert(ignore_permissions=True)  # test fixture
 
         files, _notes = source.create_source_files(OURS)
         perms = json.loads(files[source.source_json_path(OURS)])["permissions"]
