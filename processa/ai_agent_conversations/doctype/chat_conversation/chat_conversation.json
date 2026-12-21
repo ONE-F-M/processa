@@ -51,7 +51,8 @@
    "fieldname": "last_updated",
    "fieldtype": "Datetime",
    "ignore_user_permissions": 1,
-   "label": "Last Updated"
+   "label": "Last Updated",
+   "search_index": 1
   },
   {
    "fieldname": "status",
@@ -112,7 +113,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-26 14:00:00.000000",
+ "modified": "2026-09-27 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Conversations",
  "name": "Chat Conversation",
