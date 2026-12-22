@@ -24,6 +24,11 @@
 	min-width: 0;
 }
 
+/* The past-chats list (w-56) opens beside the chat instead of squeezing it; :where keeps the narrow-screen width rule in charge. */
+.lc-chat-panel:has(:where([data-logix-history])) {
+	width: calc(var(--agui-chat-pane, 460px) + 14rem);
+}
+
 /* ── Diff cell colors (version-panel inline diff) ────────────────── */
 .lc-sdiff-del   { background: rgba(240,80,80,.2);    color: #ff8a8a; }
 .lc-sdiff-add   { background: rgba(100,220,100,.18); color: #6ee68e; }

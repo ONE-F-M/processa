@@ -91,8 +91,8 @@ class TestClassifierSaysItIsThere(FrappeTestCase):
 		)
 		adapter = RecordingAdapter(DRAW_REPLY)
 		with (
-			patch("processa.ai_agent_registry.definitions.prosally.helpers.get_llm_adapter_from_settings", return_value=adapter),
-			patch("processa.ai_agent_registry.definitions.prosally.tools_subprocess.unapplied_proposal", return_value=None),
+			patch("processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings", return_value=adapter),
+			patch.object(library("prosally_lib_stage_replies.py"), "unapplied_proposal", return_value=None),
 		):
 			exec(self.script, {"frappe": frappe, "context_docname": CONVERSATION, "result": {}})
 		return adapter
@@ -135,8 +135,8 @@ class TestModifyScriptShowsNoCardWhenNothingChanged(FrappeTestCase):
 		)
 		result = {}
 		with (
-			patch("processa.ai_agent_registry.definitions.prosally.helpers.complete_sub_prompt", return_value='{"nodes": [], "flows": []}'),
-			patch("processa.ai_agent_registry.definitions.prosally.tools_subprocess.splice_subprocess", lambda xml, child, scope_id: xml),
+			patch.object(library("prosally_lib_stage_replies.py"), "complete_sub_prompt", return_value='{"nodes": [], "flows": []}'),
+			patch.object(library("prosally_lib_map_xml.py"), "splice_subprocess", lambda xml, child, scope_id: xml),
 		):
 			exec(script, {"frappe": frappe, "context_docname": CONVERSATION, "result": result, "bpmn_id": "x"})
 		output = get_turn(CONVERSATION)["output"]

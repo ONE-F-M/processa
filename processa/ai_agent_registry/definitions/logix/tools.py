@@ -2,7 +2,6 @@
 
 import difflib
 import json
-import re
 
 import frappe
 from frappe import _
@@ -94,9 +93,6 @@ def run_debug_stage(conversation: str) -> dict:
 def _code_lines(code: str) -> list[str]:
 	"""The script's non-blank lines without trailing spaces; a fix that only changes spacing changes nothing."""
 	return [line.rstrip() for line in code.splitlines() if line.strip()]
-
-
-CODE_FENCE = re.compile(r"(```python\s*\n)(.*?)(```)", re.DOTALL)
 
 
 def _ask(adapter, system: str, user: str, schema: dict) -> dict:

@@ -155,7 +155,7 @@ class TestGoogleChatInbound(FrappeTestCase):
 
 	def test_a_message_in_a_space_keeps_its_thread(self):
 		thread = "spaces/AAAA/threads/CCCC"
-		for space_type, expected in (("SPACE", thread), ("GROUP_CHAT", thread), ("DM", "")):
+		for space_type, expected in (("SPACE", thread), ("ROOM", thread), ("GROUP_CHAT", thread), ("DM", "")):
 			event = chat_event(INSIDER, space_type=space_type)
 			event["chat"]["messagePayload"]["message"]["thread"] = {"name": thread}
 			with patch("processa.processa_engine.instances.starting.trigger_process_by_message") as trigger:

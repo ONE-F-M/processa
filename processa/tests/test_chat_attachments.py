@@ -9,7 +9,6 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import helpers as prosally_helpers
 from processa.processa_engine.agent_runtime.direct_api import DirectApiExecutor
 from processa.processa_engine.agent_runtime.executor import ExecutorConfig, ExecutorContext
 from processa.processa_engine.agent_runtime.llm_anthropic import AnthropicAdapter
@@ -18,6 +17,7 @@ from processa.processa_engine.agent_runtime.llm_gemini import GeminiAdapter
 from processa.processa_engine.agent_runtime.llm_types import StepResult
 from processa.processa_engine.agent_runtime.llm_openai import OpenAIAdapter
 from processa.processa_engine.dispatch import attachments
+from processa.tests.library import library
 from processa.tests.test_adapter_tool_controls import _OpenAICompletions
 from processa.tests.test_anthropic_sampling_params import _model
 from processa.tests.test_temperature_reaches_the_provider import _Stream
@@ -155,11 +155,11 @@ class TestSubCallsSendImages(FrappeTestCase):
 		image = _file("process.png", PNG)
 		note = _file("steps.txt", "Submit, Review, Approve")
 		cfg = {"sub_prompts": {"modifier": {"prompt": "You modify BPMN."}}}
-		with patch.object(prosally_helpers, "get_llm_adapter_from_settings", return_value=Adapter()):
-			prosally_helpers.complete_sub_prompt(
-				cfg, "modifier", "copy this", files=[image.file_url, note.file_url]
-			)
-			prosally_helpers.complete_sub_prompt(cfg, "modifier", "no files", files=[])
+		complete_sub_prompt = library("prosally_lib_stage_replies.py").complete_sub_prompt
+		factory = "processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings"
+		with patch(factory, return_value=Adapter()):
+			complete_sub_prompt(cfg, "modifier", "copy this", files=[image.file_url, note.file_url])
+			complete_sub_prompt(cfg, "modifier", "no files", files=[])
 		self.assertEqual(calls[0]["images"], [IMAGE])
 		self.assertTrue(calls[0]["user"].startswith("copy this\n\n"))
 		self.assertIn("Submit, Review, Approve", calls[0]["user"])

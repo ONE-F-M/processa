@@ -7,7 +7,8 @@ exactly the one crossing the graph forces.
 from processa.tests.library import library
 import unittest
 
-from processa.ai_agent_registry.definitions.prosally.tools_pipeline import _IR_IGNORABLE_RULES, _RULE_HINTS, check_topology, flow_pairs_from_xml
+check_topology = library("prosally_lib_layout.py").check_topology
+flow_pairs_from_xml = library("prosally_lib_layout.py").flow_pairs_from_xml
 compile_ir = library("prosally_lib_layout.py").compile_ir
 translate_problems = library("prosally_lib_ir.py").translate_problems
 
@@ -79,11 +80,11 @@ class TestFlowPairsFromXml(unittest.TestCase):
 
 class TestHints(unittest.TestCase):
 	def test_non_planar_hint_tells_the_model_to_stop_regenerating(self):
-		self.assertIn("Do not regenerate", _RULE_HINTS["non-planar"])
+		self.assertIn("Do not regenerate", library("prosally_lib_ir.py")._rule_hints()["non-planar"])
 
 	def test_layout_rules_are_never_fed_back_as_ir_fixes(self):
 		for rule in ("edge-crossing", "edge-through-shape", "collinear-overlap", "label-collision"):
-			self.assertIn(rule, _IR_IGNORABLE_RULES)
+			self.assertIn(rule, library("prosally_lib_ir.py")._ir_ignorable_rules())
 		hints = translate_problems([{"kind": "layout", "rule": "edge-crossing", "message": "x"}])
 		self.assertEqual(hints, [])
 
