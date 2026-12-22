@@ -31,9 +31,6 @@ HOOK_KEYS = frozenset({
 
 _FALLBACK_APPS = ("frappe", "erpnext", "one_fm", "hrms", "processa", "onefm_mcp")
 
-_WHITELIST_DECORATOR = "@frappe.whitelist"
-_DEF_RE = re.compile(r"(?:async\s+)?def\s+(\w+)\s*\(")
-
 
 def get_apps_root() -> str:
 	"""Absolute path to the bench's ``apps/`` directory."""

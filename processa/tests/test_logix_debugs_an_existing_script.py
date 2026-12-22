@@ -8,7 +8,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.logix import helpers, tools
+from processa.ai_agent_registry.definitions.logix import tools
 from processa.processa_engine.agent_runtime.llm_types import StepResult
 from processa.processa_engine.agent_runtime.turn_state import clear_turn, get_turn, set_turn
 from processa.patches.v1_0 import logix_debugs_an_existing_script as p
@@ -142,7 +142,7 @@ class TestLogixDebugsAnExistingScript(FrappeTestCase):
 		frappe.get_doc(
 			{
 				"doctype": "Error Log",
-				"method": helpers.ENGINE_ERROR_TITLE.format("ZZ Rate"),
+				"method": 'BPMN ScriptTask: "{}" execution failed'.format("ZZ Rate"),
 				"error": TRACE,
 			}
 		).insert(ignore_permissions=True)

@@ -167,7 +167,6 @@ class TestProcessLinks(FrappeTestCase):
 		before = frappe.db.get_value(DOCTYPE, thrower, ["modified", "bpmn_xml"])
 
 		process_links.get_process_links(catcher)
-		process_links.find_related_processes(catcher)
 
 		self.assertEqual(frappe.db.get_value(DOCTYPE, thrower, ["modified", "bpmn_xml"]), before)
 
@@ -182,28 +181,14 @@ class TestProcessLinks(FrappeTestCase):
 		self.assertEqual(len(result["related"]), 2)
 		self.assertTrue(result["truncated"])
 
-	def test_find_related_lists_title_and_reason(self):
-		catcher = _model("find_catcher", CATCH_SIGNAL, signal="Findable signal")
-		thrower = _model("find_thrower", THROW_SIGNAL, signal="Findable signal")
-
-		result = process_links.find_related_processes(catcher)
-
-		self.assertEqual(
-			result["results"],
-			[{"process_model": thrower, "title": f"{PREFIX}find_thrower", "reason": "uses 'Findable signal'"}],
-		)
-
 	def test_unknown_model_is_an_error(self):
 		self.assertIn("error", process_links.get_process_links(f"{PREFIX}missing"))
-		self.assertIn("error", process_links.find_related_processes(f"{PREFIX}missing"))
 
-	def test_both_tools_require_read_permission(self):
+	def test_the_tool_requires_read_permission(self):
 		name = _model("secret", CATCH_SIGNAL, signal="Secret signal")
 		with patch.object(Document, "check_permission", side_effect=frappe.PermissionError):
 			with self.assertRaises(frappe.PermissionError):
 				process_links.get_process_links(name)
-			with self.assertRaises(frappe.PermissionError):
-				process_links.find_related_processes(name)
 
 	def test_links_are_cached_until_the_map_changes(self):
 		name = _model("cache", CATCH_SIGNAL, signal="Cache signal")

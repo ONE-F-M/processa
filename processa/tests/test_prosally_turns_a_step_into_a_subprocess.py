@@ -51,7 +51,7 @@ class TestStepClassification(FrappeTestCase):
 		)
 		adapter, result = RecordingAdapter(DRAW_REPLY), {}
 		with (
-			patch("processa.ai_agent_registry.definitions.prosally.helpers.get_llm_adapter_from_settings", return_value=adapter),
+			patch("processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings", return_value=adapter),
 			patch("processa.ai_agent_registry.definitions.prosally.tools_subprocess.unapplied_proposal", return_value=ghost),
 		):
 			exec(self.script, {"frappe": frappe, "context_docname": CONVERSATION, "result": result})

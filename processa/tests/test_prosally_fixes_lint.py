@@ -242,8 +242,8 @@ class TestClassifierFixesLint(LintScriptCase):
 		reply = {"intent": intent, "reason": "r", "summary": {"intro": "I'll fix them", "steps": [], "settings": []}, "question": "Go?"}
 		adapter, result = RecordingAdapter(reply), {}
 		with (
-			patch("processa.ai_agent_registry.definitions.prosally.helpers.get_llm_adapter_from_settings", return_value=adapter),
-			patch("processa.ai_agent_registry.definitions.prosally.tools_subprocess.unapplied_proposal", return_value=None),
+			patch("processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings", return_value=adapter),
+			patch.object(library("prosally_lib_stage_replies.py"), "unapplied_proposal", return_value=None),
 		):
 			exec(script, {"frappe": frappe, "context_docname": CONVERSATION, "result": result})
 		return result, adapter
@@ -298,8 +298,8 @@ class TestModifierFixesLint(LintScriptCase):
 			return '{"nodes": [], "flows": []}'
 
 		with (
-			patch("processa.ai_agent_registry.definitions.prosally.helpers.complete_sub_prompt", side_effect=model),
-			patch("processa.ai_agent_registry.definitions.prosally.tools_subprocess.splice_subprocess", lambda xml, child, scope: drawn),
+			patch.object(library("prosally_lib_stage_replies.py"), "complete_sub_prompt", side_effect=model),
+			patch.object(library("prosally_lib_map_xml.py"), "splice_subprocess", lambda xml, child, scope: drawn),
 		):
 			exec(script, {"frappe": frappe, "context_docname": CONVERSATION, "result": {}, "bpmn_id": "x"})
 		return prompts[0], get_turn(CONVERSATION)["output"]
@@ -353,7 +353,7 @@ class TestModifierFixesLint(LintScriptCase):
 class TestContextCarriesTheFindings(LintScriptCase):
 	def test_the_turn_keeps_the_findings_the_editor_sent(self):
 		script = self._script("ProsAlly%Build Context", marker="scope_id")
-		with patch("processa.ai_agent_registry.definitions.prosally.helpers.answer_to_confirmation", return_value={}):
+		with patch.object(library("prosally_lib_stage_replies.py"), "answer_to_confirmation", return_value={}):
 			exec(
 				script,
 				{
