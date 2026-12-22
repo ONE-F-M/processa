@@ -15,7 +15,8 @@ DATA = pathlib.Path(fix.__file__).parent / "data"
 def _library(data_file, patched):
 	module = ModuleType(data_file)
 	module.frappe = frappe
-	exec(patched((DATA / data_file).read_text()), module.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+	exec(patched((DATA / data_file).read_text()), module.__dict__)
 	return module
 
 
@@ -40,7 +41,10 @@ class TestDoctypesAreFound(FrappeTestCase):
 
 class TestDebugPrompt(FrappeTestCase):
 	def test_the_prompt_carries_the_real_fields(self):
-		turn = {"script_text": "x = 1", "doctype_fields": {"ToDo": {"fields": ["status"], "child_tables": {}}}}
+		turn = {
+			"script_text": "x = 1",
+			"doctype_fields": {"ToDo": {"fields": ["status"], "child_tables": {}}},
+		}
 		prompt = DEBUG._debug_prompt(turn, "script_task")
 		self.assertIn("Real fields and child tables", prompt)
 		self.assertIn('"ToDo":{"fields":["status"]', prompt)

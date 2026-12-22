@@ -8,12 +8,14 @@ import frappe
 
 REPLIES = "Logix: Lib Replies"
 DEBUG = "Logix: Lib Debug"
-BUILD_CONTEXT = "Logix – Build Context"
+BUILD_CONTEXT = "Logix \u2013 Build Context"
 AGENT = "logix"
 AGENT_ID = "logix_agent"
 SUB_AGENT_ID = "script_debugger"
 
-INPUTS_OLD = "def doctype_inputs(user_text: str, process_context: dict | None, current_script: str) -> dict:\n"
+INPUTS_OLD = (
+	"def doctype_inputs(user_text: str, process_context: dict | None, current_script: str) -> dict:\n"
+)
 INPUTS_NEW = (
 	"def doctype_inputs(\n"
 	'\tuser_text: str, process_context: dict | None, current_script: str, original_script_content: str = ""\n'
