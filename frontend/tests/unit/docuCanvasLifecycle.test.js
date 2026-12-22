@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("frappe-ui", () => ({ frappeRequest: vi.fn() }));
+vi.mock("frappe-ui", () => ({ frappeRequest: vi.fn(), Button: { render: () => null } }));
 vi.mock("@iconify/vue", () => ({ Icon: { render: () => null } }));
 vi.mock("@/components/Chat/AgentChatPanel/AgentChatPanel.vue", () => ({
 	default: {
@@ -144,7 +144,8 @@ describe("DocuCanvas lifecycle", () => {
 		await vi.advanceTimersByTimeAsync(1500);
 		expect(saves()).toHaveLength(1);
 
-		await globalThis.__chatAttrs.onTurnComplete();
+		// DocuThreadChat adds its own listener, so Vue hands the panel both handlers.
+		await Promise.all([globalThis.__chatAttrs.onTurnComplete].flat().map((handler) => handler()));
 		await flush();
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(state.baseModified.value).toBe("t2");

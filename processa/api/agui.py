@@ -35,7 +35,9 @@ def stream_agent_turn(
 	    conversation: existing Chat Conversation to continue; created from
 	        the agent's configuration when omitted (WI-001619 path).
 	    context: optional JSON dict merged into the turn payload
-	        (editor state, dialog grounding, etc.).
+	        (editor state, dialog grounding, etc.). For Docu, ``doctype`` names
+	        the thread's DocType (the thread follows it when Docu names or
+	        renames it); another user's conversation starts a new thread.
 	    client_message_id: id minted by the client for this message. A retry
 	        carrying the same id replays the first reply instead of running the
 	        agent again.
@@ -52,6 +54,7 @@ def stream_agent_turn(
 	if conversation and (
 		_closed_on_diagram(conversation, agent_id)
 		or _on_another_script_task(conversation, agent_id, parsed_context)
+		or _not_this_docu_thread(conversation, agent_id, parsed_context)
 	):
 		conversation = ""
 	if not conversation:
@@ -62,9 +65,13 @@ def stream_agent_turn(
 		)
 		_link_to_diagram(conversation, agent_id, parsed_context)
 		_link_to_script_task(conversation, agent_id, parsed_context)
+		_link_to_doctype(conversation, agent_id, parsed_context)
 		# EventSource turns are separate GET requests; commit so the next
 		# turn (and any parallel reader) sees the conversation immediately.
 		frappe.db.commit()
+	else:
+		# A Docu thread follows its DocType once Docu names or renames it; the turn's own save commits this.
+		_link_to_doctype(conversation, agent_id, parsed_context)
 
 	return Response(
 		agent_event_stream(
@@ -83,6 +90,20 @@ def _closed_on_diagram(conversation: str, agent_id: str) -> bool:
 	return bool(
 		row and agent_id == PROSALLY_AGENT and row.diagram_name and row.status == "Closed" and row.owner == frappe.session.user
 	)
+
+
+def _not_this_docu_thread(conversation: str, agent_id: str, context: dict) -> bool:
+	"""True for a Docu turn on a conversation that is not the caller's own Docu thread: the message starts a new one."""
+	from processa.api.docu_threads import DOCU_AGENT, not_own_thread
+
+	return agent_id == DOCU_AGENT and not_own_thread(conversation)
+
+
+def _link_to_doctype(conversation: str, agent_id: str, context: dict) -> bool:
+	"""Record the DocType a Docu thread is about so it is listed there; True when that changed."""
+	from processa.api.docu_threads import DOCU_AGENT, link_thread
+
+	return agent_id == DOCU_AGENT and link_thread(conversation, context)
 
 
 def _link_to_diagram(conversation: str, agent_id: str, context: dict) -> None:

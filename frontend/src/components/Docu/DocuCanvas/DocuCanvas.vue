@@ -22,11 +22,7 @@
 				</div>
 				<div class="dc-root">
 					<div class="dc-chat-panel">
-						<AgentChatPanel
-							agent-id="docu_agent"
-							variant="docked"
-							layout="conversation"
-							:apply-targets="['apply-schema', 'apply-script']"
+						<DocuThreadChat
 							:context="docuTurnContext"
 							:context-provider="autosave.flushAutosave"
 							:host-context-line="hostContextLine"
@@ -94,7 +90,6 @@ import {
 	watch,
 } from "vue";
 import { Icon } from "@iconify/vue";
-import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
 import DocuApplyBar from "@/components/Docu/DocuApplyBar/DocuApplyBar.vue";
 import DocuChangesPreview from "@/components/Docu/DocuChangesPreview/DocuChangesPreview.vue";
 import DocuDeleteDialog from "@/components/Docu/DocuDeleteDialog/DocuDeleteDialog.vue";
@@ -102,6 +97,7 @@ import DocuFormCanvas from "@/components/Docu/DocuFormCanvas/DocuFormCanvas.vue"
 import DocuPropertiesPanel from "@/components/Docu/DocuPropertiesPanel/DocuPropertiesPanel.vue";
 import DocuRename from "@/components/Docu/DocuRename/DocuRename.vue";
 import DocuSettingsView from "@/components/Docu/DocuSettingsView/DocuSettingsView.vue";
+import DocuThreadChat from "@/components/Docu/DocuThreadChat/DocuThreadChat.vue";
 import { DOCU_KEY } from "@/composables/Docu/useDocu";
 import { useDocuAutosave } from "@/composables/Docu/useDocuAutosave";
 import { useDocuChat } from "@/composables/Docu/useDocuChat";
