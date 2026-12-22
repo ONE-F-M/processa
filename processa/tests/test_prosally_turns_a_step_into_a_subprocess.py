@@ -11,6 +11,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from processa.processa_engine.agent_runtime.turn_state import clear_turn, get_turn, set_turn
 from processa.patches.v1_0 import prosally_turns_a_step_into_a_subprocess as step_patch
+from processa.tests.library import library
 
 CONVERSATION = "_test_prosally_turns_a_step"
 REQUEST = "Create a sub process for Complete Payroll Clearance: Payroll Operator checks pending salary"
@@ -52,7 +53,7 @@ class TestStepClassification(FrappeTestCase):
 		adapter, result = RecordingAdapter(DRAW_REPLY), {}
 		with (
 			patch("processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings", return_value=adapter),
-			patch("processa.ai_agent_registry.definitions.prosally.tools_subprocess.unapplied_proposal", return_value=ghost),
+			patch.object(library("prosally_lib_stage_replies.py"), "unapplied_proposal", return_value=ghost),
 		):
 			exec(self.script, {"frappe": frappe, "context_docname": CONVERSATION, "result": result})
 		return result, adapter

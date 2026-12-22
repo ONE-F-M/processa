@@ -91,10 +91,9 @@ class TestProsAllyContextLibraryOnTheMap(FrappeTestCase):
 		started = patch("processa.ai_agent_memory.tools.memory_search", return_value=[])
 		started.start()
 		self.addCleanup(started.stop)
-		for target in ("processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings",):
-			started = patch(target, return_value=_Adapter())
-			started.start()
-			self.addCleanup(started.stop)
+		started = patch("processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings", return_value=_Adapter())
+		started.start()
+		self.addCleanup(started.stop)
 		if not frappe.db.exists("Process", PROCESS):
 			frappe.get_doc(
 				{
