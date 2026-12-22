@@ -186,12 +186,7 @@ class TestTheModifyScriptReportsIt(FrappeTestCase):
 		set_turn(CONVERSATION, {"user_text": "Add a step", "process_name": "P", "current_xml": xml, "chat_history": []})
 		calls = []
 		try:
-			with (
-				mock.patch(PUBLISH, lambda *args: calls.append(args)),
-				mock.patch(
-					"processa.ai_agent_registry.definitions.prosally.helpers.complete_sub_prompt", return_value='{"nodes": [], "flows": []}'
-				),
-			):
+			with mock.patch(PUBLISH, lambda *args: calls.append(args)):
 				exec(as_deployed(script), {"frappe": frappe, "context_docname": CONVERSATION, "result": {}, "bpmn_id": "x"})
 		finally:
 			clear_turn(CONVERSATION)

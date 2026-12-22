@@ -32,7 +32,7 @@ class TestExecutableOrNot(FrappeTestCase):
 		self.assertIn(f"The {patch.SKILL} skill below", prompt)
 
 	def test_generator_system_prompt_carries_the_skill(self):
-		from processa.ai_agent_registry.definitions.prosally.helpers import prosally_config
+		prosally_config = library("prosally_lib_stage_replies.py").prosally_config
 		stage_system_prompt = library("prosally_lib_map_xml.py").stage_system_prompt
 
 		system = stage_system_prompt(prosally_config(), "process_generator", patch.SKILLS_CONSTANT)

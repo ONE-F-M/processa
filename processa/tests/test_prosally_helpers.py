@@ -11,10 +11,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from processa.ai_agent_observability.observability import terminal_tool_failure
-from processa.ai_agent_registry.definitions.prosally import (
-	helpers,
-	tools_prompts,
-)
+from processa.ai_agent_registry.definitions.prosally import tools_prompts
 from processa.ai_agent_registry.definitions.shared import helpers as shared_helpers
 from processa.patches.v1_0 import seed_prosally_confirmed_brief_cases as seed
 from processa.patches.v1_0 import seed_prosally_route_and_constraint_cases as route_seed
@@ -151,6 +148,9 @@ class TestHistoryAndBudget(FrappeTestCase):
 			)
 
 
+ADAPTER_GETTER = "processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings"
+
+
 class TestModelCalls(FrappeTestCase):
 	def _cfg(self):
 		return {
@@ -166,9 +166,10 @@ class TestModelCalls(FrappeTestCase):
 				calls.append(kwargs)
 				return SimpleNamespace(text="reply")
 
-		with patch.object(helpers, "get_llm_adapter_from_settings", return_value=Adapter()):
-			self.assertEqual(helpers.complete_sub_prompt(self._cfg(), "modifier", "change it"), "reply")
-			helpers.complete_sub_prompt(self._cfg(), "modifier", "again", system="custom", max_tokens=4096)
+		complete_sub_prompt = library("prosally_lib_stage_replies.py").complete_sub_prompt
+		with patch(ADAPTER_GETTER, return_value=Adapter()):
+			self.assertEqual(complete_sub_prompt(self._cfg(), "modifier", "change it"), "reply")
+			complete_sub_prompt(self._cfg(), "modifier", "again", system="custom", max_tokens=4096)
 		self.assertEqual(calls[0], {"system": "You modify BPMN.", "user": "change it"})
 		self.assertEqual(calls[1], {"system": "custom", "user": "again", "max_tokens": 4096})
 
@@ -191,9 +192,10 @@ class TestModelCalls(FrappeTestCase):
 				"explainer": {"prompt": "p", "effort": ""},
 			},
 		}
-		with patch.object(helpers, "get_llm_adapter_from_settings", side_effect=adapter_for):
-			helpers.complete_sub_prompt(cfg, "modifier", "u")
-			helpers.complete_sub_prompt(cfg, "explainer", "u")
+		complete_sub_prompt = library("prosally_lib_stage_replies.py").complete_sub_prompt
+		with patch(ADAPTER_GETTER, side_effect=adapter_for):
+			complete_sub_prompt(cfg, "modifier", "u")
+			complete_sub_prompt(cfg, "explainer", "u")
 		self.assertEqual(seen, [("high", "prosally / modifier"), ("medium", "prosally / explainer")])
 
 	def test_stage_system_prompt_appends_only_active_named_skills(self):

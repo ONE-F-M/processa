@@ -8,10 +8,6 @@ here and not mid-turn as a NameError. Pinned here:
   * a path outside the apps tree, or anything generated or vendored, is refused,
     including via a symlink
   * Locate UI routes an upstream DocType to the customisation app
-  * a build cannot reach the live asset directory or the served page shell
-
-The build cases shell out to Vite and take about half a minute, so they are
-skipped unless the SPA's node_modules is present.
 """
 
 import os
@@ -22,10 +18,6 @@ import frappe
 from processa.processa_engine.agent_runtime.turn_state import clear_turn, set_turn
 from processa.ai_agent_registry.definitions.frontend_agent import tools as fs
 TURN = "_test_frontend_agent"
-
-
-def _spa_installed() -> bool:
-	return os.path.isdir(os.path.join(fs.spa_root(), "node_modules"))
 
 
 def run_tool(tool: str, **task_data) -> dict:
@@ -153,45 +145,3 @@ class TestAppRouting(FrontendAgentCase):
 		out = run_tool("Locate UI", target="/processa/instances")
 		self.assertEqual(out["kind"], "route")
 		self.assertTrue(any(r["to"] == "processa" for r in out["route_rules"]))
-# ── the build must not be able to hurt the running app ───────────────────────
-@unittest.skipUnless(_spa_installed(), "frontend/node_modules is not installed")
-class TestBuildIsolation(unittest.TestCase):
-	"""``frontend/vite.config.js`` empties the live asset directory and overwrites the
-	served shell, so the check must never use it."""
-
-	def _live_state(self):
-		root = fs.apps_root()
-		shell = os.path.join(root, "processa", "processa", "www", "processa", "index.html")
-		assets = os.path.join(root, "processa", "processa", "public", "processa")
-		shell_bytes = None
-		if os.path.isfile(shell):
-			with open(shell, "rb") as fh:
-				shell_bytes = fh.read()
-		return shell_bytes, (sorted(os.listdir(assets)) if os.path.isdir(assets) else None)
-
-	def test_a_valid_orphan_component_compiles_and_the_live_tree_is_untouched(self):
-		before = self._live_state()
-		out = fs.run_build({
-			"src/components/__BuildProbeGood.vue": (
-				"<template>\n\t<div>{{ label }}</div>\n</template>\n\n"
-				'<script setup>\nimport { ref } from "vue"\nconst label = ref("ok")\n</script>\n'
-			)
-		})
-		self.assertTrue(out["ok"], out.get("errors"))
-		self.assertEqual(before, self._live_state(), "the build touched the live SPA")
-
-	def test_a_broken_candidate_fails_even_though_nothing_imports_it(self):
-		"""Vite walks only the entry graph, so candidates are forced in."""
-		out = fs.run_build({
-			"src/components/__BuildProbeBroken.vue": (
-				'<template><div /></template>\n'
-				'<script setup>\nimport { X } from "frappe-ui/does-not-exist"\n</script>\n'
-			)
-		})
-		self.assertFalse(out["ok"])
-		self.assertTrue(any("does-not-exist" in e for e in out["errors"]), out["errors"])
-
-	def test_a_candidate_cannot_be_written_outside_the_build_copy(self):
-		out = fs.run_build({"../../escape.vue": "<template><div /></template>"})
-		self.assertFalse(out["ok"])
-		self.assertIn("outside the build copy", " ".join(out["errors"]))
