@@ -151,6 +151,7 @@ def trigger_process_by_message(
 		run_as_user=run_as_user or frappe.session.user,
 		is_async=True,
 		timeout=AI_AGENT_JOB_TIMEOUT,
+		enqueue_after_commit=True,
 	)
 
 	return {

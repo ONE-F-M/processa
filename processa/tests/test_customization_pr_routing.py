@@ -21,12 +21,12 @@ from __future__ import annotations
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.api.production_review import (
-    _allowed_repo_owners,
+from processa.api.customization_repo import (
+    allowed_repo_owners,
     app_for_doctype,
-    _customization_app_for_doctype,
-    _customization_pr_files,
+    customization_app_for_doctype,
 )
+from processa.api.production_review import _customization_pr_files
 
 SETTINGS = "Processa Settings"
 
@@ -49,14 +49,14 @@ class TestCustomizationRouting(FrappeTestCase):
         if not frappe.db.exists("DocType", "Employee"):
             self.skipTest("Employee is not installed")
         self.assertNotEqual(app_for_doctype("Employee"), "one_fm")
-        self.assertEqual(_customization_app_for_doctype("Employee"), "one_fm")
+        self.assertEqual(customization_app_for_doctype("Employee"), "one_fm")
 
     def test_every_app_one_fm_customises_routes_to_one_fm(self):
         for dt in ("Employee", "Interview", "HD Ticket", "Item", "Purchase Order"):
             if not frappe.db.exists("DocType", dt):
                 continue
             self.assertEqual(
-                _customization_app_for_doctype(dt), "one_fm", f"{dt} should route to one_fm"
+                customization_app_for_doctype(dt), "one_fm", f"{dt} should route to one_fm"
             )
 
     def test_our_own_apps_doctype_stays_with_its_own_app(self):
@@ -65,12 +65,12 @@ class TestCustomizationRouting(FrappeTestCase):
         if not frappe.db.exists("DocType", "BPMN Process Instance"):
             self.skipTest("processa doctypes not installed")
         self.assertEqual(app_for_doctype("BPMN Process Instance"), "processa")
-        self.assertEqual(_customization_app_for_doctype("BPMN Process Instance"), "processa")
+        self.assertEqual(customization_app_for_doctype("BPMN Process Instance"), "processa")
 
     def test_configured_app_owns_its_own_doctypes_too(self):
         if not frappe.db.exists("DocType", "Department Weekly Review"):
             self.skipTest("Department Weekly Review is not installed")
-        self.assertEqual(_customization_app_for_doctype("Department Weekly Review"), "one_fm")
+        self.assertEqual(customization_app_for_doctype("Department Weekly Review"), "one_fm")
 
     def test_blank_configuration_falls_back_to_the_owning_app(self):
         """An existing site with the field unset must behave exactly as before,
@@ -78,7 +78,7 @@ class TestCustomizationRouting(FrappeTestCase):
         _set_app("")
         if not frappe.db.exists("DocType", "Employee"):
             self.skipTest("Employee is not installed")
-        self.assertEqual(_customization_app_for_doctype("Employee"), app_for_doctype("Employee"))
+        self.assertEqual(customization_app_for_doctype("Employee"), app_for_doctype("Employee"))
 
 
 class TestRepoOwnerGuard(FrappeTestCase):
@@ -90,7 +90,7 @@ class TestRepoOwnerGuard(FrappeTestCase):
         _set_app(self.previous)
 
     def test_allowed_owner_is_derived_from_the_configured_app(self):
-        owners = _allowed_repo_owners()
+        owners = allowed_repo_owners()
         self.assertTrue(owners, "an owner must be derived so the guard is active")
         self.assertNotIn("frappe", [o.lower() for o in owners])
 
@@ -291,14 +291,16 @@ class TestSyncPullRequestBase(FrappeTestCase):
         opener = MagicMock(return_value="https://github.com/ONE-F-M/one_fm/pull/1")
         with patch.object(review, "_require_ba_instance"), patch.object(
             review, "_refs_for_model", return_value={"doctypes": ["Interview"]}
-        ), patch.object(review, "_build_doctype_snapshot", return_value={}), patch.object(
+        ), patch.object(review, "_with_fetch_sources", side_effect=sorted), patch.object(
+            review, "_build_doctype_snapshot", return_value={}
+        ), patch.object(
             review, "_call_production_api", return_value={}
         ), patch.object(review, "_diff_doctypes", return_value=[change]), patch.object(
-            review, "_customization_app_for_doctype", return_value="one_fm"
+            review, "customization_app_for_doctype", return_value="one_fm"
         ), patch.object(review, "repo_for_app", return_value="ONE-F-M/one_fm"), patch.object(
             review, "_customization_pr_files", return_value=({"a.py": ""}, None, ["a.py"], {"owned": False})
         ), patch.object(review, "_pr_body", return_value=""), patch.object(
-            review, "_allowed_repo_owners", return_value={"ONE-F-M"}
+            review, "allowed_repo_owners", return_value={"ONE-F-M"}
         ), patch.object(
             frappe, "get_cached_doc", return_value=MagicMock(get_password=MagicMock(return_value="token"))
         ), patch("processa.agents_sandbox.customization.github_sync.open_customization_pr", opener):
@@ -306,3 +308,88 @@ class TestSyncPullRequestBase(FrappeTestCase):
 
         self.assertTrue(out["synced"])
         self.assertEqual(opener.call_args.kwargs["base_branch"], "staging")
+
+
+class TestPermissionPatch(FrappeTestCase):
+    """The generated patch applies the new and changed rules once and leaves every other rule alone."""
+
+    def setUp(self):
+        self.addCleanup(frappe.clear_cache, doctype="ToDo")
+
+    def _run(self, owned, rules, times=1):
+        from processa.agents_sandbox.customization import customization_codegen as gen
+
+        code = gen.render_patch("one_fm", "Some Map", [], "abc123", (), {"ToDo": (owned, rules)})
+        namespace = {}
+        exec(compile(code, "patch.py", "exec"), namespace)
+        for _ in range(times):
+            namespace["execute"]()
+            frappe.clear_cache(doctype="ToDo")
+
+    def _custom_rules(self):
+        rows = frappe.get_all(
+            "Custom DocPerm", filters={"parent": "ToDo"}, fields=["role", "permlevel", "if_owner", "read", "write"]
+        )
+        return sorted((r.role, r.permlevel, r.if_owner, r.read, r.write) for r in rows)
+
+    def test_a_new_rule_is_added_and_every_other_rule_is_kept(self):
+        from processa.agents_sandbox.customization.doctype_source_sync import permission_rules
+
+        before = permission_rules("ToDo")
+        rule = dict(next(iter(before.values())), role="Blogger", permlevel=2, read=1, write=1)
+        self._run(False, [rule])
+
+        after = permission_rules("ToDo")
+        self.assertEqual(after.pop("Blogger|2|0"), rule)
+        self.assertEqual(after, before)
+
+    def test_a_second_run_changes_nothing(self):
+        from processa.agents_sandbox.customization.doctype_source_sync import permission_rules
+
+        rule = dict(next(iter(permission_rules("ToDo").values())), role="Blogger", permlevel=2, read=1)
+        self._run(False, [rule])
+        once = self._custom_rules()
+        self._run(False, [rule])
+
+        self.assertEqual(self._custom_rules(), once)
+
+    def test_a_changed_rule_is_written_over_its_own_row(self):
+        from processa.agents_sandbox.customization.doctype_source_sync import permission_rules
+
+        key, rule = next(iter(permission_rules("ToDo").items()))
+        changed = dict(rule, export=0 if rule["export"] else 1)
+        self._run(False, [changed])
+
+        self.assertEqual(permission_rules("ToDo")[key], changed)
+        self.assertEqual(len([r for r in self._custom_rules() if r[0] == rule["role"] and r[1] == rule["permlevel"]]), 1)
+
+    def test_a_doctype_of_ours_without_custom_docperm_is_left_to_its_json(self):
+        frappe.db.delete("Custom DocPerm", {"parent": "ToDo"})
+        self._run(True, [{"role": "Blogger", "permlevel": 2, "if_owner": 0, "read": 1}])
+
+        self.assertEqual(self._custom_rules(), [])
+
+    def test_a_doctype_whose_only_change_is_a_rule_gets_the_patch_and_no_custom_perms(self):
+        import json
+        import os
+
+        if not frappe.db.exists("DocType", "Interview"):
+            self.skipTest("Interview is not installed")
+        previous = frappe.db.get_single_value(SETTINGS, "customization_app")
+        _set_app("one_fm")
+        self.addCleanup(_set_app, previous)
+        rule = {"role": "Blogger", "permlevel": 0, "if_owner": 0, "read": 1}
+        files, build_files, _artefacts, _routing = _customization_pr_files(
+            "one_fm", ["Interview"], "Some Map", "abc123", None, {"Interview": [rule]}
+        )
+        patch = files["one_fm/patches/v15_0/processa_sync_some_map_abc123.py"]
+        self.assertIn('apply_permission_rules("Interview", False,', patch)
+
+        root = os.path.dirname(frappe.get_app_path("one_fm"))
+
+        def reader(path):
+            full = os.path.join(root, path)
+            return open(full).read() if os.path.exists(full) else None
+
+        merged = json.loads(build_files(reader)["one_fm/one_fm/custom/interview.json"])
+        self.assertEqual(merged["custom_perms"], [])

@@ -8,7 +8,6 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import tools_pipeline
 from processa.ai_agent_registry.definitions.shared import helpers
 from processa.ai_agent_security.code_checks.script_validator import runs_code_on_import, validate_script
 from processa.patches.v1_0 import prosally_ir_move_to_library as move
@@ -179,8 +178,8 @@ class TestProsAllyIRLibraryOnTheMap(FrappeTestCase):
 		history = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}] * 8
 		self.assertSame("format_history", helpers.format_history, history)
 		self.assertSame("format_history", helpers.format_history, history, "Docu")
-		self.assertSame("extract_process_name", tools_pipeline.extract_process_name, XML)
-		self.assertSame("extract_element_ids", tools_pipeline.extract_element_ids, XML)
+		self.assertSame("extract_process_name", library("prosally_lib_ir.py").extract_process_name, XML)
+		self.assertSame("extract_element_ids", library("prosally_lib_ir.py").extract_element_ids, XML)
 
 	def test_ir_helpers_through_import_script(self):
 		self.assertSame("auto_fix_ir", library("prosally_lib_ir.py").auto_fix_ir, IR)
@@ -203,7 +202,7 @@ class TestProsAllyIRLibraryOnTheMap(FrappeTestCase):
 		]
 		self.assertSame("translate_problems", library("prosally_lib_ir.py").translate_problems, problems)
 		violations = ["[single-start] two starts", "[no-bpmndi] x", "free text", "[single-start] again"]
-		self.assertSame("translate_violations", tools_pipeline.translate_violations, violations)
+		self.assertSame("translate_violations", library("prosally_lib_ir.py").translate_violations, violations)
 		operations = [
 			{"op": "add", "type": "userTask", "id": "c", "name": "Check", "lane": "user"},
 			{"op": "rename", "id": "a", "name": "Approve request"},

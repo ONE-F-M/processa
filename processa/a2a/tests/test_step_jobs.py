@@ -13,6 +13,7 @@ from processa.a2a import step_jobs
 from processa.a2a.tests.test_a2a_local import LocalDelegationCase
 from processa.a2a.tests.test_delegated_turn_context import no_map_starts
 from processa.ai_agent_conversations.chat_persistence import create_conversation
+from processa.processa_engine.agent_runtime.job_limits import AI_AGENT_QUEUE
 
 OWNER = "zz-step-owner@example.com"
 STEP_ONE = {"element_id": "Task_1", "element_name": "Check visit"}
@@ -59,9 +60,13 @@ class TestStepJobs(LocalDelegationCase):
 		self.assertEqual(task.state, "submitted")
 		enqueue.assert_called_once()
 		kwargs = enqueue.call_args.kwargs
-		self.assertEqual(kwargs["queue"], "bpmn_ai_agent")
+		self.assertEqual(kwargs["queue"], "bpmn_ai_prosally")
 		self.assertEqual(kwargs["timeout"], 600)
 		self.assertEqual((kwargs["task"], kwargs["run_as"]), (task.name, OWNER))
+
+	def test_the_job_is_not_queued_where_the_agent_turn_it_waits_for_runs(self):
+		_task, enqueue = self.queue()
+		self.assertNotEqual(enqueue.call_args.kwargs["queue"], AI_AGENT_QUEUE)
 
 	def test_the_job_runs_as_the_person_who_owns_the_conversation(self):
 		task, _enqueue = self.queue()

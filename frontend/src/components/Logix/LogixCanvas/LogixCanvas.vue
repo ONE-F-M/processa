@@ -3,11 +3,8 @@
 
 		<!-- LEFT: chat; script changes arrive as onefm.script_diff cards handled in onLogixCardAction. -->
 		<div v-if="!props.readonly" class="lc-chat-panel">
-			<AgentChatPanel
-				agent-id="logix_agent"
-				variant="docked"
-				layout="conversation"
-				:apply-targets="['apply-script', 'run-test']"
+			<LogixThreadChat
+				:process-context="props.processContext"
 				:context="logixTurnContext"
 				:cards="cardRegistry"
 				@card-action="onLogixCardAction"
@@ -328,8 +325,8 @@ import { Button, frappeRequest } from "frappe-ui";
 import { useLogixTestRun } from "@/composables/Logix/useLogixTestRun.js";
 import { useLogixScriptSecurity } from "@/composables/Logix/useLogixScriptSecurity.js";
 import LogixSecurityPanel from "@/components/Logix/LogixSecurityPanel/LogixSecurityPanel.vue";
-// The chat half is the shared AgentChatPanel; onefm.script_diff and onefm.test_cases cards act on the editor.
-import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
+// The chat half is the shared AgentChatPanel with the Script Task's past chats; script_diff/test_cases cards act on the editor.
+import LogixThreadChat from "@/components/Logix/LogixThreadChat/LogixThreadChat.vue";
 import { cardRegistry } from "@/utils/cardRegistry";
 import { saveStatusLabel } from "@/utils/logixSaveStatus";
 

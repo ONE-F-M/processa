@@ -52,7 +52,9 @@ def stream_agent_turn(
 	parsed_context = frappe.parse_json(context) if context else {}
 
 	if conversation and (
-		_closed_on_diagram(conversation, agent_id) or _not_this_docu_thread(conversation, agent_id, parsed_context)
+		_closed_on_diagram(conversation, agent_id)
+		or _on_another_script_task(conversation, agent_id, parsed_context)
+		or _not_this_docu_thread(conversation, agent_id, parsed_context)
 	):
 		conversation = ""
 	if not conversation:
@@ -62,6 +64,7 @@ def stream_agent_turn(
 			agent_id, title=(message or _("New chat"))[:140], user=frappe.session.user
 		)
 		_link_to_diagram(conversation, agent_id, parsed_context)
+		_link_to_script_task(conversation, agent_id, parsed_context)
 		_link_to_doctype(conversation, agent_id, parsed_context)
 		# EventSource turns are separate GET requests; commit so the next
 		# turn (and any parallel reader) sees the conversation immediately.
@@ -108,6 +111,26 @@ def _link_to_diagram(conversation: str, agent_id: str, context: dict) -> None:
 	process, diagram = context.get("process_name"), context.get("diagram_name")
 	if agent_id == PROSALLY_AGENT and process and diagram:
 		frappe.db.set_value("Chat Conversation", conversation, {"process_name": process, "diagram_name": diagram})
+
+
+def _on_another_script_task(conversation: str, agent_id: str, context: dict) -> bool:
+	"""True for a Logix conversation not linked to the Script Task this turn is about: the message starts a new thread."""
+	from processa.api.logix_threads import LOGIX_AGENT, thread_scope
+
+	scope = thread_scope(context)
+	if agent_id != LOGIX_AGENT or not scope:
+		return False
+	row = frappe.db.get_value("Chat Conversation", conversation, ["process_model", "script_task_id"], as_dict=True)
+	return bool(row and (row.process_model, row.script_task_id) != (scope["process_model"], scope["script_task_id"]))
+
+
+def _link_to_script_task(conversation: str, agent_id: str, context: dict) -> None:
+	"""Record the process model and Script Task a Logix thread belongs to so its history can be listed."""
+	from processa.api.logix_threads import LOGIX_AGENT, thread_scope
+
+	scope = thread_scope(context)
+	if agent_id == LOGIX_AGENT and scope:
+		frappe.db.set_value("Chat Conversation", conversation, scope)
 
 
 @frappe.whitelist()

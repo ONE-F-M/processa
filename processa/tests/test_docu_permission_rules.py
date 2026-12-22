@@ -238,3 +238,41 @@ class TestDocuKnowsPermissionsAreItsJob(FrappeTestCase):
 		self.assertIn('"permissions": [', writer)
 		self.assertIn("list_roles", writer)
 		self.assertIn("there is no such role", writer)
+
+
+class TestDocuSettingsOnACustomizedDocType(FrappeTestCase):
+	"""A DocType Docu customizes rather than edits gets its changed settings as Property Setters."""
+
+	def setUp(self):
+		apply_doctype(json.dumps(_ir()), confirm=1)
+		frappe.db.set_value("DocType", DT, {"custom": 0, "module": "Desk"})
+		frappe.clear_cache(doctype=DT)
+
+	def tearDown(self):
+		frappe.db.delete("Property Setter", {"doc_type": DT})
+		TestDocuPermissionRules.tearDown(self)
+
+	def _setter(self, prop):
+		return frappe.db.get_value(
+			"Property Setter", {"doc_type": DT, "doctype_or_field": "DocType", "property": prop}, "value"
+		)
+
+	def test_a_new_title_field_is_written(self):
+		result = apply_doctype(json.dumps(_ir(title_field="subject")), confirm=1)
+
+		self.assertEqual(self._setter("title_field"), "subject")
+		self.assertEqual(result["action"], "customized")
+
+	def test_a_setting_customize_form_cannot_change_is_named_and_not_written(self):
+		from frappe.custom.doctype.customize_form.customize_form import doctype_properties
+
+		self.assertNotIn("is_submittable", doctype_properties)
+		result = apply_doctype(json.dumps(_ir(is_submittable=1)), confirm=1)
+
+		self.assertIsNone(self._setter("is_submittable"))
+		self.assertTrue(any("is_submittable" in note for note in result["notes"]), result["notes"])
+
+	def test_a_setting_equal_to_the_live_one_writes_nothing(self):
+		apply_doctype(json.dumps(_ir(title_field="", is_submittable=0)), confirm=1)
+
+		self.assertEqual(frappe.db.count("Property Setter", {"doc_type": DT, "doctype_or_field": "DocType"}), 0)

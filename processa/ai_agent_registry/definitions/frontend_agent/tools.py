@@ -174,7 +174,7 @@ def list_files(apps=None, exts=None, limit: int = 20000) -> list:
 
 def app_repo(app: str) -> str:
 	"""``owner/repo`` from the app's git remote, or ""."""
-	from processa.api.production_review import repo_for_app
+	from processa.api.customization_repo import repo_for_app
 
 	try:
 		return repo_for_app(app) or ""
