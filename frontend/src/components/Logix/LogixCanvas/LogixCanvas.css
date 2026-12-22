@@ -24,8 +24,8 @@
 	min-width: 0;
 }
 
-/* The past-chats list (w-56) opens beside the chat instead of squeezing it. */
-.lc-chat-panel--history {
+/* The past-chats list (w-56) opens beside the chat instead of squeezing it; :where keeps the narrow-screen width rule in charge. */
+.lc-chat-panel:has(:where([data-logix-history])) {
 	width: calc(var(--agui-chat-pane, 460px) + 14rem);
 }
 
