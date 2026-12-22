@@ -22,6 +22,7 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 	gchat_type = task_cfg.get("gchatType", "").strip()
 	gchat_space_id = (task_cfg.get("gchatSpaceId") or "").strip()
 	raw_message = (task_cfg.get("gchatMessage") or "").strip()
+	task_data = task.data if isinstance(getattr(task, "data", None), dict) else None
 
 	if gchat_type not in ("individual", "space"):
 		frappe.log_error(
@@ -60,7 +61,7 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 	if "{{" in raw_message or "{%" in raw_message or "{{" in gchat_space_id:
 		title = f"BPMN ServiceTask: google_chat Jinja render failed ({bpmn_id})"
 		try:
-			render, _ = template_renderer(instance, title, strict=True)
+			render, _ = template_renderer(instance, title, data=task_data, strict=True)
 			raw_message = render(raw_message)
 			gchat_space_id = render(gchat_space_id)
 		except Exception:
@@ -107,7 +108,7 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 			render, _ = template_renderer(
 				instance,
 				f"BPMN ServiceTask: google_chat stream render failed ({bpmn_id})",
-				data=task.data if isinstance(getattr(task, "data", None), dict) else None,
+				data=task_data,
 				strict=True,
 			)
 			gchat_space_id = render(gchat_space_id)
