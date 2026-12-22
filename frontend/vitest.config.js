@@ -16,6 +16,7 @@ export default defineConfig({
 			web: [
 				"**/docuCanvasLifecycle.test.js",
 				"**/docuThreadChat.test.js",
+				"**/prosAllyThreads.test.js",
 				"**/a2aRemoteAgentsErrors.test.js",
 				"**/recordPicker.test.js",
 			],

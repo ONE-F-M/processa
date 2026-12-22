@@ -38,6 +38,8 @@ def stream_agent_turn(
 	        (editor state, dialog grounding, etc.). For Docu, ``doctype`` names
 	        the thread's DocType (the thread follows it when Docu names or
 	        renames it); another user's conversation starts a new thread.
+	        For ProsAlly, ``process_name`` and ``diagram_name`` name the thread's
+	        diagram; a conversation from another user or diagram starts a new one.
 	    client_message_id: id minted by the client for this message. A retry
 	        carrying the same id replays the first reply instead of running the
 	        agent again.
@@ -52,7 +54,7 @@ def stream_agent_turn(
 	parsed_context = frappe.parse_json(context) if context else {}
 
 	if conversation and (
-		_closed_on_diagram(conversation, agent_id)
+		_not_this_prosally_thread(conversation, agent_id, parsed_context)
 		or _on_another_script_task(conversation, agent_id, parsed_context)
 		or _not_this_docu_thread(conversation, agent_id, parsed_context)
 	):
@@ -70,8 +72,10 @@ def stream_agent_turn(
 		# turn (and any parallel reader) sees the conversation immediately.
 		frappe.db.commit()
 	else:
-		# A Docu thread follows its DocType once Docu names or renames it; the turn's own save commits this.
+		# A Docu thread follows its DocType once Docu names or renames it, and a ProsAlly thread
+		# not tied to a diagram yet is tied to this one; the turn's own save commits both.
 		_link_to_doctype(conversation, agent_id, parsed_context)
+		_link_to_diagram(conversation, agent_id, parsed_context)
 
 	return Response(
 		agent_event_stream(
@@ -82,14 +86,11 @@ def stream_agent_turn(
 	)
 
 
-def _closed_on_diagram(conversation: str, agent_id: str) -> bool:
-	"""True for a ProsAlly conversation that has ended on a diagram: the next message starts a new one."""
-	from processa.api.prosally_chat import PROSALLY_AGENT
+def _not_this_prosally_thread(conversation: str, agent_id: str, context: dict) -> bool:
+	"""True for a ProsAlly turn on a conversation that is not the caller's own thread on this diagram: it starts a new one."""
+	from processa.api.prosally_chat import PROSALLY_AGENT, not_own_thread
 
-	row = frappe.db.get_value("Chat Conversation", conversation, ["status", "diagram_name", "owner"], as_dict=True)
-	return bool(
-		row and agent_id == PROSALLY_AGENT and row.diagram_name and row.status == "Closed" and row.owner == frappe.session.user
-	)
+	return agent_id == PROSALLY_AGENT and not_own_thread(conversation, context)
 
 
 def _not_this_docu_thread(conversation: str, agent_id: str, context: dict) -> bool:
@@ -107,12 +108,11 @@ def _link_to_doctype(conversation: str, agent_id: str, context: dict) -> bool:
 
 
 def _link_to_diagram(conversation: str, agent_id: str, context: dict) -> None:
-	"""Record the process and diagram a ProsAlly conversation belongs to so the chat can be reopened."""
-	from processa.api.prosally_chat import PROSALLY_AGENT
+	"""Record the process and diagram a ProsAlly thread belongs to so it is listed there and can be reopened."""
+	from processa.api.prosally_chat import PROSALLY_AGENT, link_thread
 
-	process, diagram = context.get("process_name"), context.get("diagram_name")
-	if agent_id == PROSALLY_AGENT and process and diagram:
-		frappe.db.set_value("Chat Conversation", conversation, {"process_name": process, "diagram_name": diagram})
+	if agent_id == PROSALLY_AGENT:
+		link_thread(conversation, context)
 
 
 def _on_another_script_task(conversation: str, agent_id: str, context: dict) -> bool:
@@ -212,7 +212,7 @@ def conversation_history(conversation: str, limit: int = 30, before: str = None)
 	"""
 	from frappe.utils import cint, get_datetime
 
-	from processa.api.prosally_chat import conversation_chain, work_entries
+	from processa.api.prosally_chat import work_entries
 	from processa.ai_agent_conversations.chat_persistence import load_history
 
 	if frappe.session.user == "Guest":
@@ -220,7 +220,8 @@ def conversation_history(conversation: str, limit: int = 30, before: str = None)
 	if frappe.db.get_value("Chat Conversation", conversation, "owner") != frappe.session.user:
 		return []
 
-	chain = conversation_chain(conversation)
+	# One thread only: a ProsAlly thread never shows another conversation's messages.
+	chain = [conversation]
 	messages = load_history(conversation, limit=min(cint(limit) or 30, 100), before=before, chain=chain)
 	notes = _chain_notes(chain, messages)
 	for message in messages:
