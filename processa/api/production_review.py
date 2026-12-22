@@ -19,12 +19,12 @@
 # which throws when the Production credentials are missing).
 
 import json
-import os
 
 import frappe
 from frappe import _
 
 from processa.api.common import parse_json_or_passthrough
+from processa.api.customization_repo import allowed_repo_owners, customization_app_for_doctype, repo_for_app
 from processa.api.editability import _call_production_api, _is_ba_instance
 
 
@@ -262,7 +262,7 @@ def _build_doctype_snapshot(doctypes: list) -> dict:
 	``docfields`` closes that hole. It is keyed by ``fieldname`` rather than by
 	row name — see ``_clean_docfield``.
 	"""
-	from processa.agents_sandbox.customization.doctype_source_sync import deleted_fieldnames
+	from processa.agents_sandbox.customization.doctype_source_sync import deleted_fieldnames, permission_rules
 
 	snap = {}
 	for dt in doctypes:
@@ -270,6 +270,7 @@ def _build_doctype_snapshot(doctypes: list) -> dict:
 		snap[dt] = {
 			"exists": exists,
 			"deleted_fields": sorted(deleted_fieldnames(dt)) if exists else [],
+			"permissions": permission_rules(dt) if exists else {},
 			"custom": bool(frappe.db.get_value("DocType", dt, "custom")) if exists else False,
 			"custom_fields": {
 				r["name"]: _clean(r)
@@ -314,10 +315,15 @@ def _diff_doctypes(local: dict, remote: dict) -> list:
 	DocType, so the dialog can say "this lands in a2a_task.json" rather than
 	naming a Property Setter that will not exist.
 	"""
+	from processa.agents_sandbox.customization.doctype_source_sync import permission_changes
+
 	changes = []
 	for dt, lsnap in local.items():
 		rsnap = (remote or {}).get(dt) or {}
 		destination = _sync_destination(dt)
+		# An older Production reports no permissions, which must not read as none.
+		if "permissions" in rsnap:
+			changes += permission_changes(dt, lsnap.get("permissions"), rsnap["permissions"], destination)
 		if lsnap.get("exists") and not rsnap.get("exists"):
 			changes.append({"object_type": "DocType", "name": dt, "doctype": dt,
 			                "action": "Create", "detail": _("Missing on Production"),
@@ -416,6 +422,7 @@ def review_doctypes(model_name: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def sync_doctypes(model_name: str) -> dict:
 	"""Open a GitHub PR (per owning app) carrying the changed customizations."""
+	from processa.agents_sandbox.customization.doctype_source_sync import changed_rules
 	from processa.agents_sandbox.customization.github_sync import open_customization_pr
 
 	_require_ba_instance()
@@ -471,13 +478,13 @@ def sync_doctypes(model_name: str) -> dict:
 	token = frappe.get_cached_doc("Processa Settings").get_password("github_token")
 
 	# Group by the app whose SOURCE carries the customization, which is not the
-	# app that owns the DocType — see _customization_app_for_doctype.
+	# app that owns the DocType — see customization_app_for_doctype.
 	by_app = {}
 	for dt in changed_doctypes:
-		app = _customization_app_for_doctype(dt)
+		app = customization_app_for_doctype(dt)
 		by_app.setdefault(app, []).append(dt)
 
-	allowed_owners = _allowed_repo_owners()
+	allowed_owners = allowed_repo_owners()
 	prs, skipped = [], []
 	for app, dts in by_app.items():
 		repo = repo_for_app(app) if app else None
@@ -489,7 +496,9 @@ def sync_doctypes(model_name: str) -> dict:
 		stamp = frappe.generate_hash(length=6)
 		head_branch = f"processa/sync-{frappe.scrub(model_name)}-{stamp}"
 		promised = _promised_new_fields(changes)
-		files, build_files, artefacts, routing = _customization_pr_files(app, dts, model_name, stamp, promised)
+		files, build_files, artefacts, routing = _customization_pr_files(
+			app, dts, model_name, stamp, promised, changed_rules(changes)
+		)
 		if not files and not routing["owned"]:
 			# Nothing this app can carry. Reported rather than opened empty.
 			skipped.append({"app": app, "doctypes": dts,
@@ -519,7 +528,9 @@ def sync_doctypes(model_name: str) -> dict:
 	return {"synced": bool(prs), "prs": prs, "skipped": skipped, "source_edits": source_edits}
 
 
-def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, promised: dict = None):
+def _customization_pr_files(
+	app: str, dts: list, model_name: str, stamp: str, promised: dict = None, rules: dict | None = None
+):
 	"""Build the PR's file set in the customization app's own convention.
 
 	Returns ``(files, build_files, artefacts, routing)``; ``routing`` holds owned and foreign doctypes and notes:
@@ -566,11 +577,13 @@ def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, pr
 			files[cs_path] = gen.render_client_script_module(dt, css)
 			artefacts.append(cs_path)
 	cs_dts = sorted(client_scripts)
-	patched = bool(foreign or cs_dts)
+	rules = {dt: rules[dt] for dt in dts if (rules or {}).get(dt)}
+	patched = bool(foreign or cs_dts or rules)
 
 	if patched:
 		patch_path = gen.patch_path(app, model_name, stamp)
-		files[patch_path] = gen.render_patch(app, model_name, foreign, stamp, cs_dts)
+		permission_rules = {dt: (dt in owned, dt_rules) for dt, dt_rules in rules.items()}
+		files[patch_path] = gen.render_patch(app, model_name, foreign, stamp, cs_dts, permission_rules)
 		artefacts.append(patch_path)
 
 	spliced = [gen.aggregator_path(app, k) for k in ("custom_field", "property_setter")] if foreign else []
@@ -600,7 +613,7 @@ def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, pr
 				out.update(created)
 				source_notes[dt] = notes
 				continue
-			text, notes = source.merge_into_source(existing, dt)
+			text, notes = source.merge_into_source(existing, dt, rules=rules.get(dt))
 			source_notes[dt] = notes
 			if text is not None:
 				out[path] = text
@@ -623,7 +636,7 @@ def _customization_pr_files(app: str, dts: list, model_name: str, stamp: str, pr
 			pt_text = reader(pt_path)
 			if pt_text is None:
 				raise ValueError(f"{pt_path} is not in the repository; the patch would never run.")
-			patched_dts = list(foreign) + [d for d in cs_dts if d not in foreign]
+			patched_dts = list(dict.fromkeys(list(foreign) + cs_dts + list(rules)))
 			out[pt_path] = gen.splice_patches_txt(
 				pt_text, app, model_name, stamp, today, note=f"Processa sync: {', '.join(patched_dts)}"
 			)
@@ -685,7 +698,9 @@ def _require_promised_fields(dt: str, path: str, text: str, fieldnames: list) ->
 
 
 def _with_fetch_sources(doctypes: list) -> list:
-	"""The DocTypes plus what Production lacks of their child tables and fetched-from Custom Fields."""
+	"""The DocTypes plus their child tables we own, and what Production lacks of the others and of fetched-from Custom Fields."""
+	from processa.agents_sandbox.customization.doctype_source_sync import owned_in_source
+
 	sources = _fetch_sources(doctypes)
 	children = _child_tables(doctypes)
 	if not sources and not children:
@@ -697,7 +712,7 @@ def _with_fetch_sources(doctypes: list) -> list:
 		dt for dt, fieldnames in sources.items()
 		if any(f"{dt}-{f}" not in ((remote.get(dt) or {}).get("custom_fields") or {}) for f in fieldnames)
 	]
-	missing += [dt for dt in children if not (remote.get(dt) or {}).get("exists")]
+	missing += [dt for dt in children if owned_in_source(dt) or not (remote.get(dt) or {}).get("exists")]
 	return sorted(set(doctypes) | set(missing))
 
 
@@ -800,97 +815,6 @@ def snapshot_doctype_schema(doctypes: str) -> dict:
 	"""Return Custom Fields + Property Setters + DocFields per DocType (Production)."""
 	frappe.only_for("System Manager")
 	return _build_doctype_snapshot(parse_json_or_passthrough(doctypes, {}) or [])
-
-
-def app_for_doctype(dt: str) -> str | None:
-	module = frappe.db.get_value("DocType", dt, "module")
-	if not module:
-		return None
-	return frappe.local.module_app.get(frappe.scrub(module))
-
-
-def _customization_app_for_doctype(dt: str) -> str | None:
-	"""The app whose SOURCE should carry this DocType's customizations.
-
-	Not the same question as "who owns the DocType". A Custom Field on Employee is
-	owned by one_fm — erpnext knows nothing about it — and every one of the 108
-	customization modules in one_fm targets a DocType belonging to erpnext, hrms,
-	frappe, helpdesk or lending. Routing by owning app therefore aimed every
-	customization PR at an upstream repository (``frappe/erpnext``,
-	``frappe/hrms``): not a fork, the public project.
-
-	So the customization app from Processa Settings wins, EXCEPT where the DocType
-	belongs to an app that is itself ours — processa's own doctypes are customized
-	in processa, not exported into one_fm. "Ours" is decided by the configured
-	app's git owner, so this needs no hardcoded list of repositories.
-
-	Falls back to the owning app when nothing is configured, preserving the old
-	behaviour for a site that has not filled the field in.
-	"""
-	owning = app_for_doctype(dt)
-	configured = (frappe.get_cached_value("Processa Settings", None, "customization_app") or "").strip()
-	if not configured:
-		return owning
-	if owning and owning != configured and same_owner(owning, configured):
-		return owning
-	return configured
-
-
-def same_owner(app_a: str, app_b: str) -> bool:
-	"""True when both apps' git remotes sit under the same GitHub owner."""
-	repo_a, repo_b = repo_for_app(app_a), repo_for_app(app_b)
-	if not repo_a or not repo_b:
-		return False
-	return repo_a.split("/")[0].lower() == repo_b.split("/")[0].lower()
-
-
-def _allowed_repo_owners() -> tuple:
-	"""The GitHub owner(s) a customization PR may target.
-
-	Derived from the configured customization app's own remote rather than
-	hardcoded, so a fork or a renamed organisation needs no code change.
-	"""
-	configured = (frappe.get_cached_value("Processa Settings", None, "customization_app") or "").strip()
-	repo = repo_for_app(configured) if configured else None
-	return (repo.split("/")[0],) if repo else ()
-
-
-def repo_for_app(app: str) -> str | None:
-	"""Derive "owner/repo" from the app's git remote (each app is its own repo)."""
-	import subprocess
-
-	repo_root = os.path.dirname(frappe.get_app_path(app))
-
-	def _git(*args):
-		try:
-			out = subprocess.run(
-				["git", "-C", repo_root, *args], capture_output=True, text=True, timeout=10
-			)
-			return out.stdout.strip() if out.returncode == 0 else ""
-		except Exception:
-			return ""
-
-	# Prefer origin/upstream, then fall back to whatever remote is configured.
-	url = ""
-	for remote in ("origin", "upstream"):
-		url = _git("remote", "get-url", remote)
-		if url:
-			break
-	if not url:
-		remotes = _git("remote").split()
-		if remotes:
-			url = _git("remote", "get-url", remotes[0])
-	return _parse_github_repo(url)
-
-
-def _parse_github_repo(url: str) -> str | None:
-	"""Extract "owner/repo" from an https or ssh GitHub remote URL."""
-	import re
-
-	if not url:
-		return None
-	m = re.search(r"github\.com[:/]+([^/]+)/([^/]+?)(?:\.git)?/?$", url)
-	return f"{m.group(1)}/{m.group(2)}" if m else None
 
 
 # ``_customization_file`` lived here: it built the single customizations JSON that

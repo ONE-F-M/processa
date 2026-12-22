@@ -177,3 +177,63 @@ class TestAFieldDeletedOnBaIsReported(FrappeTestCase):
 
 	def test_a_deleted_field_production_no_longer_has_is_not_a_change(self):
 		self.assertEqual(self._diff(self._local(["b"]), _ordered_snap(["a"]), self.OWNED), [])
+
+
+def _rule(role, **rights):
+	rule = {"role": role, "permlevel": 0, "if_owner": 0, "read": 1, "write": 0}
+	rule.update(rights)
+	return rule
+
+
+def _perm_snap(*rules):
+	snap = _snap()
+	snap["Demo DT"]["permissions"] = {f"{r['role']}|0|0": r for r in rules}
+	return snap
+
+
+class TestPermissionRulesAreReviewed(FrappeTestCase):
+	def _permission_rows(self, local, remote):
+		return [c for c in _diff_doctypes(local, remote) if c["object_type"] == "Permission"]
+
+	def test_a_role_added_on_ba_is_listed(self):
+		rows = self._permission_rows(
+			_perm_snap(_rule("Blogger"), _rule("Accounts User")), _perm_snap(_rule("Blogger"))
+		)
+
+		self.assertEqual(len(rows), 1)
+		self.assertEqual(rows[0]["action"], "Create")
+		self.assertEqual(rows[0]["rule"]["role"], "Accounts User")
+		self.assertIn("Accounts User: read", rows[0]["detail"])
+		self.assertNotIn(" → ", rows[0]["name"], "a Create row named with an arrow reads as a promised field")
+
+	def test_a_changed_right_is_listed_with_only_that_right(self):
+		rows = self._permission_rows(_perm_snap(_rule("Blogger", write=1)), _perm_snap(_rule("Blogger")))
+
+		self.assertEqual([(r["action"], r["detail"]) for r in rows], [("Update", "Blogger: write")])
+
+	def test_a_role_only_production_has_is_not_listed(self):
+		self.assertEqual(
+			self._permission_rows(_perm_snap(_rule("Blogger")), _perm_snap(_rule("Blogger"), _rule("Auditor"))),
+			[],
+		)
+
+	def test_an_older_production_that_reports_no_permissions_lists_none(self):
+		self.assertEqual(self._permission_rows(_perm_snap(_rule("Blogger")), _snap()), [])
+
+	def test_the_same_rules_report_no_changes(self):
+		self.assertEqual(_diff_doctypes(_perm_snap(_rule("Blogger")), _perm_snap(_rule("Blogger"))), [])
+
+	def test_the_snapshot_carries_the_custom_docperm_rules_when_the_doctype_has_any(self):
+		from frappe.permissions import setup_custom_perms
+
+		self.addCleanup(frappe.clear_cache, doctype="ToDo")
+		setup_custom_perms("ToDo")
+		frappe.get_doc(
+			{"doctype": "Custom DocPerm", "parent": "ToDo", "parenttype": "DocType",
+			 "parentfield": "permissions", "role": "Blogger", "permlevel": 1, "read": 1}
+		).insert(ignore_permissions=True)  # test fixture
+
+		rules = _build_doctype_snapshot(["ToDo"])["ToDo"]["permissions"]
+
+		self.assertEqual(rules["Blogger|1|0"]["read"], 1)
+		self.assertEqual(rules["Blogger|1|0"]["write"], 0)

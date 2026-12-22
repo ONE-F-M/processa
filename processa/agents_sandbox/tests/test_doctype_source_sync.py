@@ -691,9 +691,12 @@ class TestTheSyncKeepsItsPromises(FrappeTestCase):
         on_production["Project"] = {"custom_fields": {"Project-custom_project_manager_user": {}}}
         with patch.object(pr, "_call_production_api", return_value={}):
             self.assertIn("Project", pr._with_fetch_sources(["Subcontract Staff Request"]))
+        ours = {dt for dt in on_production if source.owned_in_source(dt)}
         with patch.object(pr, "_call_production_api", return_value=on_production), \
                 patch.object(pr, "_fetch_sources", return_value={"Project": {"custom_project_manager_user"}}):
-            self.assertEqual(pr._with_fetch_sources(["Subcontract Staff Request"]), ["Subcontract Staff Request"])
+            self.assertEqual(
+                pr._with_fetch_sources(["Subcontract Staff Request"]), sorted({"Subcontract Staff Request"} | ours)
+            )
 
     def test_a_child_table_production_lacks_is_brought_along(self):
         from unittest.mock import patch
@@ -712,3 +715,63 @@ class TestTheSyncKeepsItsPromises(FrappeTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, THEIRS):
             _refuse_uncreatable_doctypes([change])
         _refuse_uncreatable_doctypes([dict(change, destination="one_fm/x.json")])
+
+
+class TestPermissionRulesInOurOwnJson(FrappeTestCase):
+    """A rule changed on BA lands in the DocType's own JSON; the file's other rules stay."""
+
+    def setUp(self):
+        if not frappe.db.exists("DocType", OURS):
+            self.skipTest(f"{OURS} is not installed")
+        self.previous = frappe.db.get_single_value(SETTINGS, "customization_app")
+        _set_app("one_fm")
+        self.addCleanup(_set_app, self.previous)
+        self.addCleanup(frappe.clear_cache, doctype=OURS)
+        on_disk = _source_text(OURS)
+        if not on_disk:
+            self.skipTest("the source file is not on disk")
+        self.before = source.merge_into_source(on_disk, OURS)[0] or on_disk
+        self.perms = json.loads(self.before)["permissions"]
+
+    def test_a_new_and_a_changed_rule_are_written_and_the_rest_are_kept(self):
+        first = self.perms[0]
+        changed = {"role": first["role"], "permlevel": first.get("permlevel") or 0, "if_owner": 0,
+                   "read": 1, "write": 0 if first.get("write") else 1}
+        added = {"role": "Blogger", "permlevel": 3, "if_owner": 0, "read": 1, "write": 0}
+
+        text, notes = source.merge_into_source(self.before, OURS, rules=[changed, added])
+        perms = json.loads(text)["permissions"]
+
+        self.assertEqual(perms[0], {k: v for k, v in changed.items() if v})
+        self.assertEqual(perms[1:-1], self.perms[1:])
+        self.assertEqual(perms[-1], {"role": "Blogger", "permlevel": 3, "read": 1})
+        self.assertIn("permission rules", notes[-1])
+        self.assertEqual(source.merge_into_source(text, OURS, rules=[changed, added]), (None, []))
+
+    def test_a_new_doctype_is_written_with_the_rules_in_force(self):
+        from frappe.permissions import setup_custom_perms
+
+        setup_custom_perms(OURS)
+        frappe.get_doc(
+            {"doctype": "Custom DocPerm", "parent": OURS, "parenttype": "DocType",
+             "parentfield": "permissions", "role": "Blogger", "permlevel": 3, "read": 1}
+        ).insert(ignore_permissions=True)  # test fixture
+
+        files, _notes = source.create_source_files(OURS)
+        perms = json.loads(files[source.source_json_path(OURS)])["permissions"]
+
+        blogger = [p for p in perms if p["role"] == "Blogger"]
+        self.assertEqual([(p["permlevel"], p["read"]) for p in blogger], [(3, 1)])
+
+    def test_a_child_table_we_own_is_reviewed_even_when_production_has_it(self):
+        from unittest.mock import patch
+
+        from processa.api import production_review as pr
+
+        parent = "Processa Legacy Migration"
+        children = pr._child_tables([parent])
+        if not children:
+            self.skipTest(f"{parent} has no child table on this site")
+        on_production = {dt: {"exists": True} for dt in children}
+        with patch.object(pr, "_call_production_api", return_value=on_production):
+            self.assertEqual(pr._with_fetch_sources([parent]), sorted({parent} | children))
