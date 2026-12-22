@@ -1,32 +1,60 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Logix thread history: the session user's past chats on one Script Task and the messages of each."""
+"""Logix thread history: the session user's past chats on one Script Task.
+
+A thread is one Chat Conversation with the Logix agent, stamped with the process model and the
+Script Task it was about. The chat panel reopens a thread through agui.conversation_history,
+which already checks the owner and returns each message with its timestamp.
+"""
 
 import frappe
 from frappe import _
+from frappe.utils import cint
 
 LOGIX_AGENT = "logix_agent"
 LOGIX_MODE = "Logix"
 FIRST_MESSAGE_CHARS = 140
+DEFAULT_PAGE_LENGTH = 20
+MAX_PAGE_LENGTH = 100
+# Both columns are Data fields; a longer value would fail the turn's write, so it is not linked.
+MAX_SCOPE_LENGTH = 140
 
 
 def thread_scope(context: dict) -> dict:
-	"""The process model and Script Task a turn is about, or an empty dict when the turn names no Script Task."""
-	process_model = context.get("process_model") or (context.get("process_context") or {}).get("process_model")
-	script_task_id = context.get("script_task_id")
+	"""The process model and Script Task a turn is about, or an empty dict when the turn names no Script Task.
+
+	The Logix canvas sends both at the top level. Older clients only send its process_context,
+	whose element_id is the Script Task's id in the map, so that is read as well.
+	"""
+	if not isinstance(context, dict):
+		return {}
+	process_context = context.get("process_context")
+	if not isinstance(process_context, dict):
+		process_context = {}
+	process_model = context.get("process_model") or process_context.get("process_model")
+	script_task_id = context.get("script_task_id") or process_context.get("element_id")
+	if not (isinstance(process_model, str) and isinstance(script_task_id, str)):
+		return {}
+	process_model, script_task_id = process_model.strip(), script_task_id.strip()
 	if not (process_model and script_task_id):
+		return {}
+	if len(process_model) > MAX_SCOPE_LENGTH or len(script_task_id) > MAX_SCOPE_LENGTH:
 		return {}
 	return {"process_model": process_model, "script_task_id": script_task_id}
 
 
 @frappe.whitelist()
-def list_threads(process_model: str, script_task_id: str) -> list:
-	"""The session user's Logix threads on one Script Task, latest activity first.
+def list_threads(
+	process_model: str, script_task_id: str, start: int = 0, page_length: int = DEFAULT_PAGE_LENGTH
+) -> list:
+	"""The session user's Logix threads on one Script Task, latest activity first, one page at a time.
 
 	Each row is {name, title, first_message, started, last_activity}. Empty when there are none.
+	A page shorter than page_length is the last one.
 	"""
 	_require_user()
 	if not process_model or not script_task_id:
 		return []
+	page_length = min(max(cint(page_length) or DEFAULT_PAGE_LENGTH, 1), MAX_PAGE_LENGTH)
 	threads = frappe.get_list(
 		"Chat Conversation",
 		filters={
@@ -38,13 +66,16 @@ def list_threads(process_model: str, script_task_id: str) -> list:
 		},
 		fields=["name", "title", "creation", "last_updated"],
 		order_by="last_updated desc, creation desc",
+		start=max(cint(start), 0),
+		page_length=page_length,
 	)
-	first = _first_messages([thread.name for thread in threads])
+	untitled = {_("New chat"), "New chat", ""}
 	return [
 		{
 			"name": thread.name,
 			"title": thread.title or "",
-			"first_message": first.get(thread.name, ""),
+			# The title is the opening message already; only an untitled thread needs it read.
+			"first_message": _first_message(thread.name) if (thread.title or "") in untitled else "",
 			"started": str(thread.creation),
 			"last_activity": str(thread.last_updated or thread.creation),
 		}
@@ -52,62 +83,20 @@ def list_threads(process_model: str, script_task_id: str) -> list:
 	]
 
 
-@frappe.whitelist()
-def get_thread_messages(thread: str) -> dict:
-	"""One of the session user's Logix threads with its messages in date order.
-
-	Returns {name, title, process_model, script_task_id, messages}, each message
-	{message, role, content, timestamp}. Another user's or an unknown thread is refused.
-	"""
-	_require_user()
-	row = frappe.db.get_value(
-		"Chat Conversation",
-		thread,
-		["name", "title", "process_model", "script_task_id", "owner"],
-		as_dict=True,
-	)
-	if not row or row.owner != frappe.session.user:
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
-	messages = frappe.get_list(
-		"Chat Message",
-		filters={"conversation": thread, "message_type": ["in", ["User", "Bot"]]},
-		fields=["name", "message_type", "text", "creation"],
-		order_by="creation asc, name asc",
-		limit_page_length=0,
-	)
-	return {
-		"name": row.name,
-		"title": row.title or "",
-		"process_model": row.process_model or "",
-		"script_task_id": row.script_task_id or "",
-		"messages": [
-			{
-				"message": message.name,
-				"role": "user" if message.message_type == "User" else "assistant",
-				"content": message.text or "",
-				"timestamp": str(message.creation),
-			}
-			for message in messages
-		],
-	}
-
-
 def _require_user() -> None:
 	if frappe.session.user == "Guest":
-		frappe.throw(_("Authentication required"))
+		frappe.throw(_("Authentication required"), frappe.PermissionError)
 
 
-def _first_messages(threads: list) -> dict:
-	"""The opening user message of each thread, shortened."""
-	if not threads:
-		return {}
-	first: dict = {}
-	for row in frappe.get_list(
+def _first_message(thread: str) -> str:
+	"""The opening user message of a thread, shortened.
+
+	list_threads only passes threads it read with the session user as owner.
+	"""
+	text = frappe.db.get_value(
 		"Chat Message",
-		filters={"conversation": ["in", threads], "message_type": "User"},
-		fields=["conversation", "text"],
+		{"conversation": thread, "message_type": "User"},
+		"text",
 		order_by="creation asc",
-		limit_page_length=0,
-	):
-		first.setdefault(row.conversation, (row.text or "")[:FIRST_MESSAGE_CHARS])
-	return first
+	)
+	return (text or "")[:FIRST_MESSAGE_CHARS]

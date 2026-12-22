@@ -2,8 +2,12 @@
 	<div class="lc-root">
 
 		<!-- LEFT: chat; script changes arrive as onefm.script_diff cards handled in onLogixCardAction. -->
-		<div v-if="!props.readonly" class="lc-chat-panel">
-			<AgentChatPanel
+		<!-- Past chats on this Script Task sit beside the chat and widen the column while open. -->
+		<div v-if="!props.readonly" class="lc-chat-panel" :class="{ 'lc-chat-panel--history': historyOpen }">
+			<LogixThreadChat
+				v-model:history-open="historyOpen"
+				:process-model="threadScope.process_model"
+				:script-task-id="threadScope.script_task_id"
 				agent-id="logix_agent"
 				variant="docked"
 				layout="conversation"
@@ -328,8 +332,9 @@ import { Button, frappeRequest } from "frappe-ui";
 import { useLogixTestRun } from "@/composables/Logix/useLogixTestRun.js";
 import { useLogixScriptSecurity } from "@/composables/Logix/useLogixScriptSecurity.js";
 import LogixSecurityPanel from "@/components/Logix/LogixSecurityPanel/LogixSecurityPanel.vue";
-// The chat half is the shared AgentChatPanel; onefm.script_diff and onefm.test_cases cards act on the editor.
-import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
+// The chat half is the shared AgentChatPanel, wrapped with the Script Task's past chats;
+// onefm.script_diff and onefm.test_cases cards act on the editor.
+import LogixThreadChat from "@/components/Logix/LogixThreadChat/LogixThreadChat.vue";
 import { cardRegistry } from "@/utils/cardRegistry";
 import { saveStatusLabel } from "@/utils/logixSaveStatus";
 
@@ -536,7 +541,15 @@ async function linkExistingScript(name) {
 // The shared AgentChatPanel owns transcript/composer/lifecycle; this host
 // owns what card actions mean.
 
+// The process model and Script Task a Logix thread is saved against and listed by.
+const threadScope = computed(() => ({
+	process_model: props.processContext?.process_model || "",
+	script_task_id: props.processContext?.element_id || "",
+}));
+const historyOpen = ref(false);
+
 const logixTurnContext = computed(() => ({
+	...threadScope.value,
 	element_name: elementLabel.value || canvasScriptName.value || "",
 	// The launch paths differ: the properties-panel launcher loads the script
 	// into canvas state without setting the prop — the canvas's own state is

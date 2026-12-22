@@ -50,7 +50,8 @@ def stream_agent_turn(
 	parsed_context = frappe.parse_json(context) if context else {}
 
 	if conversation and (
-		_closed_on_diagram(conversation, agent_id) or _on_another_script_task(conversation, agent_id, parsed_context)
+		_closed_on_diagram(conversation, agent_id)
+		or _on_another_script_task(conversation, agent_id, parsed_context)
 	):
 		conversation = ""
 	if not conversation:
