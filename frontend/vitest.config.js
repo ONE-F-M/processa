@@ -15,6 +15,7 @@ export default defineConfig({
 		testTransformMode: {
 			web: [
 				"**/docuCanvasLifecycle.test.js",
+				"**/docuThreadChat.test.js",
 				"**/a2aRemoteAgentsErrors.test.js",
 				"**/recordPicker.test.js",
 			],
