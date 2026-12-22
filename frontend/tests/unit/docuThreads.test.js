@@ -1,72 +1,77 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, test, vi } from "vitest";
+import assert from "node:assert/strict";
 
-vi.mock("frappe-ui", () => ({ frappeRequest: vi.fn() }));
+const request = vi.fn();
+vi.mock("frappe-ui", () => ({ frappeRequest: (...args) => request(...args) }));
 
-const { frappeRequest } = await import("frappe-ui");
-const { useDocuThreads } = await import("../../src/composables/Docu/useDocuThreads");
+const { THREADS_PAGE, mergeThreads, threadLabel, useDocuThreads } = await import(
+	"@/composables/Docu/useDocuThreads.js"
+);
 
-const ROWS = [
-	{ name: "T2", title: "Second", creation: "2024-02-01 10:00:00", last_updated: "2024-02-02 10:00:00" },
-	{ name: "T1", title: "First", creation: "2024-01-01 10:00:00", last_updated: "2024-01-01 11:00:00" },
-];
+const thread = (name, extra = {}) => ({ name, title: name, first_message: "", ...extra });
+const page = (count, from = 0) => Array.from({ length: count }, (_, i) => thread(`T${from + i}`));
 
-describe("useDocuThreads", () => {
-	beforeEach(() => {
-		frappeRequest.mockReset();
-	});
+beforeEach(() => request.mockReset());
 
-	it("asks for the threads of the open DocType and shows the list when there are some", async () => {
-		frappeRequest.mockResolvedValue(ROWS);
-		const state = useDocuThreads({ props: { doctype: "Vehicle" } });
-		await state.initThreads();
-		expect(frappeRequest).toHaveBeenCalledWith({
-			url: "/api/method/processa.api.docu_threads.list_threads",
-			params: { doctype: "Vehicle" },
-		});
-		expect(state.threads.value.map((t) => t.name)).toEqual(["T2", "T1"]);
-		expect(state.showList.value).toBe(true);
-	});
+test("each DocType asks for its own threads", async () => {
+	request.mockResolvedValue([]);
+	await useDocuThreads(() => "Vehicle").reload();
+	await useDocuThreads(() => "Driver").reload();
+	assert.deepEqual(request.mock.calls.map(([call]) => call.params.doctype), ["Vehicle", "Driver"]);
+	assert.equal(request.mock.calls[0][0].url, "/api/method/processa.api.docu_threads.list_threads");
+	assert.deepEqual(request.mock.calls[0][0].params, { doctype: "Vehicle", start: 0, page_length: THREADS_PAGE });
+});
 
-	it("opens an empty chat when the DocType has no threads", async () => {
-		frappeRequest.mockResolvedValue([]);
-		const state = useDocuThreads({ props: { doctype: "Vehicle" } });
-		await state.initThreads();
-		expect(state.showList.value).toBe(false);
-		expect(state.conversation.value).toBe("");
-	});
+test("a DocType not named yet means no request and an empty list", async () => {
+	const list = useDocuThreads(() => "");
+	await list.reload();
+	assert.equal(request.mock.calls.length, 0);
+	assert.deepEqual(list.threads.value, []);
+	assert.equal(list.hasMore.value, false);
+});
 
-	it("opens an empty chat when the list cannot be loaded", async () => {
-		frappeRequest.mockRejectedValue(new Error("boom"));
-		const state = useDocuThreads({ props: { doctype: "Vehicle" } });
-		await state.initThreads();
-		expect(state.showList.value).toBe(false);
-		expect(state.error.value).not.toBe("");
-	});
+test("a full page offers older chats, and the next page starts after what is shown", async () => {
+	request.mockResolvedValueOnce(page(THREADS_PAGE)).mockResolvedValueOnce(page(3, THREADS_PAGE));
+	const list = useDocuThreads(() => "Vehicle");
+	await list.reload();
+	assert.equal(list.hasMore.value, true);
+	await list.loadMore();
+	assert.equal(request.mock.calls[1][0].params.start, THREADS_PAGE);
+	assert.equal(list.threads.value.length, THREADS_PAGE + 3);
+	assert.equal(list.hasMore.value, false);
+});
 
-	it("makes no request when no DocType is open", async () => {
-		const state = useDocuThreads({ props: { doctype: "" } });
-		await state.initThreads();
-		expect(frappeRequest).not.toHaveBeenCalled();
-		expect(state.showList.value).toBe(false);
-	});
+test("a thread repeated on the next page is kept once", () => {
+	assert.deepEqual(
+		mergeThreads([thread("A"), thread("B")], [thread("B"), thread("C")]).map((t) => t.name),
+		["A", "B", "C"],
+	);
+});
 
-	it("continues an opened thread by its id and remounts the chat", async () => {
-		frappeRequest.mockResolvedValue(ROWS);
-		const state = useDocuThreads({ props: { doctype: "Vehicle" } });
-		await state.initThreads();
-		const key = state.chatKey.value;
-		state.openThread("T1");
-		expect(state.conversation.value).toBe("T1");
-		expect(state.showList.value).toBe(false);
-		expect(state.chatKey.value).toBe(key + 1);
-	});
+test("an untitled thread is labelled by its first message", () => {
+	assert.equal(threadLabel(thread("x", { title: "New chat", first_message: "Add a status field" })), "Add a status field");
+	assert.equal(threadLabel(thread("Rename the form")), "Rename the form");
+	assert.equal(threadLabel({ name: "x" }), "New chat");
+});
 
-	it("starts a new thread with no conversation id and remembers the id the stream returns", async () => {
-		const state = useDocuThreads({ props: { doctype: "Vehicle" } });
-		state.openThread("T1");
-		state.startThread();
-		expect(state.conversation.value).toBe("");
-		state.onConversation("T9");
-		expect(state.conversation.value).toBe("T9");
-	});
+test("an older load finishing late does not overwrite a newer one", async () => {
+	let finishOld;
+	request
+		.mockImplementationOnce(() => new Promise((resolve) => (finishOld = resolve)))
+		.mockResolvedValueOnce([thread("New")]);
+	const list = useDocuThreads(() => "Vehicle");
+	const old = list.reload();
+	await list.reload();
+	finishOld([thread("Old")]);
+	await old;
+	assert.deepEqual(list.threads.value.map((t) => t.name), ["New"]);
+	assert.equal(list.loading.value, false);
+});
+
+test("a failed load shows the server's message", async () => {
+	request.mockRejectedValueOnce({ messages: ["Not permitted"] });
+	const list = useDocuThreads(() => "Vehicle");
+	await list.reload();
+	assert.equal(list.error.value, "Not permitted");
+	assert.equal(list.loading.value, false);
 });

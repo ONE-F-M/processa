@@ -144,7 +144,8 @@ describe("DocuCanvas lifecycle", () => {
 		await vi.advanceTimersByTimeAsync(1500);
 		expect(saves()).toHaveLength(1);
 
-		await globalThis.__chatAttrs.onTurnComplete();
+		// DocuThreadChat adds its own listener, so Vue hands the panel both handlers.
+		await Promise.all([globalThis.__chatAttrs.onTurnComplete].flat().map((handler) => handler()));
 		await flush();
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(state.baseModified.value).toBe("t2");

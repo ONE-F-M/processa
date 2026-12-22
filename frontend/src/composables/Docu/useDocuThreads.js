@@ -1,72 +1,58 @@
+// Copyright (c) 2026, one-fm and contributors
+// The session user's past Docu chats on one DocType, latest activity first, a page at a time.
+
 import { ref } from "vue";
 import { frappeRequest } from "frappe-ui";
 import { THREADS_API } from "@/utils/docuApi";
-import { serverMessage } from "@/utils/serverMessage.js";
 
-export function useDocuThreads({ props }) {
+export const THREADS_PAGE = 20;
+
+const __ = typeof globalThis.window?.__ === "function" ? globalThis.window.__ : (s) => s;
+
+// The server sends first_message only for an untitled thread, so it comes first.
+export function threadLabel(thread) {
+	return thread.first_message || thread.title || __("New chat");
+}
+
+// A later page can repeat a thread that moved while paging; the first copy stays.
+export function mergeThreads(current, page) {
+	const seen = new Set(current.map((thread) => thread.name));
+	return [...current, ...page.filter((thread) => !seen.has(thread.name))];
+}
+
+// doctype() returns the DocType the chat is about; with none there is nothing to list.
+export function useDocuThreads(doctype) {
 	const threads = ref([]);
 	const loading = ref(false);
 	const error = ref("");
-	const showList = ref(false);
-	const conversation = ref("");
-	const chatKey = ref(0);
+	const hasMore = ref(false);
+	let generation = 0;
 
-	// The server returns only this user's threads on this DocType, latest first.
-	async function loadThreads() {
-		if (!props.doctype) return;
+	async function load(more) {
+		const name = doctype();
+		const run = ++generation; // a newer load wins over an older one still in flight
+		if (!name) {
+			threads.value = [];
+			hasMore.value = false;
+			loading.value = false;
+			return;
+		}
 		loading.value = true;
 		error.value = "";
 		try {
-			const rows = await frappeRequest({
+			const rows = (await frappeRequest({
 				url: `${THREADS_API}list_threads`,
-				params: { doctype: props.doctype },
-			});
-			threads.value = Array.isArray(rows) ? rows : [];
+				params: { doctype: name, start: more ? threads.value.length : 0, page_length: THREADS_PAGE },
+			})) || [];
+			if (run !== generation) return;
+			threads.value = more ? mergeThreads(threads.value, rows) : rows;
+			hasMore.value = rows.length === THREADS_PAGE;
 		} catch (e) {
-			threads.value = [];
-			error.value = serverMessage(e);
+			if (run === generation) error.value = e?.messages?.[0] || e?.message || __("Could not load past chats");
 		} finally {
-			loading.value = false;
+			if (run === generation) loading.value = false;
 		}
 	}
 
-	async function showHistory() {
-		showList.value = true;
-		await loadThreads();
-	}
-
-	// A DocType with no threads goes straight to an empty chat.
-	async function initThreads() {
-		await loadThreads();
-		showList.value = threads.value.length > 0;
-	}
-
-	function openThread(name) {
-		conversation.value = name;
-		chatKey.value += 1;
-		showList.value = false;
-	}
-
-	function startThread() {
-		openThread("");
-	}
-
-	function onConversation(name) {
-		conversation.value = name;
-	}
-
-	return {
-		threads,
-		loading,
-		error,
-		showList,
-		conversation,
-		chatKey,
-		initThreads,
-		showHistory,
-		openThread,
-		startThread,
-		onConversation,
-		loadThreads,
-	};
+	return { threads, loading, error, hasMore, reload: () => load(false), loadMore: () => load(true) };
 }

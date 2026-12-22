@@ -1,153 +1,215 @@
+# Copyright (c) 2026, one-fm and contributors
+"""Docu thread history: each chat is its own thread on a DocType and only its owner reads it."""
+
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_conversations.chat_persistence import create_conversation, save_bot_message
-from processa.api import docu_threads
-from processa.api.agui import _not_this_docu_thread
+from processa.ai_agent_conversations.chat_persistence import (
+	create_conversation,
+	save_bot_message,
+	save_user_message,
+)
+from processa.api import agui, docu_threads
 
 OWNER = "docu.threads.owner@example.com"
 OTHER = "docu.threads.other@example.com"
 FORM_A = "Docu Thread Probe A"
 FORM_B = "Docu Thread Probe B"
+MODE = "Docu"
 
 
 def _make_user(email: str) -> None:
 	if not frappe.db.exists("User", email):
 		frappe.get_doc(
 			{"doctype": "User", "email": email, "first_name": "Docu Probe", "send_welcome_email": 0}
-		).insert(ignore_permissions=True)
-
-
-def _remove_probe_threads() -> None:
-	"""Saving a message commits, so the probe threads are deleted rather than rolled back."""
-	threads = frappe.get_all("Chat Conversation", filters={"reference_doctype": ["like", "Docu Thread Probe%"]}, pluck="name")
-	if threads:
-		frappe.db.delete("Chat Message", {"conversation": ["in", threads]})
-		frappe.db.delete("Chat Conversation", {"name": ["in", threads]})
+		).insert(ignore_permissions=True)  # test fixture: a probe user created as Administrator
 
 
 class TestDocuThreads(FrappeTestCase):
+	@classmethod
+	def tearDownClass(cls):
+		frappe.set_user("Administrator")
+		for email in (OWNER, OTHER):
+			if frappe.db.exists("User", email):
+				frappe.delete_doc(
+					"User",
+					email,
+					ignore_permissions=True,  # test cleanup of probe users
+					force=True,
+				)
+		frappe.db.commit()
+		super().tearDownClass()
+
 	def setUp(self):
+		frappe.set_user("Administrator")
+		self.addCleanup(frappe.set_user, "Administrator")
 		_make_user(OWNER)
 		_make_user(OTHER)
-		_remove_probe_threads()
-		frappe.set_user(OWNER)
+		mode = patch.object(docu_threads, "docu_mode", return_value=MODE)
+		mode.start()
+		self.addCleanup(mode.stop)
+		self.threads = []
+		self.addCleanup(self.remove_threads)
 
-	def tearDown(self):
+	def remove_threads(self):
+		"""Saving a message commits, so the probe threads are deleted rather than rolled back."""
 		frappe.set_user("Administrator")
-		_remove_probe_threads()
+		for name in self.threads:
+			frappe.db.delete("Chat Message", {"conversation": name})
+			frappe.db.delete("Chat Participant", {"parent": name})
+			frappe.db.delete("Chat Conversation", {"name": name})
+		frappe.db.commit()
 
-	def _append(self, doctype, message, thread=None):
-		def create(agent_id, title=None, user=None, commit=True):
-			return create_conversation("Docu", title, user, commit=False)
+	def make_thread(self, user, first="hello", doctype=FORM_A, mode=MODE):
+		frappe.set_user(user)
+		name = create_conversation(mode, first, user, commit=False)
+		agui._link_to_doctype(name, "docu_agent", {"doctype": doctype})
+		save_user_message(name, first)
+		self.threads.append(name)
+		return name
 
-		with patch.object(docu_threads, "create_agent_conversation", create):
-			return docu_threads.append_message(doctype, message, thread)
+	def list_as(self, user, doctype=FORM_A, **kwargs):
+		frappe.set_user(user)
+		return docu_threads.list_threads(doctype, **kwargs)
 
-	def test_a_conversation_is_saved_as_a_thread_for_the_user_and_doctype(self):
-		result = self._append(FORM_A, "Add a status field")
+	def test_a_new_docu_chat_is_linked_to_its_user_and_doctype(self):
+		name = self.make_thread(OWNER)
+		row = frappe.db.get_value("Chat Conversation", name, ["owner", "reference_doctype"], as_dict=True)
+		self.assertEqual((row.owner, row.reference_doctype), (OWNER, FORM_A))
 
-		row = frappe.db.get_value(
-			"Chat Conversation", result["thread"], ["owner", "reference_doctype", "title"], as_dict=True
-		)
-		self.assertEqual(row.owner, OWNER)
-		self.assertEqual(row.reference_doctype, FORM_A)
-		self.assertEqual(row.title, "Add a status field")
-		self.assertEqual(frappe.db.get_value("Chat Message", result["message"], "conversation"), result["thread"])
+	def test_another_agent_or_a_turn_without_a_doctype_is_not_linked(self):
+		frappe.set_user(OWNER)
+		plain = create_conversation(MODE, "plain", OWNER, commit=False)
+		logix = create_conversation("Logix", "logix", OWNER, commit=False)
+		self.threads += [plain, logix]
+		for context in (
+			{},
+			{"doctype": ""},
+			{"doctype": "   "},
+			{"doctype": ["x"]},
+			{"doctype": "x" * 141},
+			None,
+		):
+			self.assertFalse(agui._link_to_doctype(plain, "docu_agent", context))
+		self.assertFalse(agui._link_to_doctype(logix, "logix_agent", {"doctype": FORM_A}))
+		for name in (plain, logix):
+			self.assertIsNone(frappe.db.get_value("Chat Conversation", name, "reference_doctype"))
 
-	def test_appending_adds_to_the_same_thread(self):
-		first = self._append(FORM_A, "First question")
-		second = self._append(FORM_A, "Second question", first["thread"])
+	def test_the_list_has_the_latest_activity_first_with_dates_and_label(self):
+		older = self.make_thread(OWNER, "Older thread")
+		newer = self.make_thread(OWNER, "Newer thread")
+		frappe.db.set_value("Chat Conversation", older, "last_updated", "2026-01-01 09:00:00")
+		frappe.db.set_value("Chat Conversation", newer, "last_updated", "2026-01-02 09:00:00")
 
-		self.assertEqual(second["thread"], first["thread"])
-		messages = docu_threads.get_thread(FORM_A, first["thread"])["messages"]
-		self.assertEqual([m["content"] for m in messages], ["First question", "Second question"])
+		rows = self.list_as(OWNER)
 
-	def test_a_thread_opens_with_every_message_timestamped_in_date_order(self):
-		thread = self._append(FORM_A, "Question")["thread"]
+		self.assertEqual([r["name"] for r in rows], [newer, older])
+		self.assertEqual(rows[0]["title"], "Newer thread")
+		self.assertEqual(rows[0]["first_message"], "")  # the title already is the opening message
+		self.assertTrue(rows[0]["started"])
+		self.assertEqual(rows[0]["last_activity"], "2026-01-02 09:00:00")
+
+	def test_an_untitled_thread_is_labelled_with_its_first_message(self):
+		name = self.make_thread(OWNER, "Add a status field")
+		frappe.db.set_value("Chat Conversation", name, "title", "New chat")
+		save_user_message(name, "A later message")
+
+		self.assertEqual(self.list_as(OWNER)[0]["first_message"], "Add a status field")
+
+	def test_the_list_pages(self):
+		names = [self.make_thread(OWNER, f"thread {i}") for i in range(3)]
+		for i, name in enumerate(names):
+			frappe.db.set_value("Chat Conversation", name, "last_updated", f"2026-01-0{i + 1} 09:00:00")
+
+		first = self.list_as(OWNER, page_length=2)
+		second = self.list_as(OWNER, start=2, page_length=2)
+
+		self.assertEqual([r["name"] for r in first + second], names[::-1])
+		self.assertEqual(len(second), 1)
+
+	def test_threads_of_one_doctype_never_show_on_another(self):
+		on_a = self.make_thread(OWNER, "About A")
+		on_b = self.make_thread(OWNER, "About B", doctype=FORM_B)
+
+		self.assertEqual([r["name"] for r in self.list_as(OWNER)], [on_a])
+		self.assertEqual([r["name"] for r in self.list_as(OWNER, FORM_B)], [on_b])
+
+	def test_a_user_sees_only_their_own_threads_and_cannot_read_anothers(self):
+		mine = self.make_thread(OWNER, "Mine")
+		theirs = self.make_thread(OTHER, "Theirs")
+
+		self.assertEqual([r["name"] for r in self.list_as(OWNER)], [mine])
+		self.assertEqual([r["name"] for r in self.list_as(OTHER)], [theirs])
+		frappe.set_user(OWNER)
+		self.assertEqual(agui.conversation_history(theirs), [])
+
+	def test_only_docu_conversations_are_listed(self):
+		docu = self.make_thread(OWNER, "Docu one")
+		self.make_thread(OWNER, "Not Docu", mode="Lumina")
+
+		self.assertEqual([r["name"] for r in self.list_as(OWNER)], [docu])
+
+	def test_eval_conversations_are_not_listed(self):
+		name = self.make_thread(OWNER)
+		frappe.db.set_value("Chat Conversation", name, "is_eval", 1)
+
+		self.assertEqual(self.list_as(OWNER), [])
+
+	def test_a_thread_reopens_with_every_message_timestamped_in_date_order(self):
+		thread = self.make_thread(OWNER, "Question")
 		save_bot_message(thread, "Answer")
-		self._append(FORM_A, "Follow up", thread)
-		frappe.db.set_value("Chat Message", {"conversation": thread, "text": "Question"}, "creation", "2026-01-01 10:00:00")
-		frappe.db.set_value("Chat Message", {"conversation": thread, "text": "Answer"}, "creation", "2026-01-01 10:05:00")
-		frappe.db.set_value("Chat Message", {"conversation": thread, "text": "Follow up"}, "creation", "2026-01-01 10:10:00")
+		save_user_message(thread, "Follow up")
+		for text, when in (("Question", "10:00"), ("Answer", "10:05"), ("Follow up", "10:10")):
+			frappe.db.set_value(
+				"Chat Message", {"conversation": thread, "text": text}, "creation", f"2026-01-01 {when}:00"
+			)
 
-		messages = docu_threads.get_thread(FORM_A, thread)["messages"]
+		frappe.set_user(OWNER)
+		messages = agui.conversation_history(thread)
 
 		self.assertEqual([m["content"] for m in messages], ["Question", "Answer", "Follow up"])
 		self.assertTrue(all(m["timestamp"] for m in messages))
 
-	def test_the_list_has_the_latest_thread_first_with_dates_and_title(self):
-		older = self._append(FORM_A, "Older thread")["thread"]
-		newer = self._append(FORM_A, "Newer thread")["thread"]
-		frappe.db.set_value("Chat Conversation", older, "last_updated", "2026-01-01 09:00:00")
-		frappe.db.set_value("Chat Conversation", newer, "last_updated", "2026-01-02 09:00:00")
+	def test_a_doctype_with_no_threads_or_no_name_lists_empty(self):
+		self.assertEqual(self.list_as(OWNER, "Docu Thread Probe Empty"), [])
+		self.assertEqual(self.list_as(OWNER, ""), [])
+		self.assertEqual(self.list_as(OWNER, "x" * 141), [])
 
-		rows = docu_threads.list_threads(FORM_A)
-
-		self.assertEqual([r.name for r in rows], [newer, older])
-		self.assertEqual(rows[0].title, "Newer thread")
-		self.assertTrue(rows[0].creation)
-		self.assertTrue(rows[0].last_updated)
-
-	def test_activity_in_an_older_thread_moves_it_to_the_top(self):
-		older = self._append(FORM_A, "Older thread")["thread"]
-		newer = self._append(FORM_A, "Newer thread")["thread"]
-		frappe.db.set_value("Chat Conversation", older, "last_updated", "2026-01-01 09:00:00")
-		frappe.db.set_value("Chat Conversation", newer, "last_updated", "2026-01-02 09:00:00")
-
-		self._append(FORM_A, "Back again", older)
-
-		self.assertEqual([r.name for r in docu_threads.list_threads(FORM_A)], [older, newer])
-
-	def test_threads_of_one_doctype_never_show_on_another(self):
-		on_a = self._append(FORM_A, "About A")["thread"]
-		on_b = self._append(FORM_B, "About B")["thread"]
-
-		self.assertEqual([r.name for r in docu_threads.list_threads(FORM_A)], [on_a])
-		self.assertEqual([r.name for r in docu_threads.list_threads(FORM_B)], [on_b])
-		self.assertEqual(docu_threads.get_thread(FORM_B, on_a)["messages"], [])
-
-	def test_a_user_sees_only_their_own_threads(self):
-		mine = self._append(FORM_A, "Mine")["thread"]
-		frappe.set_user(OTHER)
-		theirs = self._append(FORM_A, "Theirs")["thread"]
-
-		self.assertEqual([r.name for r in docu_threads.list_threads(FORM_A)], [theirs])
-		self.assertEqual(docu_threads.get_thread(FORM_A, mine)["messages"], [])
-		frappe.set_user(OWNER)
-		self.assertEqual([r.name for r in docu_threads.list_threads(FORM_A)], [mine])
-
-	def test_appending_to_another_users_thread_is_refused(self):
-		frappe.set_user(OTHER)
-		theirs = self._append(FORM_A, "Theirs")["thread"]
-		frappe.set_user(OWNER)
-
-		with self.assertRaises(frappe.PermissionError):
-			self._append(FORM_A, "Sneaking in", theirs)
-		self.assertEqual(frappe.db.count("Chat Message", {"conversation": theirs}), 1)
-
-	def test_appending_to_a_thread_on_another_doctype_is_refused(self):
-		on_b = self._append(FORM_B, "About B")["thread"]
-
-		with self.assertRaises(frappe.PermissionError):
-			self._append(FORM_A, "Wrong form", on_b)
-
-	def test_a_doctype_with_no_threads_lists_empty(self):
-		self.assertEqual(docu_threads.list_threads("Docu Thread Probe Empty"), [])
-
-	def test_a_guest_cannot_use_the_endpoints(self):
+	def test_a_guest_cannot_list(self):
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
 			docu_threads.list_threads(FORM_A)
 
-	def test_a_turn_only_continues_the_users_own_thread_on_that_doctype(self):
-		mine = self._append(FORM_A, "Mine")["thread"]
-		on_b = self._append(FORM_B, "About B")["thread"]
+	def test_a_turn_continues_only_the_users_own_docu_conversation(self):
+		mine = self.make_thread(OWNER, "Mine")
+		lumina = self.make_thread(OWNER, "Lumina", mode="Lumina")
 
-		self.assertFalse(_not_this_docu_thread(mine, "docu_agent", {"doctype": FORM_A}))
-		self.assertTrue(_not_this_docu_thread(on_b, "docu_agent", {"doctype": FORM_A}))
+		frappe.set_user(OWNER)
+		self.assertFalse(agui._not_this_docu_thread(mine, "docu_agent", {"doctype": FORM_A}))
+		self.assertTrue(agui._not_this_docu_thread(lumina, "docu_agent", {"doctype": FORM_A}))
+		self.assertTrue(agui._not_this_docu_thread("no-such-conversation", "docu_agent", {}))
+		self.assertFalse(agui._not_this_docu_thread(lumina, "logix_agent", {}))
 		frappe.set_user(OTHER)
-		self.assertTrue(_not_this_docu_thread(mine, "docu_agent", {"doctype": FORM_A}))
-		self.assertFalse(_not_this_docu_thread(mine, "logix_agent", {"doctype": FORM_B}))
+		self.assertTrue(agui._not_this_docu_thread(mine, "docu_agent", {"doctype": FORM_A}))
+
+	def test_a_thread_started_before_the_doctype_had_a_name_takes_the_name(self):
+		frappe.set_user(OWNER)
+		name = create_conversation(MODE, "Make me a vehicle log", OWNER, commit=False)
+		self.threads.append(name)
+		self.assertFalse(agui._link_to_doctype(name, "docu_agent", {"doctype": ""}))
+		self.assertFalse(agui._not_this_docu_thread(name, "docu_agent", {"doctype": FORM_A}))
+
+		self.assertTrue(agui._link_to_doctype(name, "docu_agent", {"doctype": FORM_A}))
+		self.assertFalse(agui._link_to_doctype(name, "docu_agent", {"doctype": FORM_A}))
+		self.assertEqual([r["name"] for r in self.list_as(OWNER)], [name])
+
+	def test_a_renamed_doctype_keeps_its_thread(self):
+		name = self.make_thread(OWNER, "Rename me")
+
+		frappe.set_user(OWNER)
+		self.assertFalse(agui._not_this_docu_thread(name, "docu_agent", {"doctype": FORM_B}))
+		self.assertTrue(agui._link_to_doctype(name, "docu_agent", {"doctype": FORM_B}))
+		self.assertEqual(self.list_as(OWNER), [])
+		self.assertEqual([r["name"] for r in self.list_as(OWNER, FORM_B)], [name])
