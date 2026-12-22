@@ -3,12 +3,10 @@
 
 import asyncio
 import base64
-import io
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-import pypdf
 from frappe.tests.utils import FrappeTestCase
 
 from processa.processa_engine.agent_runtime.direct_api import DirectApiExecutor
@@ -37,14 +35,6 @@ def _file(name, content):
 	)
 
 
-def _pdf_bytes():
-	writer = pypdf.PdfWriter()
-	writer.add_blank_page(width=72, height=72)
-	out = io.BytesIO()
-	writer.write(out)
-	return out.getvalue()
-
-
 class TestReadAttachments(FrappeTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
@@ -61,33 +51,6 @@ class TestReadAttachments(FrappeTestCase):
 		self.assertIn("Click Generate Invoice, then wait.", text)
 		self.assertIn("clip.mp4 was not read", text)
 		self.assertIn("gone.png was not read", text)
-
-	def test_a_pdf_is_read_as_its_page_images(self):
-		report = _file("report.pdf", _pdf_bytes())
-		page = SimpleNamespace(images=[SimpleNamespace(name="Im0.jpg", data=b"jpeg")], extract_text=lambda: "")
-		with patch.object(attachments.pypdf, "PdfReader", return_value=SimpleNamespace(pages=[page, page])):
-			images, text = attachments.read_attachments([report.file_url])
-		self.assertEqual([image["media_type"] for image in images], ["image/jpeg", "image/jpeg"])
-		self.assertEqual(text, "")
-
-	def test_a_pdf_without_images_is_read_as_text(self):
-		report = _file("notes.pdf", _pdf_bytes())
-		page = SimpleNamespace(images=[], extract_text=lambda: "Row one")
-		with patch.object(attachments.pypdf, "PdfReader", return_value=SimpleNamespace(pages=[page])):
-			images, text = attachments.read_attachments([report.file_url])
-		self.assertEqual(images, [])
-		self.assertIn("Row one", text)
-
-	def test_a_pdf_over_the_page_limit_is_not_read(self):
-		report = _file("long.pdf", _pdf_bytes())
-		page = SimpleNamespace(images=[], extract_text=lambda: "x")
-		with (
-			patch.object(attachments, "MAX_PDF_PAGES", 1),
-			patch.object(attachments.pypdf, "PdfReader", return_value=SimpleNamespace(pages=[page, page])),
-		):
-			images, text = attachments.read_attachments([report.file_url])
-		self.assertEqual(images, [])
-		self.assertIn("long.pdf was not read", text)
 
 	def test_an_image_over_the_limit_is_not_read(self):
 		image = _file("big.png", PNG)

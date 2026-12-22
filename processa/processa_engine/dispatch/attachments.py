@@ -1,18 +1,15 @@
-"""Files a person attached to a chat turn, read for the model: images and PDF pages as images, text files as text."""
+"""Files a person attached to a chat turn, read for the model: images as images, text files as text."""
 
 import base64
-import io
 import mimetypes
 
 import frappe
-import pypdf
 from frappe import _
 
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
 TEXT_TYPES = frozenset({"application/json", "application/xml"})
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_TEXT_CHARS = 50_000
-MAX_PDF_PAGES = 20
 
 
 def task_files(task) -> list:
@@ -60,32 +57,9 @@ def read_attachments(file_urls: list | None) -> tuple[list, str]:
 				images.append({"media_type": media_type, "data": base64.b64encode(content).decode()})
 		elif media_type.startswith("text/") or media_type in TEXT_TYPES:
 			parts.append(_text_file(file))
-		elif media_type == "application/pdf":
-			pdf_images, pdf_text = _pdf_file(file)
-			images += pdf_images
-			if pdf_text:
-				parts.append(pdf_text)
 		else:
 			parts.append(_not_read(file.file_name, _("this file type cannot be read")))
 	return images, "\n\n".join(parts)
-
-
-def _pdf_file(file) -> tuple[list, str]:
-	"""A PDF's embedded page images, or its text when it has no images."""
-	pages = pypdf.PdfReader(io.BytesIO(file.get_content())).pages
-	if len(pages) > MAX_PDF_PAGES:
-		return [], _not_read(file.file_name, _("it has more than {0} pages").format(MAX_PDF_PAGES))
-	images = []
-	for page in pages:
-		for image in page.images:
-			media_type = "image/png" if image.name.lower().endswith(".png") else "image/jpeg"
-			images.append({"media_type": media_type, "data": base64.b64encode(image.data).decode()})
-	if images:
-		return images, ""
-	text = "\n".join(page.extract_text() for page in pages).strip()
-	if not text:
-		return [], _not_read(file.file_name, _("it has no readable pages"))
-	return [], _("Attached file {0}:").format(file.file_name) + f"\n```\n{text[:MAX_TEXT_CHARS]}\n```"
 
 
 def _text_file(file) -> str:
