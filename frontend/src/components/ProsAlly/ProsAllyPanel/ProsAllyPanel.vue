@@ -1,10 +1,24 @@
 <template>
 	<div class="pa-wrap">
+		<ProsAllyThreadList
+			v-if="ready && canList && historyOpen"
+			:threads="threads"
+			:loading="threadsLoading"
+			:error="threadsError"
+			:has-more="hasMore"
+			:active="activeThread"
+			:answering="answering"
+			@open="openThread"
+			@new="startNewChat"
+			@more="loadMore"
+		/>
+		<div class="pa-chat">
 		<AgentChatPanel
 			ref="chat"
 			v-if="ready"
+			:key="panelKey"
 			agent-id="prosally_agent"
-			:conversation="conversation"
+			:conversation="activeThread"
 			variant="docked"
 			layout="conversation"
 			:apply-targets="['apply-diagram', 'apply-script', 'apply-schema', 'apply-field-changes']"
@@ -13,14 +27,26 @@
 			:host-context-line="hostContextLine"
 			:cards="prosAllyCardRegistry"
 			@choice="onChoice"
-			@turn-sent="confirmedAction = ''"
-			@turn-complete="confirmedAction = ''"
+			@turn-sent="onTurnSent"
+			@turn-complete="onTurnComplete"
+			@conversation="onConversation"
 			@card-action="onCardAction"
 		>
 			<template #header-actions>
+				<Button
+					v-if="canList"
+					class="ml-auto"
+					size="sm"
+					:variant="historyOpen ? 'subtle' : 'ghost'"
+					:title="historyOpen ? __('Hide past chats') : __('Show past chats')"
+					@click="toggleHistory"
+				>
+					<template #icon><Icon icon="lucide:history" class="h-4 w-4" /></template>
+				</Button>
 				<button class="pa-close" :title="__('Close')" @click="$emit('close')">✕</button>
 			</template>
 		</AgentChatPanel>
+		</div>
 	</div>
 </template>
 
@@ -41,8 +67,12 @@
 // configuration; the process-specific line rides as
 // host-context, exactly as the old hardcoded greeting composed it.
 import { computed, provide, ref } from "vue";
+import { Button } from "frappe-ui";
+import { Icon } from "@iconify/vue";
 import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
+import ProsAllyThreadList from "@/components/ProsAlly/ProsAllyThreadList/ProsAllyThreadList.vue";
 import { CARD_HOST, useProsAllyCards } from "@/composables/ProsAlly/useProsAllyCards";
+import { useProsAllyThreads } from "@/composables/ProsAlly/useProsAllyThreads";
 import { useResumedConversation } from "@/composables/useResumedConversation";
 import { prosAllyCardRegistry } from "@/utils/cardRegistry";
 
@@ -70,6 +100,62 @@ const { conversation, ready } = useResumedConversation({
 });
 
 const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s;
+
+// Past chats on this diagram, the same way Logix and Docu show theirs: the newest thread reopens as before,
+// and the History button opens the list beside the chat. Opening a thread or a new chat remounts the panel;
+// the panel naming its own new thread keeps it mounted.
+const canList = computed(() => Boolean(props.processName && props.diagramName));
+const historyOpen = ref(false);
+const picked = ref(null); // null until the user picks: the resumed thread stays open
+const activeThread = computed(() => picked.value ?? conversation.value);
+const answering = ref(false);
+const panelKey = ref(0);
+const {
+	threads,
+	loading: threadsLoading,
+	error: threadsError,
+	hasMore,
+	reload,
+	loadMore,
+} = useProsAllyThreads(() => ({ process: props.processName, diagram: props.diagramName }));
+
+function toggleHistory() {
+	historyOpen.value = !historyOpen.value;
+	if (historyOpen.value) reload();
+}
+
+// A new or continued thread moves to the top, so a list on screen is refreshed.
+function refreshIfOpen() {
+	if (historyOpen.value) reload();
+}
+
+function openThread(name) {
+	if (answering.value || name === activeThread.value) return;
+	picked.value = name;
+	panelKey.value += 1;
+}
+
+function startNewChat() {
+	if (answering.value || !activeThread.value) return;
+	picked.value = "";
+	panelKey.value += 1;
+}
+
+function onConversation(name) {
+	picked.value = name;
+	refreshIfOpen();
+}
+
+function onTurnSent() {
+	confirmedAction.value = "";
+	answering.value = true;
+}
+
+function onTurnComplete() {
+	confirmedAction.value = "";
+	answering.value = false;
+	refreshIfOpen();
+}
 
 // CONFIRM intents: the map expects the approved action back as
 // context.confirmed_action on the very next turn. The panel emits `choice`
@@ -129,7 +215,8 @@ function onCardAction(event) {
 </script>
 
 <style scoped>
-.pa-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.pa-wrap { display: flex; height: 100%; min-height: 0; }
+.pa-chat { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .pa-wrap :deep(.acp) { height: 100%; }
 .pa-close { border: none; background: none; color: #7c7c7c; cursor: pointer; font-size: 14px; margin-left: 8px; }
 :global([data-theme="dark"]) .pa-close { color: #808080; }

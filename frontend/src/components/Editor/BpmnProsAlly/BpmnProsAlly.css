@@ -2,3 +2,8 @@
 	min-width: 0;
 	overflow: hidden;
 }
+
+/* The past-chats list (w-56) opens beside the ProsAlly chat instead of squeezing it. The mobile bottom sheet is full width already. */
+.prosally-panel-container:has([data-prosally-history]) {
+	width: calc(var(--agui-chat-pane, 420px) + 14rem);
+}
