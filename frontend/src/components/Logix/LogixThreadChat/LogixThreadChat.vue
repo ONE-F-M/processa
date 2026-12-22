@@ -48,7 +48,7 @@
 				v-bind="$attrs"
 				:conversation="activeThread"
 				@conversation="onConversation"
-				@turn-complete="reload"
+				@turn-complete="refreshIfOpen"
 			>
 				<template v-if="canList" #header-actions>
 					<Button
@@ -70,7 +70,7 @@
 // The Logix chat with its past threads on one Script Task beside it.
 // Opening a thread remounts the shared panel on that conversation, which replays it with timestamps;
 // a new chat remounts it with none, so its first turn creates the thread on the server.
-import { computed, onMounted, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { Button } from "frappe-ui";
 import { Icon } from "@iconify/vue";
 import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
@@ -101,12 +101,18 @@ const { threads, loading, error, hasMore, reload, loadMore } = useLogixThreads((
 const formatWhen = (ts) => (dayjs(ts).isValid() ? dayjs(ts).short() : "");
 const fromNow = (ts) => (dayjs(ts).isValid() ? dayjs(ts).fromNow() : "");
 
-// With past threads the list opens beside an empty chat; with none, Logix opens as it always has.
-onMounted(async () => {
-	if (!canList.value) return;
-	await reload();
-	if (threads.value.length) emit("update:historyOpen", true);
-});
+// Logix opens on an empty chat with the list closed; the History button opens it and loads it then.
+watch(
+	() => props.historyOpen,
+	(open) => {
+		if (open && canList.value) reload();
+	},
+);
+
+// A new or continued thread moves to the top, so a list on screen is refreshed.
+function refreshIfOpen() {
+	if (props.historyOpen && canList.value) reload();
+}
 
 function openThread(name) {
 	if (name === activeThread.value) return;
@@ -122,6 +128,6 @@ function startNewChat() {
 
 function onConversation(name) {
 	activeThread.value = name;
-	reload();
+	refreshIfOpen();
 }
 </script>
