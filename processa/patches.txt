@@ -534,3 +534,4 @@ processa.patches.v1_0.docu_derives_a_valid_fieldname_for_an_added_field #22-12-2
 processa.patches.v1_0.docu_adds_a_field_from_plain_wording #22-12-2026 the Docu field editor adds a field from plain wording such as a PAM file and asks what to add instead of saying a field was not found
 processa.patches.v1_0.prosally_lists_conditions_and_names_dropped_task_types #22-12-2026 ProsAlly lists the conditions it saved and names the task types a redraw of a map left plain
 processa.patches.v1_0.logix_writer_copies_child_tables_by_name #22-12-2026 the Logix reference tool names child DocTypes and the script writer reads child tables by their real names
+processa.patches.v1_0.logix_debugger_reads_the_real_fields #22-12-2026 the Logix debug stage sees the real fields and child tables of the DocTypes a script and request refer to

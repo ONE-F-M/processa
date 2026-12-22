@@ -176,6 +176,23 @@ class TestGoogleChatSpaceStreamReply(FrappeTestCase):
 		self.assertEqual(commit.call_args.args[:2], (SPACE, "Hello there"))
 		post.assert_not_called()
 
+	def test_the_space_is_read_from_the_step_data_by_the_real_renderer(self):
+		settings = MagicMock()
+		settings.get_password.return_value = "{}"
+		instance = SimpleNamespace(context_doctype=None, context_docname=None)
+		config = {**self.CONFIG, "gchatStreamReply": ""}
+		with (
+			patch.object(google_chat.frappe, "get_cached_doc", return_value=settings),
+			patch("google.oauth2.service_account.Credentials.from_service_account_info"),
+			patch("google.auth.transport.requests.Request"),
+			patch.object(google_chat.requests, "post") as post,
+		):
+			google_chat.dispatch_google_chat(
+				instance, SimpleNamespace(data={"space": SPACE, "reply": "Hello there"}), config, "answer"
+			)
+		self.assertTrue(post.call_args.args[0].endswith(SPACE + "/messages"))
+		self.assertEqual(post.call_args.kwargs["json"], {"text": "Hello there"})
+
 	def test_the_answer_is_posted_when_there_is_no_stream_to_fill(self):
 		_, post = self.send(streamed=False)
 		self.assertTrue(post.call_args.args[0].endswith(SPACE + "/messages"))
