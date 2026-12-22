@@ -18,9 +18,7 @@ TOOL = (
 	"        for _f in _meta.fields:\n"
 	"            if True:\n"
 	"                _fields.append({\n"
-	'                    "fieldname": _f.fieldname,\n'
-	+ fix.REQD_OLD
-	+ fix.RESULT_OLD
+	'                    "fieldname": _f.fieldname,\n' + fix.REQD_OLD + fix.RESULT_OLD
 )
 
 
@@ -38,7 +36,8 @@ class TestReferenceTool(FrappeTestCase):
 			patch.object(turn_state, "get_turn", return_value={"doctype_fields": known}),
 			patch.object(turn_state, "update_turn", side_effect=lambda name, **values: kept.update(values)),
 		):
-			exec(fix.patched_reference(TOOL), scope)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+			exec(fix.patched_reference(TOOL), scope)
 		return result, kept
 
 	def test_a_table_field_names_its_child_doctype(self):

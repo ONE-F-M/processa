@@ -6,9 +6,9 @@ A text without the anchor, or already changed, is left alone.
 
 import frappe
 
-REFERENCE = "Logix – Tool Reference Database"
+REFERENCE = "Logix \u2013 Tool Reference Database"
 ORCHESTRATOR = ("logix", "logix_agent")
-WRITER = ("Logix – Script Writer", "logix_script_writer")
+WRITER = ("Logix \u2013 Script Writer", "logix_script_writer")
 
 REQD_OLD = '                    "reqd": bool(_f.reqd),\n                })\n'
 REQD_NEW = REQD_OLD + (
