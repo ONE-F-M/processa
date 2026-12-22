@@ -69,8 +69,9 @@ def stream_agent_turn(
 		# EventSource turns are separate GET requests; commit so the next
 		# turn (and any parallel reader) sees the conversation immediately.
 		frappe.db.commit()
-	elif _link_to_doctype(conversation, agent_id, parsed_context):
-		frappe.db.commit()
+	else:
+		# A Docu thread follows its DocType once Docu names or renames it; the turn's own save commits this.
+		_link_to_doctype(conversation, agent_id, parsed_context)
 
 	return Response(
 		agent_event_stream(
