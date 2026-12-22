@@ -89,6 +89,12 @@ describe("a child table field in the builder", () => {
 		expect(html).not.toContain("Has Role is a standard table");
 	});
 
+	it("opens the child DocType from its name, only when it exists on the site", async () => {
+		const table = { fieldname: "items", table: "Vehicle Item", note: "", columns: [] };
+		expect(await render([table])).toMatch(/class="fb-table-open"[^>]*>Vehicle Item</);
+		expect(await render([{ ...table, new: true }])).not.toContain("fb-table-open");
+	});
+
 	it("is a single line when the preview has no columns for it", async () => {
 		const html = await render([]);
 		expect(html).toContain("Vehicle Item");

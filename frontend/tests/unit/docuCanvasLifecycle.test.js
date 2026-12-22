@@ -38,7 +38,7 @@ vi.mock("@/components/Docu/DocuApplyBar/DocuApplyBar.vue", async () => {
 	};
 });
 
-const { createRenderer } = await import("vue");
+const { createRenderer, h, ref } = await import("vue");
 const { frappeRequest } = await import("frappe-ui");
 const DocuCanvas = (await import("../../src/components/Docu/DocuCanvas/DocuCanvas.vue")).default;
 
@@ -145,7 +145,9 @@ describe("DocuCanvas lifecycle", () => {
 		expect(saves()).toHaveLength(1);
 
 		// DocuThreadChat adds its own listener, so Vue hands the panel both handlers.
-		await Promise.all([globalThis.__chatAttrs.onTurnComplete].flat().map((handler) => handler()));
+		await Promise.all(
+			[globalThis.__chatAttrs.onTurnComplete].flat().map((handler) => handler()),
+		);
 		await flush();
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(state.baseModified.value).toBe("t2");
@@ -159,5 +161,55 @@ describe("DocuCanvas lifecycle", () => {
 		expect(document.body.classList.remove).toHaveBeenCalledWith("docu-open");
 		const keydown = listeners.filter(([, name]) => name === "keydown");
 		expect(keydown.map(([kind]) => kind)).toEqual(["add", "remove"]);
+	});
+
+	it("saves a child view's pending edit when it closes, and leaves the page class to the form", async () => {
+		const app = createApp(DocuCanvas, { doctype: "", open: true, nested: true });
+		app.mount({});
+		await flush();
+		const state = globalThis.__docuState;
+		state.dtName.value = "Vehicle Item";
+		state.buildTree(PLATE);
+		await flush();
+		app.unmount();
+		expect(document.body.classList.remove).not.toHaveBeenCalled();
+	});
+
+	it("re-reads the form after a child view, so old child columns are not saved back", async () => {
+		frappeRequest.mockImplementation(async ({ url }) => {
+			if (url.endsWith("can_change_forms")) return true;
+			if (url.endsWith("apply_doctype")) return { name: "Vehicle", modified: "t1" };
+			if (url.endsWith("get_doctype_schema"))
+				return {
+					exists: true,
+					modified: "t1",
+					doctype_ir: { doctype_name: "Vehicle", fields: PLATE },
+				};
+			return [];
+		});
+		const open = ref(true);
+		const opened = vi.fn();
+		const app = createApp({
+			setup: () => () =>
+				h(DocuCanvas, { doctype: "", open: open.value, onOpenDoctype: opened }),
+		});
+		app.mount({});
+		await flush();
+		const state = globalThis.__docuState;
+		state.dtName.value = "Vehicle";
+		state.buildTree([{ ...PLATE[0], child_fields: [{ label: "Old" }] }]);
+		await flush();
+
+		await state.openDoctype("Vehicle Item");
+		expect(saves()).toHaveLength(1);
+		expect(opened).toHaveBeenCalledWith("Vehicle Item");
+
+		open.value = false;
+		await flush();
+		open.value = true;
+		await flush();
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(saves()).toHaveLength(1);
+		expect(JSON.stringify(state.currentIr())).not.toContain("child_fields");
 	});
 });
