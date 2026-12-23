@@ -66,11 +66,20 @@ def read_process_map_for_turn(conversation: str, process_model: str) -> dict:
 
 
 def _open_map(turn: dict) -> str:
-	"""The saved map open in the turn: its diagram name, else the active map of its process."""
+	"""The saved map open in the turn: its diagram name, else its process's active or only map."""
 	if turn.get("diagram_name"):
 		return turn["diagram_name"]
 	process = turn.get("process_name")
-	return (process and frappe.db.get_value(DOCTYPE, {"process_name": process, "is_active": 1})) or ""
+	if not process:
+		return ""
+	maps = frappe.get_all(
+		DOCTYPE,
+		filters={"process_name": process},
+		fields=["name", "is_active"],
+		order_by="is_active desc",
+		limit=2,
+	)
+	return maps[0].name if maps and (maps[0].is_active or len(maps) == 1) else ""
 
 
 def _error_unless_readable(process_model: str) -> dict | None:

@@ -232,8 +232,14 @@ def quoted(name: str) -> str:
 
 def asks_for_links_review(text: str) -> bool:
 	"""True when the message asks about links to other process maps and does not ask to draw or change steps."""
+	import re
+
 	text = text or ""
-	return bool(_other_maps().search(text) and _link_words().search(text) and not _draw_words().search(text))
+	ask = r"(?:^|,)\s*(?:(?:please|can you|could you)\s+)?(?:please|check|review|verify|update|compare|find|list|show|do|does|are|is|which|what)\b"
+	asked = any(
+		_other_maps().search(s) and re.search(ask, s.strip(), re.I) for s in re.split(r"[.!?\n]+", text)
+	)
+	return bool(asked and _link_words().search(text) and not _draw_words().search(text))
 
 
 def lint_prompt(findings: dict) -> str:
