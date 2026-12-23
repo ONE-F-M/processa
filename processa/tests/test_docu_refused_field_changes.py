@@ -2,11 +2,13 @@
 # For license information, please see license.txt
 """Docu handles a field change Customize Form refuses instead of losing the whole save behind it."""
 
+from unittest.mock import patch
+
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.tests.utils import FrappeTestCase
 
-from processa.api.docu import _docu_user, apply_doctype
+from processa.api.docu import _docu_user, apply_doctype, apply_field_properties
 from processa.ai_agent_registry.definitions.docu.validators import validate_doctype_ir
 
 DOCTYPE = "ToDo"
@@ -66,6 +68,8 @@ class TestRefusedTypeChange(FrappeTestCase):
 
 
 CUSTOM_DT = "Docu Unfit Value Probe"
+TOOLS = "processa.ai_agent_registry.definitions.docu.tools"
+DOCU = "processa.api.docu"
 RESIDENCY = "company_residency"
 
 
@@ -228,6 +232,132 @@ class TestStoredValuesMustFitTheNewType(FrappeTestCase):
 
 		frappe.clear_cache(doctype=CUSTOM_DT)
 		self.assertEqual(self._fieldtype(), "Check")
+
+	def _half_change(self) -> tuple:
+		"""A Data field whose definition already says Currency while the column is still varchar."""
+		self._create("Data")
+		abc = self._record("abc")
+		twelve = self._record("12")
+		frappe.db.set_value("DocField", {"parent": CUSTOM_DT, "fieldname": RESIDENCY}, "fieldtype", "Currency")
+		frappe.db.commit()
+		frappe.clear_cache(doctype=CUSTOM_DT)
+		self.assertTrue(frappe.db.get_column_type(CUSTOM_DT, RESIDENCY).lower().startswith("varchar"))
+		return abc, twelve
+
+	def test_a_half_changed_field_is_refused_in_plain_words(self):
+		abc, twelve = self._half_change()
+
+		with self.assertRaises(frappe.ValidationError) as refused:
+			apply_doctype(_custom_ir("Currency"), confirm=1)
+
+		message = str(refused.exception)
+		self.assertIn("Company Residency", message)
+		self.assertIn(RESIDENCY, message)
+		self.assertIn("the change never finished", message)
+		self.assertIn(abc, message)
+		self.assertNotIn(twelve, message)
+		self.assertNotIn("DataError", message)
+		self.assertEqual(frappe.local.message_log[-1].get("title"), "Field type cannot change")
+		self.assertTrue(frappe.db.get_column_type(CUSTOM_DT, RESIDENCY).lower().startswith("varchar"))
+
+	def test_another_field_cannot_be_edited_while_a_field_is_half_changed(self):
+		self._half_change()
+
+		with self.assertRaises(frappe.ValidationError) as refused:
+			apply_field_properties(CUSTOM_DT, [{"fieldname": "title", "property": "label", "value": "New Title"}])
+
+		message = str(refused.exception)
+		self.assertIn("the change never finished", message)
+		self.assertNotIn("DataError", message)
+		self.assertEqual(frappe.db.get_value("DocField", {"parent": CUSTOM_DT, "fieldname": "title"}, "label"), "Title")
+
+	def test_a_half_changed_field_finishes_once_the_value_is_corrected(self):
+		abc, _twelve = self._half_change()
+		frappe.db.set_value(CUSTOM_DT, abc, RESIDENCY, "5")
+		frappe.db.commit()
+
+		apply_doctype(_custom_ir("Currency"), confirm=1)
+
+		frappe.clear_cache(doctype=CUSTOM_DT)
+		self.assertTrue(frappe.db.get_column_type(CUSTOM_DT, RESIDENCY).lower().startswith("decimal"))
+
+	def test_a_normal_change_to_currency_is_still_refused_with_the_present_message(self):
+		self._create("Data")
+		self._record("abc")
+
+		with self.assertRaises(frappe.ValidationError) as refused:
+			apply_doctype(_custom_ir("Currency"), confirm=1)
+
+		message = str(refused.exception)
+		self.assertIn("is a Data field and cannot become Currency", message)
+		self.assertNotIn("the change never finished", message)
+		self.assertEqual(self._fieldtype(), "Data")
+
+	def test_a_field_whose_column_already_agrees_is_not_checked(self):
+		self._create("Currency")
+		self._record("5")
+
+		with patch(f"{TOOLS}._refuse_misfits") as refuse, patch(f"{TOOLS}._settle_empty_values") as settle:
+			apply_doctype(_custom_ir("Currency"), confirm=1)
+
+		refuse.assert_not_called()
+		settle.assert_not_called()
+
+	def test_text_types_are_not_checked_even_when_the_column_is_text(self):
+		self._create("Data")
+		self._record("No")
+
+		with patch(f"{TOOLS}._refuse_misfits") as refuse:
+			apply_doctype(_custom_ir("Select", "No\nYes"), confirm=1)
+
+		refuse.assert_not_called()
+
+	def test_a_database_refusal_is_reported_in_plain_words_and_logged(self):
+		self._create("Data")
+		raw = "(1265, \"Data truncated for column 'company_residency' at row 1\")"
+
+		with patch(f"{DOCU}._reconcile_custom_doctype", side_effect=frappe.db.DataError(raw)):
+			with self.assertRaises(frappe.ValidationError) as refused:
+				apply_doctype(_custom_ir("Data"), confirm=1)
+
+		message = str(refused.exception)
+		self.assertIn("the database refused the change", message)
+		self.assertIn("The details are in the Error Log", message)
+		for raw_word in ("pymysql", "DataError", "Data truncated"):
+			self.assertNotIn(raw_word, message)
+		self.assertTrue(frappe.db.exists("Error Log", {"method": f"Docu apply_doctype failed ({CUSTOM_DT})"}))
+
+	def test_text_that_is_not_a_number_is_reported_in_plain_words(self):
+		self._create("Data")
+		refusal = frappe.db.OperationalError(1292, "Truncated incorrect DECIMAL value: 'abc'")
+
+		with patch(f"{DOCU}._reconcile_custom_doctype", side_effect=refusal):
+			with self.assertRaises(frappe.ValidationError) as refused:
+				apply_doctype(_custom_ir("Data"), confirm=1)
+
+		message = str(refused.exception)
+		self.assertIn("the database refused the change", message)
+		for raw_word in ("pymysql", "OperationalError", "Truncated incorrect"):
+			self.assertNotIn(raw_word, message)
+
+	def test_another_operational_error_keeps_the_present_message(self):
+		self._create("Data")
+		timeout = frappe.db.OperationalError(1205, "Lock wait timeout exceeded")
+
+		with patch(f"{DOCU}._reconcile_custom_doctype", side_effect=timeout):
+			with self.assertRaises(frappe.ValidationError) as refused:
+				apply_doctype(_custom_ir("Data"), confirm=1)
+
+		self.assertIn("Lock wait timeout exceeded", str(refused.exception))
+
+	def test_any_other_error_keeps_the_present_message(self):
+		self._create("Data")
+
+		with patch(f"{DOCU}._reconcile_custom_doctype", side_effect=ValueError("boom")):
+			with self.assertRaises(frappe.ValidationError) as refused:
+				apply_doctype(_custom_ir("Data"), confirm=1)
+
+		self.assertEqual(str(refused.exception), "Could not apply the form: ValueError: boom")
 
 
 class TestNoParallelField(FrappeTestCase):

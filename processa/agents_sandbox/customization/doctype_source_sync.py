@@ -39,14 +39,11 @@ def owned_in_source(dt: str) -> bool:
 	Ownership of the DocType decides, not the presence of a customization: a
 	DocType we own can legitimately carry a Custom Field another app added, and
 	that still belongs in our JSON. Reuses the ownership question
-	``_customization_app_for_doctype`` already answers rather than defining a
+	``customization_app_for_doctype`` already answers rather than defining a
 	second one.
 	"""
-	from processa.api.production_review import app_for_doctype, same_owner
+	from processa.api.customization_repo import app_for_doctype, same_owner
 
-	if frappe.db.get_value("DocType", dt, "custom"):
-		# Created through the UI. There is no source file to write into.
-		return False
 	owning = app_for_doctype(dt)
 	configured = (
 		frappe.get_cached_value("Processa Settings", None, "customization_app") or ""
@@ -58,7 +55,7 @@ def owned_in_source(dt: str) -> bool:
 
 def source_json_path(dt: str) -> str | None:
 	"""Repo-relative path of the DocType's own JSON, as Frappe lays it out."""
-	from processa.api.production_review import app_for_doctype
+	from processa.api.customization_repo import app_for_doctype
 
 	module = frappe.db.get_value("DocType", dt, "module")
 	app = app_for_doctype(dt)
@@ -188,7 +185,7 @@ def _dump(doc: dict, trailing_newline: bool) -> str:
 	return text + "\n" if trailing_newline else text
 
 
-def merge_into_source(existing: str, dt: str, schema: dict = None) -> tuple:
+def merge_into_source(existing: str, dt: str, schema: dict = None, rules: list = ()) -> tuple:
 	"""Fold this site's schema into the DocType's JSON.
 
 	Returns ``(text, notes)``, and ``text`` is None when nothing differs: an
@@ -197,6 +194,7 @@ def merge_into_source(existing: str, dt: str, schema: dict = None) -> tuple:
 
 	``schema`` defaults to this site's, and is a parameter so the same merge can
 	be shown against another site's state without inserting its rows here.
+	``rules`` are the permission rules to write over the file's own.
 	"""
 	path = source_json_path(dt)
 	if not (existing or "").strip():
@@ -211,7 +209,7 @@ def merge_into_source(existing: str, dt: str, schema: dict = None) -> tuple:
 		raise ValueError(f"{path} does not hold a DocType; refusing to overwrite it")
 
 	schema = schema or site_schema(dt)
-	notes = _fold(doc, schema)
+	notes = _fold(doc, schema) + _merge_rules(doc, rules)
 	if not notes:
 		return None, []
 	return _dump(doc, existing.endswith("\n")), notes
@@ -332,6 +330,73 @@ def _remove_field(doc: dict, rows: list, by_name: dict, fieldname: str) -> None:
 		order.remove(fieldname)
 
 
+def permission_rules(dt: str) -> dict:
+	"""The permission rules in force on this site, keyed by role, permlevel and if_owner."""
+	from processa.ai_agent_registry.definitions.docu.tools import read_doctype_permissions
+
+	return {_rule_key(rule): rule for rule in read_doctype_permissions(dt)}
+
+
+def _rule_key(rule: dict) -> str:
+	return f"{rule['role']}|{rule.get('permlevel') or 0}|{rule.get('if_owner') or 0}"
+
+
+def _json_rule(rule: dict) -> dict:
+	"""A rule as Frappe's exporter writes it: the rights that are set, nothing else."""
+	return {k: v for k, v in rule.items() if v}
+
+
+def permission_changes(dt: str, local: dict, remote: dict, destination: str) -> list:
+	"""Review rows for the rules this site has that the other site lacks or holds with other rights."""
+	changes = []
+	for key, rule in (local or {}).items():
+		old = (remote or {}).get(key)
+		if old == rule:
+			continue
+		flags = {k: v for k, v in rule.items() if k not in ("role", "permlevel")}
+		if old is None:
+			rights = [k for k, v in flags.items() if v]
+		else:
+			rights = [k for k, v in flags.items() if v != old.get(k)]
+		owner = _(", only if owner") if rule.get("if_owner") else ""
+		changes.append({
+			"object_type": "Permission",
+			"name": _("{0}: {1}, level {2}{3}").format(dt, rule["role"], rule.get("permlevel") or 0, owner),
+			"doctype": dt,
+			"action": "Create" if old is None else "Update",
+			"detail": _("{0}: {1}").format(rule["role"], ", ".join(rights)),
+			"destination": destination,
+			"rule": rule,
+		})
+	return changes
+
+
+def changed_rules(changes: list) -> dict:
+	"""DocType to the permission rules the review lists as new or changed on it."""
+	rules = {}
+	for change in changes:
+		if change.get("rule"):
+			rules.setdefault(change["doctype"], []).append(change["rule"])
+	return rules
+
+
+def _merge_rules(doc: dict, rules: list) -> list:
+	"""Write each rule over the file's rule with the same key, or add it; other rules stay as they are."""
+	perms = doc.setdefault("permissions", [])
+	written = []
+	for rule in rules or ():
+		row = _json_rule(rule)
+		index = next((i for i, p in enumerate(perms) if _rule_key(p) == _rule_key(rule)), None)
+		if index is None:
+			perms.append(row)
+		elif _json_rule(perms[index]) != row:
+			perms[index] = row
+		else:
+			continue
+		written.append(rule["role"])
+	return [_("permission rules: {0}").format(", ".join(written))] if written else []
+
+
 def _canonical_export(dt: str) -> dict:
 	"""The DocType exactly as Frappe's own exporter would write it.
 
@@ -375,6 +440,10 @@ def create_source_files(dt: str, schema: dict = None) -> tuple:
 		raise ValueError(f"{dt} has no owning app, so there is nowhere to write it")
 
 	doc = _canonical_export(dt)
+	# Frappe loads a DocType from an app's files only as a standard one.
+	doc.pop("custom", None)
+	if frappe.db.exists("Custom DocPerm", {"parent": dt}):
+		doc["permissions"] = [_json_rule(rule) for rule in permission_rules(dt).values()]
 	notes = _fold(doc, schema or site_schema(dt))
 
 	folder = path.rsplit("/", 1)[0]

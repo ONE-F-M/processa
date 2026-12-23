@@ -47,6 +47,14 @@ from processa.ai_agent_security.code_checks.client_script_validator import (
 	validate_list_view_script,
 )
 from processa.api.common import parse_json_or_passthrough, shape_reply
+from processa.api.docu_property_setters import (
+	apply_search_index,
+	apply_standard_doctype_settings,
+	force_property_setter,
+	force_refused_property_changes,
+	norm_prop,
+	search_index_change,
+)
 from processa.utils.session import as_user
 
 DOCU_AGENT = "Docu Agent"
@@ -61,6 +69,11 @@ def _may_change_forms() -> bool:
 	if "System Manager" in roles or roles & allowed_roles_for(DOCU_AGENT):
 		return True
 	return bool(frappe.db.exists("Process", {"process_owner": user}))
+
+
+def _propose_only() -> bool:
+	"""True on a delegated chat turn, which may propose a form change but not make it."""
+	return bool(frappe.flags.get("a2a_propose_only"))
 
 
 def _docu_user() -> str:
@@ -311,6 +324,9 @@ def apply_doctype(ir: str, confirm: int = 0, base_modified: str | None = None) -
 	if not _may_change_forms():
 		frappe.throw(_("You are not allowed to create or change forms through Docu."), frappe.PermissionError)
 
+	if _propose_only():
+		return {"status": "proposed", "doctype": _name, "ir": ir_dict, "warnings": verdict["warnings"]}
+
 	_refuse_stale_save(_target, base_modified)
 	result = _apply_ir_now(ir_dict, verdict["warnings"], confirm)
 	result["status"] = "applied"
@@ -401,6 +417,9 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 			else:
 				_recreate_custom_fields(name, recreate)
 				action = _customize_standard_doctype(name, fields, skipped)
+				written, refused = apply_standard_doctype_settings(name, settings)
+				action = "customized" if written else action
+				warnings = warnings + refused
 				_apply_standard_doctype_permissions(name, permissions)
 			if permissions is not None:
 				# Cached DocType meta predates the new rules, so roles stay locked out
@@ -409,9 +428,19 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 			frappe.db.commit()
 	except frappe.PermissionError:
 		raise
-	except Exception:
+	except Exception as error:
 		frappe.db.rollback()
 		frappe.log_error(title=f"Docu apply_doctype failed ({name})", message=frappe.get_traceback())
+		# MariaDB reports text that is not a number as OperationalError 1292, an empty or oversized value as DataError.
+		if isinstance(error, frappe.db.DataError) or (
+			isinstance(error, frappe.db.OperationalError) and error.args[0] == 1292
+		):
+			frappe.throw(
+				_(
+					"Could not apply the form: the database refused the change because some stored values do not fit a field's new type. "
+					"The details are in the Error Log."
+				)
+			)
 		frappe.throw(_("Could not apply the form: {0}").format(frappe.get_traceback().splitlines()[-1]))
 
 	return {
@@ -987,13 +1016,13 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 			for prop in docfield_properties:
 				if prop == "idx" or prop not in field:
 					continue
-				want = _norm_prop(prop, field[prop], docfield_properties)
-				if want == _norm_prop(prop, row.get(prop), docfield_properties):
+				want = norm_prop(prop, field[prop], docfield_properties)
+				if want == norm_prop(prop, row.get(prop), docfield_properties):
 					continue
 				row.set(prop, want)
 				desired[(fieldname, prop)] = want
 				changed = True
-			want_index = _search_index_change(live_meta, fieldname, field)
+			want_index = search_index_change(live_meta, fieldname, field)
 			if want_index is not None:
 				index_changes[fieldname] = want_index
 				changed = True
@@ -1012,7 +1041,7 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 		# refused (e.g. disabling Mandatory on a standard field) by writing the
 		# Property Setter directly. Allowed/custom changes already applied above,
 		# so they compare equal here and are skipped.
-		_force_refused_property_changes(name, desired, docfield_properties)
+		force_refused_property_changes(name, desired, docfield_properties)
 
 	# Brand-new fields → materialised as Custom Fields (reliable, avoids the
 	# Customize-Form append path).
@@ -1021,7 +1050,7 @@ def _customize_standard_doctype(name: str, fields: list, skipped: list) -> str:
 
 		create_custom_fields({name: new_fields}, ignore_validate=False)
 
-	_apply_search_index(name, index_changes)
+	apply_search_index(name, index_changes)
 	frappe.clear_cache(doctype=name)
 	return "customized"
 
@@ -1068,11 +1097,11 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 			for prop in docfield_properties:
 				if prop == "idx" or prop not in field:
 					continue
-				want = _norm_prop(prop, field[prop], docfield_properties)
-				if want == _norm_prop(prop, df.get(prop), docfield_properties):
+				want = norm_prop(prop, field[prop], docfield_properties)
+				if want == norm_prop(prop, df.get(prop), docfield_properties):
 					continue
 				desired[(fieldname, prop)] = want
-			want_index = _search_index_change(meta, fieldname, field)
+			want_index = search_index_change(meta, fieldname, field)
 			if want_index is not None:
 				index_changes[fieldname] = want_index
 
@@ -1087,61 +1116,11 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 
 	# Edits to existing fields → Property Setters written directly.
 	for (fieldname, prop), val in desired.items():
-		_force_property_setter(name, fieldname, prop, val, docfield_properties.get(prop) or "Data")
+		force_property_setter(name, fieldname, prop, val, docfield_properties.get(prop) or "Data")
 
-	_apply_search_index(name, index_changes)
+	apply_search_index(name, index_changes)
 	frappe.clear_cache(doctype=name)
 	return "customized"
-
-
-def _search_index_change(meta, fieldname: str, field: dict):
-	"""The wanted search_index (0 or 1) when the IR's value differs from the live field, else None."""
-	if "search_index" not in field:
-		return None
-	want = cint(field["search_index"])
-	return want if want != cint(meta.get_field(fieldname).get("search_index")) else None
-
-
-def _apply_search_index(name: str, index_changes: dict) -> None:
-	"""Save each index change as a Property Setter, then build or drop the database index."""
-	if not index_changes:
-		return
-	for fieldname, want in index_changes.items():
-		_force_property_setter(name, fieldname, "search_index", want, "Check")
-	frappe.clear_cache(doctype=name)
-	frappe.db.updatedb(name)
-
-
-def _force_refused_property_changes(doctype: str, desired: dict, docfield_properties: dict) -> None:
-	"""Write Property Setters directly for edits Customize Form refused to persist."""
-	if not desired:
-		return
-	frappe.clear_cache(doctype=doctype)
-	meta = frappe.get_meta(doctype)
-	for (fieldname, prop), val in desired.items():
-		df = meta.get_field(fieldname)
-		if not df:
-			continue
-		if _norm_prop(prop, df.get(prop), docfield_properties) == _norm_prop(prop, val, docfield_properties):
-			continue  # already applied (allowed change, or a custom field)
-		_force_property_setter(doctype, fieldname, prop, val, docfield_properties.get(prop) or "Data")
-
-
-def _norm_prop(prop: str, value, prop_types: dict):
-	"""Normalise a DocField property value for change detection.
-
-	Coerces per the property's type so the IR's blanks (``""`` / ``0`` / ``None``)
-	compare equal to the live meta values and don't register as edits.
-	"""
-	t = prop_types.get(prop)
-	if t == "Check":
-		return 1 if value else 0
-	if t == "Int":
-		try:
-			return int(value or 0)
-		except (TypeError, ValueError):
-			return 0
-	return "" if value in (None, "") else value
 
 
 FIELD_PROPERTY_TYPES = {"depends_on": "Code", "label": "Data", "hidden": "Check", "reqd": "Check", "read_only": "Check"}
@@ -1169,22 +1148,41 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 		if not meta.get_field(change.get("fieldname")):
 			frappe.throw(_("{0} has no field named {1}.").format(doctype, change.get("fieldname")))
 
+	if _propose_only():
+		return [
+			_("Proposed, not applied: {0}").format(
+				_describe_property(meta, c["fieldname"], c["property"], _property_value(c))
+			)
+			for c in changes
+		]
+
 	lines = []
 	with as_user(_docu_user()):
 		doc = frappe.get_doc("DocType", doctype) if meta.custom else None
 		for change in changes:
 			fieldname, prop = change["fieldname"], change["property"]
-			value = change.get("value")
-			value = (value or "").strip() if prop in ("depends_on", "label") else int(bool(frappe.utils.sbool(value)))
+			value = _property_value(change)
 			if doc:
 				doc.get("fields", {"fieldname": fieldname})[0].set(prop, value)
 			else:
-				_force_property_setter(doctype, fieldname, prop, value, FIELD_PROPERTY_TYPES[prop])
+				force_property_setter(doctype, fieldname, prop, value, FIELD_PROPERTY_TYPES[prop])
 			lines.append(_describe_property(meta, fieldname, prop, value))
 		if doc:
+			fit_stored_values(
+				doctype,
+				[{"fieldname": f.fieldname, "fieldtype": f.fieldtype, "default": f.default} for f in doc.fields],
+			)
 			doc.save()
 	frappe.clear_cache(doctype=doctype)
 	return lines
+
+
+def _property_value(change: dict):
+	"""The value a field property change stores: text for depends_on and label, 0 or 1 otherwise."""
+	value = change.get("value")
+	if change["property"] in ("depends_on", "label"):
+		return (value or "").strip()
+	return int(bool(frappe.utils.sbool(value)))
 
 
 def _describe_property(meta, fieldname: str, prop: str, value) -> str:
@@ -1201,38 +1199,13 @@ def _describe_property(meta, fieldname: str, prop: str, value) -> str:
 	return _("{0} shows only when {1}.").format(label, value)
 
 
-def _force_property_setter(doctype: str, fieldname: str, prop: str, value, property_type: str) -> None:
-	"""Upsert a Property Setter, bypassing Customize Form's soft guards."""
-	if property_type == "Check":
-		ps_value = "1" if value else "0"
-	else:
-		ps_value = "" if value is None else str(value)
-
-	ps_name = f"{doctype}-{fieldname}-{prop}"
-	if frappe.db.exists("Property Setter", ps_name):
-		ps = frappe.get_doc("Property Setter", ps_name)
-		ps.value = ps_value
-		ps.property_type = property_type
-		ps.flags.ignore_permissions = True
-		ps.save(ignore_permissions=True)
-	else:
-		frappe.make_property_setter(
-			{
-				"doctype": doctype,
-				"doctype_or_field": "DocField",
-				"fieldname": fieldname,
-				"property": prop,
-				"value": ps_value,
-				"property_type": property_type,
-			},
-			is_system_generated=False,
-		)
-
-
 @frappe.whitelist(methods=["POST"])
 def apply_client_script(doctype: str, script: str) -> str:
 	"""Create or update the DocType's Form View client script and say which."""
 	script = _checked_form_script(doctype, script)
+	if _propose_only():
+		heading = _("Proposed, not applied: the form script for {0}:").format(doctype)
+		return f"{heading}\n{script}"
 	name = _form_script_name(doctype)
 	with as_user(_docu_user()):
 		if name:
@@ -1297,6 +1270,8 @@ def apply_list_view_script(doctype: str, script: str, enabled: int = 1) -> dict:
 		frappe.throw(_("The list script cannot be applied:<br>") + "<br>".join(problems))
 
 	enabled = int(bool(frappe.utils.sbool(enabled)))
+	if _propose_only():
+		return {"name": None, "action": "proposed", "enabled": enabled, "script": script}
 	with as_user(_docu_user()):
 		name = frappe.db.get_value("Client Script", {"dt": doctype, "view": "List"}, "name")
 		if name:

@@ -759,6 +759,11 @@ def end_chat_conversation(conversation_name: str) -> dict:
 	if not conversation_name:
 		return {"ok": False}
 
+	from processa.api.prosally_chat import running_delegations
+
+	if running_delegations(conversation_name):
+		return {"ok": True, "conversation_name": conversation_name, "kept_open": True}
+
 	try:
 		from processa.ai_agent_conversations.chat_persistence import close_conversation
 		close_conversation(conversation_name)

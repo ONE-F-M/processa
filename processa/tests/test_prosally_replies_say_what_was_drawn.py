@@ -11,7 +11,6 @@ from xml.etree import ElementTree as ET
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import helpers, tools_pipeline, tools_subprocess
 from processa.processa_engine.agent_runtime.turn_state import clear_turn, get_turn, set_turn
 from processa.patches.v1_0.prosally_replies_say_what_was_drawn import STAGES, with_reply_call
 
@@ -216,7 +215,7 @@ class TestGenerateNamesTheMissingLane(FrappeTestCase):
 			},
 		)
 		with (
-			patch.object(helpers, "complete_sub_prompt", return_value=json.dumps(TWO_LANE_IR)),
+			patch.object(library("prosally_lib_stage_replies.py"), "complete_sub_prompt", return_value=json.dumps(TWO_LANE_IR)),
 			patch("processa.ai_agent_observability.observability.record_tool_artifact"),
 		):
 			exec(
@@ -281,7 +280,8 @@ class TestRelayout(FrappeTestCase):
 		).replace(f'<bpmn:userTask id="{step}"', f'<bpmn:userTask id="{step}" spiffworkflow:assignee="kept"')
 		new_xml, reason = library("prosally_lib_layout.py").relayout(messy)
 		self.assertEqual(reason, "")
-		self.assertEqual(tools_pipeline.element_names(new_xml).keys(), tools_pipeline.element_names(messy).keys())
+		element_names = library("prosally_lib_map_xml.py").element_names
+		self.assertEqual(element_names(new_xml).keys(), element_names(messy).keys())
 		self.assertNotIn('x="9999"', new_xml)
 
 	def test_a_layout_changes_only_coordinates_with_and_without_lanes(self):
@@ -335,7 +335,7 @@ class TestRelayout(FrappeTestCase):
 			self.skipTest("the patched ProsAlly Classify Intent script is not on this site")
 		set_turn("RELAYOUT-TEST", {"process_name": "P", "scope_id": "", "chat_history": [], **turn})
 		result = {}
-		with patch("processa.ai_agent_registry.definitions.prosally.helpers.complete_sub_prompt", return_value=llm_reply):
+		with patch.object(library("prosally_lib_stage_replies.py"), "complete_sub_prompt", return_value=llm_reply):
 			exec(script, {"frappe": frappe, "context_docname": "RELAYOUT-TEST", "result": result})
 		output = get_turn("RELAYOUT-TEST").get("output")
 		clear_turn("RELAYOUT-TEST")
@@ -440,10 +440,11 @@ class TestNoChangeIsNotAnUpdate(FrappeTestCase):
 		compiled = library("prosally_lib_layout.py").compile_ir(cls.IR)
 		if not compiled.get("ok"):
 			raise unittest.SkipTest("node or pipeline.mjs unavailable")
-		helpers.register_namespaces()
+		map_xml = library("prosally_lib_map_xml.py")
+		map_xml.register_namespaces()
 		root = ET.fromstring(compiled["xml"])
-		for process in root.iter("{" + helpers.NS["bpmn"] + "}process"):
-			tools_subprocess.add_flow_references(process)
+		for process in root.iter("{" + map_xml.NS["bpmn"] + "}process"):
+			map_xml.add_flow_references(process)
 		cls.with_references = ET.tostring(root, encoding="unicode")
 
 	def _modify(self, user_text):
@@ -456,7 +457,7 @@ class TestNoChangeIsNotAnUpdate(FrappeTestCase):
 			{"user_text": user_text, "process_name": "P", "current_xml": self.with_references, "scope_id": "", "chat_history": []},
 		)
 		result = {}
-		with patch("processa.ai_agent_registry.definitions.prosally.helpers.complete_sub_prompt", return_value=json.dumps(self.IR)):
+		with patch.object(library("prosally_lib_stage_replies.py"), "complete_sub_prompt", return_value=json.dumps(self.IR)):
 			exec(script, {"frappe": frappe, "context_docname": "NO-CHANGE-TEST", "result": result, "bpmn_id": "x"})
 		output = get_turn("NO-CHANGE-TEST")["output"]
 		clear_turn("NO-CHANGE-TEST")

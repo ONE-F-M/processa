@@ -420,7 +420,7 @@ The intents below are defined in the classifier prompt, which patches seed into 
 | `frontend/src/utils/bpmnLayout.js` | Auto-layout: positions generated BPMN elements left to right |
 | `frontend/src/bpmn/lint/bpmnlintrc.js` | bpmnlint rule configuration (errors vs. warnings) |
 | `frontend/tools/bpmn-pipeline/` | The IR-to-BPMN compiler (`compile.mjs` and its steps) |
-| `processa/ai_agent_registry/definitions/prosally/` | Python helpers the stage scripts import: `tools_pipeline.py` (`compile_ir`), `tools_lint.py`, `tools_links.py`, `tools_review.py`, `tools_subprocess.py` and others |
+| `processa/ai_agent_registry/definitions/prosally/` | Python helpers the stage scripts import (`tools_links.py`, `tools_subprocess.py`, `tools_prompts.py` and others); the stage logic itself lives in the map libraries `prosally_lib_*.py` (`compile_ir` is in `prosally_lib_layout.py`) |
 | `processa/ai_agent_conversations/chat_persistence.py` | Persists conversation history (`Chat Conversation` DocType) |
 
 ### Agent Pipeline

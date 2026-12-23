@@ -53,7 +53,7 @@ class TestScopedClassification(FrappeTestCase):
 		)
 		result = {}
 		with patch(
-			"processa.ai_agent_registry.definitions.prosally.helpers.get_llm_adapter_from_settings", return_value=FakeAdapter(DRAW_REPLY)
+			"processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings", return_value=FakeAdapter(DRAW_REPLY)
 		):
 			exec(self.script, {"frappe": frappe, "context_docname": CONVERSATION, "result": result})
 		return result

@@ -114,6 +114,7 @@ def delegate(
 	extra_payload: dict | None = None,
 	work_item: str | None = None,
 	pull_request: str | None = None,
+	run_now: bool = True,
 ):
 	"""Hand a task to a local agent. Returns the A2A Task row.
 
@@ -210,7 +211,8 @@ def delegate(
 	# fails or hangs is exactly the one someone needs to be able to find.
 	try:
 		delegation.record(task, delegating_agent=delegating_agent, instruction=instruction)
-		execute.run_for_task(task, config, instruction)
+		if run_now:
+			execute.run_for_task(task, config, instruction)
 	except Exception as error:
 		execute.fail_to_start(task, config, "failed", str(error))
 		raise

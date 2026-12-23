@@ -28,6 +28,7 @@ class TestContractData(FrappeTestCase):
 			"onefm.test_cases",
 			"onefm.bpmn_preview",
 			"onefm.doctype_schema",
+			"onefm.field_changes",
 			"onefm.table",
 			"onefm.conversation_title",
 			"onefm.progress",

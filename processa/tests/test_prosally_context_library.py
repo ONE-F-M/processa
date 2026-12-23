@@ -10,7 +10,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import helpers, tools_links, tools_prompts
+from processa.ai_agent_registry.definitions.prosally import tools_links, tools_prompts
 from processa.ai_agent_security.code_checks.script_gate import collect_script_security_violations
 from processa.ai_agent_security.code_checks.script_validator import runs_code_on_import
 from processa.patches.v1_0 import prosally_context_move_to_library as move
@@ -91,13 +91,9 @@ class TestProsAllyContextLibraryOnTheMap(FrappeTestCase):
 		started = patch("processa.ai_agent_memory.tools.memory_search", return_value=[])
 		started.start()
 		self.addCleanup(started.stop)
-		for target in (
-			"processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings",
-			f"{P}.helpers.get_llm_adapter_from_settings",
-		):
-			started = patch(target, return_value=_Adapter())
-			started.start()
-			self.addCleanup(started.stop)
+		started = patch("processa.processa_engine.agent_runtime.llm_factory.get_llm_adapter_from_settings", return_value=_Adapter())
+		started.start()
+		self.addCleanup(started.stop)
 		if not frappe.db.exists("Process", PROCESS):
 			frappe.get_doc(
 				{
@@ -184,9 +180,6 @@ class TestProsAllyContextLibraryOnTheMap(FrappeTestCase):
 					self.assertFalse(imported & set(move.MOVED), line)
 
 	def test_settings_and_model_call_through_import_script(self):
-		cfg = {"sub_prompts": {"clarifier": {"prompt": "Ask one question."}}, "agent_id": "prosally_agent"}
-		self.assertSame("complete_sub_prompt", helpers.complete_sub_prompt, cfg, "clarifier", "Draw leave")
-		self.assertSame("prosally_config", helpers.prosally_config)
 		self.assertSame(
 			"queue_process_memory",
 			library("prosally_lib_context.py").queue_process_memory,

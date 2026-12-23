@@ -6,8 +6,10 @@ import json
 
 import frappe
 import requests
+from frappe.utils import sbool
 
 from processa.processa_engine.dispatch.common import split_config, template_renderer
+from processa.utils.google_chat_stream import commit_stream, start_stream
 
 CHAT_SCOPES = ["https://www.googleapis.com/auth/chat.bot"]
 
@@ -20,6 +22,7 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 	gchat_type = task_cfg.get("gchatType", "").strip()
 	gchat_space_id = (task_cfg.get("gchatSpaceId") or "").strip()
 	raw_message = (task_cfg.get("gchatMessage") or "").strip()
+	task_data = task.data if isinstance(getattr(task, "data", None), dict) else None
 
 	if gchat_type not in ("individual", "space"):
 		frappe.log_error(
@@ -55,13 +58,26 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 		)
 		return
 
-	if "{{" in raw_message or "{%" in raw_message:
+	if "{{" in raw_message or "{%" in raw_message or "{{" in gchat_space_id:
 		title = f"BPMN ServiceTask: google_chat Jinja render failed ({bpmn_id})"
 		try:
-			render, _ = template_renderer(instance, title, strict=True)
+			render, _ = template_renderer(instance, title, data=task_data, strict=True)
 			raw_message = render(raw_message)
+			gchat_space_id = render(gchat_space_id)
 		except Exception:
 			frappe.log_error(title=title, message=frappe.get_traceback())
+
+	title = conversation_title(instance) if sbool(task_cfg.get("gchatReplyInConversation")) else ""
+	if title:
+		from processa.utils.google_chat_reply import send_reply
+
+		try:
+			send_reply(title, raw_message)
+		except Exception:
+			frappe.log_error(
+				title=f"BPMN ServiceTask: google_chat reply failed ({bpmn_id})", message=frappe.get_traceback()
+			)
+		return
 
 	sa_json = frappe.get_cached_doc("Processa Settings").get_password(
 		"google_chat_service_account_json", raise_exception=False
@@ -87,6 +103,17 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 			"Content-Type": "application/json",
 		}
 		payload = {"text": raw_message}
+
+		if task_cfg.get("gchatStreamStart"):
+			render, _ = template_renderer(
+				instance,
+				f"BPMN ServiceTask: google_chat stream render failed ({bpmn_id})",
+				data=task_data,
+				strict=True,
+			)
+			gchat_space_id = render(gchat_space_id)
+			if start_stream(render(task_cfg["gchatStreamStart"]), gchat_space_id, raw_message, headers):
+				return
 
 		if gchat_type == "individual":
 			# Each recipient is sent and logged on its own so one failure does not silence the rest.
@@ -121,9 +148,19 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 						setup_resp.raise_for_status()
 						space_name = setup_resp.json().get("name", "")
 
+					streamed = sbool(task_cfg.get("gchatStreamReply"))
+					if streamed and commit_stream(space_name, raw_message, headers):
+						continue
+
+					thread = session_thread(instance) if sbool(task_cfg.get("gchatSessionReply")) else ""
+					body, params = payload, {}
+					if thread.startswith(space_name + "/"):
+						body = {**payload, "thread": {"name": thread}}
+						params = {"messageReplyOption": "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD"}
+
 					resp = requests.post(
 						f"https://chat.googleapis.com/v1/{space_name}/messages",
-						headers=headers, json=payload, timeout=10,
+						headers=headers, params=params, json=body, timeout=10,
 					)
 					resp.raise_for_status()
 				except Exception:
@@ -133,6 +170,8 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 					)
 		else:
 			space_name = gchat_space_id.strip().rstrip("/")
+			if sbool(task_cfg.get("gchatStreamReply")) and commit_stream(space_name, raw_message, headers):
+				return
 			resp = requests.post(
 				f"https://chat.googleapis.com/v1/{space_name}/messages",
 				headers=headers, json=payload, timeout=10,
@@ -144,6 +183,22 @@ def dispatch_google_chat(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 			title=f"BPMN ServiceTask: google_chat API call failed ({bpmn_id})",
 			message=frappe.get_traceback(),
 		)
+
+
+def conversation_title(instance) -> str:
+	"""The title of the Google Chat conversation this instance runs in, else empty."""
+	if instance.context_doctype != "Chat Conversation":
+		return ""
+	title = frappe.db.get_value("Chat Conversation", instance.context_docname, "title") or ""
+	return title if title.startswith("Google Chat ") else ""
+
+
+def session_thread(instance) -> str:
+	"""The Google Chat session thread named in the context Chat Conversation's title, else empty."""
+	if instance.context_doctype != "Chat Conversation":
+		return ""
+	title = frappe.db.get_value("Chat Conversation", instance.context_docname, "title") or ""
+	return title.removeprefix("Google Chat ") if "/threads/" in title else ""
 
 
 def google_chat_recipients(instance, task_cfg: dict) -> tuple:

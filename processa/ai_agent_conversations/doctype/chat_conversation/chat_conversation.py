@@ -20,6 +20,9 @@ class ChatConversation(Document):
 		last_message: DF.Link | None
 		last_updated: DF.Datetime | None
 		participants: DF.Table[ChatParticipant]
+		process_model: DF.Data | None
+		reference_doctype: DF.Data | None
+		script_task_id: DF.Data | None
 		status: DF.Literal["Open", "Closed", "Archived"]
 		title: DF.Data | None
 	# end: auto-generated types

@@ -18,6 +18,7 @@ from processa.patches.v1_0 import (
 	prosally_map_xml_move_to_library,
 	prosally_replies_move_to_library,
 	prosally_stage_replies_move_to_library,
+	prosally_step_context_library,
 )
 from processa.patches.v1_0.docu_helpers_move_to_library import uses_library
 from processa.patches.v1_0.logix_helpers_move_to_libraries import DATA, LIBRARIES
@@ -82,6 +83,7 @@ MOVES = (
 		prosally_layout_move_to_library.MOVED,
 		prosally_layout_move_to_library.LOAD,
 	),
+	(prosally_step_context_library.LIBRARY, "prosally_lib_step_context.py", (), ""),
 )
 DATA_FILES = {**{library: data_file for library, data_file, _moved, _load in MOVES}, **LIBRARIES}
 

@@ -1,7 +1,5 @@
 """Message and signal links between process maps, read only, for the ProsAlly process tools."""
 
-import re
-
 import frappe
 from frappe import _
 
@@ -23,32 +21,6 @@ CACHE_TTL = 3600
 CATCHING_TAGS = ("startEvent", "intermediateCatchEvent", "boundaryEvent", "receiveTask")
 THROWING_TAGS = ("intermediateThrowEvent", "endEvent", "sendTask")
 TASK_TAGS = ("receiveTask", "sendTask")
-OTHER_MAPS = re.compile(
-	r"\b(?:cross[- ]process|related (?:process|map)|other (?:process|maps?)|across (?:\w+ ){0,2}(?:process|maps?)|dependenc)",
-	re.I,
-)
-LINK_WORDS = re.compile(r"\b(?:signals?|messages?|call activit|catch(?:es)?|throws?|senders?|hand-?offs?)", re.I)
-DRAW_WORDS = re.compile(r"\b(?:add|draw|create|insert|generate|build|modify|redraw)\b", re.I)
-
-
-def find_related_processes(process_model: str) -> dict:
-	"""Readable active maps tied to this one by Process, call activity or a shared message or signal name."""
-	error = _error_unless_readable(process_model)
-	if error:
-		return error
-
-	related = related_models(process_model, links_of(process_model))
-	return {
-		"results": [
-			{
-				"process_model": name,
-				"title": frappe.db.get_value(DOCTYPE, name, "title"),
-				"reason": reason,
-			}
-			for name, reason in list(related.items())[:MAX_RELATED_MODELS]
-		],
-		"truncated": len(related) > MAX_RELATED_MODELS,
-	}
 
 
 def get_process_links(process_model: str) -> dict:
