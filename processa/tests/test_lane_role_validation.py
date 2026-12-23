@@ -8,7 +8,6 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import tools_prompts
 from processa.ai_agent_registry.provisioning.bpmn_task_config import match_lane_role, resolve_ir_lane_roles
 from processa.api.process_maps import validate_bpmn_readiness
 
@@ -188,7 +187,7 @@ class TestLaneRolePermissionWarnings(FrappeTestCase):
 class TestDescribeLanesSuggestsRoles(FrappeTestCase):
 	def _reply(self, *lane_names):
 		ir = {"lanes": [{"id": f"l{i}", "name": n} for i, n in enumerate(lane_names)]}
-		with patch.object(tools_prompts.frappe, "get_all", return_value=ROLES):
+		with patch.object(frappe, "get_all", return_value=ROLES):
 			return library("prosally_lib_context.py").describe_lanes([], "", ir)
 
 	def test_a_near_miss_lane_gets_a_did_you_mean(self):

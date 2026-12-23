@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "agent_mode",
+  "reference_doctype",
   "title",
   "participants",
   "status",
@@ -16,7 +17,9 @@
   "step_element_id",
   "step_element_name",
   "process_name",
-  "diagram_name"
+  "diagram_name",
+  "process_model",
+  "script_task_id"
  ],
  "fields": [
   {
@@ -26,6 +29,14 @@
    "default": "General Chat",
    "read_only_depends_on": "eval:doc.last_message",
    "description": "The chat mode label of the AI Agent Configuration driving this conversation. Free-form, so any registered agent's label is accepted."
+  },
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Data",
+   "label": "Reference DocType",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The DocType a Docu thread is about. A text, not a link, because Docu also chats about forms that do not exist yet."
   },
   {
    "fieldname": "title",
@@ -51,7 +62,8 @@
    "fieldname": "last_updated",
    "fieldtype": "Datetime",
    "ignore_user_permissions": 1,
-   "label": "Last Updated"
+   "label": "Last Updated",
+   "search_index": 1
   },
   {
    "fieldname": "status",
@@ -106,13 +118,29 @@
    "read_only": 1,
    "search_index": 1,
    "description": "The diagram this ProsAlly conversation belongs to; with its owner it finds the chat to reopen."
+  },
+  {
+   "fieldname": "process_model",
+   "fieldtype": "Data",
+   "label": "Process Model",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The process model that holds the Script Task this Logix thread is about."
+  },
+  {
+   "fieldname": "script_task_id",
+   "fieldtype": "Data",
+   "label": "Script Task Id",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The Script Task id, within its process model, this Logix thread is about."
   }
  ],
  "grid_page_length": 50,
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-26 14:00:00.000000",
+ "modified": "2026-10-11 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Conversations",
  "name": "Chat Conversation",

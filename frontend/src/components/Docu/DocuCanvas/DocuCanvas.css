@@ -160,6 +160,10 @@
 	border-right: 1px solid var(--md-outline-variant);
 	min-width: 0;
 }
+/* The past-chats list (w-56) opens beside the chat instead of squeezing it; :where keeps the narrow-screen width rules in charge. */
+.dc-chat-panel:has(:where([data-docu-history])) {
+	width: calc(var(--agui-chat-pane, 460px) + 14rem);
+}
 .dc-messages {
 	flex: 1;
 	overflow-y: auto;

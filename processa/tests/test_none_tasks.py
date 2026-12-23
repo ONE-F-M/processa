@@ -10,7 +10,7 @@ from processa.ai_agent_registry.provisioning.bpmn_task_config import use_none_ta
 xml_to_ir = library("prosally_lib_map_xml.py").xml_to_ir
 keep_process_kind = library("prosally_lib_map_xml.py").keep_process_kind
 none_tasks_output = library("prosally_lib_map_xml.py").none_tasks_output
-from processa.ai_agent_registry.definitions.prosally.validators import validate_bpmn_xml
+validate_bpmn_xml = library("prosally_lib_map_xml.py").validate_bpmn_xml
 
 
 def _document(executable: bool, task_tag: str = "task") -> str:

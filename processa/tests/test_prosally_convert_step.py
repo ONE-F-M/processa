@@ -16,7 +16,7 @@ resolve_step = library("prosally_lib_map_xml.py").resolve_step
 restore_call_activities = library("prosally_lib_map_xml.py").restore_call_activities
 transfer_properties = library("prosally_lib_map_xml.py").transfer_properties
 diagram_edit_output = library("prosally_lib_layout.py").diagram_edit_output
-from processa.ai_agent_registry.definitions.prosally.validators import validate_bpmn_xml
+validate_bpmn_xml = library("prosally_lib_map_xml.py").validate_bpmn_xml
 from processa.tests.test_prosally_subprocess_scope import STEPS
 
 BPMN = "{http://www.omg.org/spec/BPMN/20100524/MODEL}"

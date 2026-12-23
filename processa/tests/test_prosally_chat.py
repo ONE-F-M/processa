@@ -91,21 +91,26 @@ class TestReopenProsAlly(FrappeTestCase):
 		agui._link_to_diagram(other, "logix_agent", {"process_name": PROCESS, "diagram_name": DIAGRAM})
 		self.assertEqual(frappe.db.get_value("Chat Conversation", other, ["process_name", "diagram_name"]), (None, None))
 
-	def test_a_closed_conversation_on_a_diagram_makes_the_next_message_start_a_new_one(self):
+	def test_a_closed_thread_is_continued_and_any_other_conversation_starts_a_new_one(self):
+		turn = {"process_name": PROCESS, "diagram_name": DIAGRAM}
+		mode = patch("processa.api.prosally_chat.prosally_mode", return_value="ProsAlly")
+		mode.start()
+		self.addCleanup(mode.stop)
 		frappe.set_user(USER_A)
-		self.assertFalse(agui._closed_on_diagram(self.newer, "prosally_agent"))
 		frappe.db.set_value("Chat Conversation", self.newer, "status", "Closed")
-		self.assertTrue(agui._closed_on_diagram(self.newer, "prosally_agent"))
-		self.assertFalse(agui._closed_on_diagram(self.newer, "logix_agent"))
+		self.assertFalse(agui._not_this_prosally_thread(self.newer, "prosally_agent", turn))
+		self.assertTrue(agui._not_this_prosally_thread(self.other_diagram, "prosally_agent", turn))
+		self.assertTrue(agui._not_this_prosally_thread(self.other_user, "prosally_agent", turn))
+		self.assertTrue(agui._not_this_prosally_thread("no-such-conversation", "prosally_agent", turn))
+		self.assertFalse(agui._not_this_prosally_thread(self.other_user, "logix_agent", turn))
 
-	def test_the_history_reads_the_users_earlier_chats_on_the_diagram_as_one(self):
+	def test_a_thread_shows_only_its_own_messages(self):
 		frappe.set_user(USER_A)
 		save_user_message(self.older, "first question")
 		save_user_message(self.newer, "second question")
 		self.addCleanup(self.remove_messages, self.older, self.newer)
-		texts = [m["content"] for m in agui.conversation_history(self.newer)]
-		self.assertEqual(texts, ["first question", "second question"])
-		self.assertEqual(agui.conversation_history(self.older, limit=30)[-1]["content"], "first question")
+		self.assertEqual([m["content"] for m in agui.conversation_history(self.newer)], ["second question"])
+		self.assertEqual([m["content"] for m in agui.conversation_history(self.older)], ["first question"])
 
 	def test_another_users_history_is_empty(self):
 		frappe.set_user(USER_A)

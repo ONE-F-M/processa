@@ -250,13 +250,36 @@ _CLIENT_SCRIPT_HELPER = (
 )
 
 
-def render_patch(app: str, model_name: str, doctypes: list, stamp: str, client_script_dts: list = ()) -> str:
+_PERMISSION_HELPER = (
+	"def apply_permission_rules(doctype, owned, rules):\n"
+	"\t# A DocType's own JSON carries its rules unless Custom DocPerm rows hide it.\n"
+	"\tif owned and not frappe.db.exists(\"Custom DocPerm\", {\"parent\": doctype}):\n"
+	"\t\treturn\n"
+	"\tsetup_custom_perms(doctype)\n"
+	"\tfor rule in rules:\n"
+	"\t\tkey = {k: rule[k] for k in (\"role\", \"permlevel\", \"if_owner\")}\n"
+	"\t\tname = frappe.db.get_value(\"Custom DocPerm\", {\"parent\": doctype, **key})\n"
+	"\t\tif name:\n"
+	"\t\t\tfrappe.db.set_value(\"Custom DocPerm\", name, rule)\n"
+	"\t\telse:\n"
+	"\t\t\tfrappe.get_doc(\n"
+	"\t\t\t\t{\"doctype\": \"Custom DocPerm\", \"parent\": doctype, \"parenttype\": \"DocType\", \"parentfield\": \"permissions\", **rule}\n"
+	"\t\t\t).insert(ignore_permissions=True)  # a patch runs with no session user\n"
+	"\tfrappe.clear_cache(doctype=doctype)"
+)
+
+
+def render_patch(
+	app: str, model_name: str, doctypes: list, stamp: str, client_script_dts: list = (), permission_rules: dict | None = None
+) -> str:
 	"""A patch applying every getter this run generated, to existing sites.
 
 	``client_script_dts`` are the DocTypes whose Client Scripts travel in this
 	patch too; ``doctypes`` may then be empty (Client Scripts only).
+	``permission_rules`` maps a DocType to whether we own it and the rules to apply.
 	"""
 	client_script_dts = list(client_script_dts or ())
+	permission_rules = permission_rules or {}
 	cf_imports, ps_imports, cf_calls, ps_calls = [], [], [], []
 	for dt in doctypes:
 		scrubbed = frappe.scrub(dt)
@@ -273,7 +296,13 @@ def render_patch(app: str, model_name: str, doctypes: list, stamp: str, client_s
 		cs_imports.append(f"from {app}.custom.client_script.{frappe.scrub(dt)} import {cs}")
 		cs_calls.append(f"\tadd_client_script({cs}())")
 
-	listed = ", ".join(list(doctypes) + [d for d in client_script_dts if d not in doctypes])
+	perm_calls = [
+		f"\tapply_permission_rules({_py(dt, 0)}, {owned}, {_py(rules, 1)})"
+		for dt, (owned, rules) in permission_rules.items()
+	]
+
+	listed_dts = list(doctypes) + [d for d in client_script_dts if d not in doctypes]
+	listed = ", ".join(listed_dts + [d for d in permission_rules if d not in listed_dts])
 	doc = (
 		'"""Apply the customizations Processa synced for: ' + listed + '.\n'
 		"\n"
@@ -297,21 +326,29 @@ def render_patch(app: str, model_name: str, doctypes: list, stamp: str, client_s
 			"\n"
 			"Client Scripts are upserted by name, so re-running is harmless.\n"
 		)
+	if permission_rules:
+		doc += (
+			"\n"
+			"Each permission rule is written over the Custom DocPerm row with the same\n"
+			"role, level and owner condition, so re-running is harmless.\n"
+		)
 	doc += '"""\n\n'
 
 	lines = []
-	if client_script_dts:
+	if client_script_dts or permission_rules:
 		lines.append("import frappe")
 	if doctypes:
-		lines += [
-			"from frappe.custom.doctype.custom_field.custom_field import create_custom_fields",
-			"",
-			f"from {app}.setup.setup import add_property_setter",
-		] + cf_imports + ps_imports
+		lines.append("from frappe.custom.doctype.custom_field.custom_field import create_custom_fields")
+	if permission_rules:
+		lines.append("from frappe.permissions import setup_custom_perms")
+	if doctypes:
+		lines += ["", f"from {app}.setup.setup import add_property_setter"] + cf_imports + ps_imports
 	lines += cs_imports
 	if client_script_dts:
 		lines += ["", "", _CLIENT_SCRIPT_HELPER]
-	lines += ["", "", "def execute():"] + cf_calls + ps_calls + cs_calls
+	if permission_rules:
+		lines += ["", "", _PERMISSION_HELPER]
+	lines += ["", "", "def execute():"] + cf_calls + ps_calls + cs_calls + perm_calls
 	return doc + "\n".join(lines) + "\n"
 
 

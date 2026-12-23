@@ -8,10 +8,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally import (
-	tools_subprocess,
-	validators,
-)
+from processa.ai_agent_registry.definitions.prosally import tools_subprocess
 from processa.ai_agent_security.code_checks.script_gate import collect_script_security_violations
 from processa.ai_agent_security.code_checks.script_validator import runs_code_on_import, validate_script
 from processa.patches.v1_0 import prosally_ir_move_to_library as ir
@@ -174,8 +171,8 @@ class TestProsAllyMapXMLLibraryOnTheMap(FrappeTestCase):
 		self.assertSame("resolve_scope", library("prosally_lib_map_xml.py").resolve_scope, self.diagram, texts)
 		self.assertSame("resolve_step", library("prosally_lib_map_xml.py").resolve_step, self.diagram, texts[:1])
 		self.assertSame("xml_to_ir", library("prosally_lib_map_xml.py").xml_to_ir, CHILD)
-		self.assertSame("validate_bpmn_xml", validators.validate_bpmn_xml, self.diagram)
-		self.assertSame("validate_bpmn_xml", validators.validate_bpmn_xml, CHILD)
+		self.assertSame("validate_bpmn_xml", library("prosally_lib_map_xml.py").validate_bpmn_xml, self.diagram)
+		self.assertSame("validate_bpmn_xml", library("prosally_lib_map_xml.py").validate_bpmn_xml, CHILD)
 		self.assertSame("describe_task_config", library("prosally_lib_map_xml.py").describe_task_config, self.diagram)
 		self.assertSame(
 			"describe_task_config", library("prosally_lib_map_xml.py").describe_task_config, self.diagram, CHILD, []
