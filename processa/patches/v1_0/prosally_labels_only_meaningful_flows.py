@@ -1,9 +1,10 @@
 """ProsAlly's generate and modify stages label a sequence flow only when the label carries meaning.
 
 Adds a flow-labelling section to the node types and flow rules skill that both stages append, drops the
-names from the plain flows in the generator's worked IR example, and makes the "ARROW LABELS" rule and the
-IR schema's flow "name" line on a stage prompt agree with the skill on rework loops. Idempotent: text that is already changed, or that is
-not there in the expected form, is left alone.
+names from the plain flows in the generator's worked IR example, rewords the IR schema's flow "name" line, and
+gives each stage prompt an "ARROW LABELS" rule that agrees with the skill on rework loops (adding it where the
+prompt has none). Idempotent: text that is already changed, or that is not there in the expected form, is left
+alone.
 """
 
 import frappe
@@ -49,20 +50,36 @@ REWORK_RULE_NEW = (
 	"back; the arrow returning into the joining gateway has no name."
 )
 
-# The same rule as the IR schema's description of a flow "name".
+# The same rule as the IR schema's description of a flow "name": as seed_agent_prompts wrote it, and as
+# a hand edit on a stage prompt worded it.
+SCHEMA_NAME_SEEDED = "Optional label on the arrow"
 SCHEMA_NAME_OLD = "Only on a gateway outcome or a rework loop; leave every other arrow unnamed"
 SCHEMA_NAME_NEW = (
 	"Only on a gateway outcome, including the branch that sends work back in a rework loop; "
 	"leave every other arrow unnamed"
 )
 
+# The rule itself, for a stage prompt that has no "ARROW LABELS" section yet.
+ARROW_LABELS_HEADING = "=== ARROW LABELS ==="
+ARROW_LABELS_SECTION = (
+	ARROW_LABELS_HEADING
+	+ "\n"
+	+ REWORK_RULE_NEW
+	+ " An arrow between two steps, or from a step to an event, has no name."
+)
+
 STAGE_EDITS = {
 	"process_generator": (
 		(EXAMPLE_LABELLED, EXAMPLE_UNLABELLED),
 		(REWORK_RULE_OLD, REWORK_RULE_NEW),
+		(SCHEMA_NAME_SEEDED, SCHEMA_NAME_NEW),
 		(SCHEMA_NAME_OLD, SCHEMA_NAME_NEW),
 	),
-	"modifier": ((REWORK_RULE_OLD, REWORK_RULE_NEW), (SCHEMA_NAME_OLD, SCHEMA_NAME_NEW)),
+	"modifier": (
+		(REWORK_RULE_OLD, REWORK_RULE_NEW),
+		(SCHEMA_NAME_SEEDED, SCHEMA_NAME_NEW),
+		(SCHEMA_NAME_OLD, SCHEMA_NAME_NEW),
+	),
 }
 
 
@@ -88,7 +105,7 @@ def _edit_sub_prompt(config: str, sub_agent_id: str, edits: tuple):
 	)
 	if not row:
 		return
-	text = with_edits(row[1] or "", edits)
+	text = with_arrow_labels_section(with_edits(row[1] or "", edits))
 	if text != row[1]:
 		frappe.db.set_value("AI Agent Sub Prompt", row[0], "prompt_text", text, update_modified=False)
 
@@ -99,3 +116,10 @@ def with_edits(text: str, edits: tuple) -> str:
 		if text.count(old) == 1:
 			text = text.replace(old, new, 1)
 	return text
+
+
+def with_arrow_labels_section(text: str) -> str:
+	"""text with the "ARROW LABELS" section added at the end, unless it is empty or already has one."""
+	if not text.strip() or ARROW_LABELS_HEADING in text:
+		return text
+	return text.rstrip("\n") + "\n\n" + ARROW_LABELS_SECTION

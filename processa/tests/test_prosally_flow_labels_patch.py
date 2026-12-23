@@ -107,16 +107,46 @@ class TestProsAllyGeneratorExample(FrappeTestCase):
 			self.assertNotIn(patch.SCHEMA_NAME_OLD, text)
 			self.assertIn("An arrow between two steps has no name.", text)
 
-	def test_a_prompt_edited_by_hand_is_left_alone(self):
+	def test_the_seeded_stage_prompts_get_the_arrow_labels_rule(self):
+		seeded = {
+			"process_generator": seed_agent_prompts._PA_PROCESS_GENERATOR,
+			"modifier": seed_agent_prompts._PA_MODIFIER,
+		}
+		rows = {sub: self._sub_prompt(sub, seeded[sub]) for sub in patch.STAGE_EDITS}
+		for sub, edits in patch.STAGE_EDITS.items():
+			patch._edit_sub_prompt(TEST_CONFIG, sub, edits)
+		for row in rows.values():
+			text = self._text(row)
+			self.assertNotIn(patch.SCHEMA_NAME_SEEDED, text)
+			self.assertIn(f'"name": "{patch.SCHEMA_NAME_NEW}",', text)
+			self.assertEqual(text.count(patch.ARROW_LABELS_HEADING), 1)
+			self.assertTrue(text.endswith(patch.ARROW_LABELS_SECTION))
+
+	def test_a_prompt_that_has_the_rule_does_not_get_it_twice(self):
+		rule = "=== ARROW LABELS ===\nLabel only gateway outcomes and rework loops.\n"
+		row = self._sub_prompt("modifier", rule)
+		patch._edit_sub_prompt(TEST_CONFIG, "modifier", patch.STAGE_EDITS["modifier"])
+		self.assertEqual(self._text(row).count(patch.ARROW_LABELS_HEADING), 1)
+
+	def test_a_prompt_edited_by_hand_keeps_its_text(self):
 		text = 'Custom prompt\n    { "from": "start", "to": "task_fill" },\n'
 		row = self._sub_prompt("process_generator", text)
 		patch._edit_sub_prompt(TEST_CONFIG, "process_generator", patch.STAGE_EDITS["process_generator"])
-		self.assertEqual(self._text(row), text)
+		self.assertEqual(self._text(row), text.rstrip("\n") + "\n\n" + patch.ARROW_LABELS_SECTION)
+
+	def test_an_empty_prompt_is_left_empty(self):
+		row = self._sub_prompt("modifier", "")
+		patch._edit_sub_prompt(TEST_CONFIG, "modifier", patch.STAGE_EDITS["modifier"])
+		self.assertFalse(self._text(row))
 
 	def test_running_twice_changes_nothing_more(self):
-		row = self._sub_prompt("process_generator", seed_agent_prompts._PA_PROCESS_GENERATOR)
-		edits = patch.STAGE_EDITS["process_generator"]
-		patch._edit_sub_prompt(TEST_CONFIG, "process_generator", edits)
-		once = self._text(row)
-		patch._edit_sub_prompt(TEST_CONFIG, "process_generator", edits)
-		self.assertEqual(self._text(row), once)
+		seeded = {
+			"process_generator": seed_agent_prompts._PA_PROCESS_GENERATOR,
+			"modifier": seed_agent_prompts._PA_MODIFIER,
+		}
+		for sub, edits in patch.STAGE_EDITS.items():
+			row = self._sub_prompt(sub, seeded[sub])
+			patch._edit_sub_prompt(TEST_CONFIG, sub, edits)
+			once = self._text(row)
+			patch._edit_sub_prompt(TEST_CONFIG, sub, edits)
+			self.assertEqual(self._text(row), once)
