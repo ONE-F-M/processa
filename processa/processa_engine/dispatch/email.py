@@ -74,7 +74,7 @@ def dispatch_email(instance, task, task_cfg: dict, amp_html: str = None) -> None
 				frappe.log_error(title="BPMN send_email: AMP card failed, sending plain HTML", message=frappe.get_traceback())
 				amp_html = None
 
-	from processa.processa_engine.notifications.composer import send_email
+	from processa.processa_engine.notifications.composer import build_instance_info, send_email
 
 	send_email(
 		recipients=recipients,
@@ -86,6 +86,7 @@ def dispatch_email(instance, task, task_cfg: dict, amp_html: str = None) -> None
 		reference_name=instance.context_docname or instance.name,
 		cc=cc,
 		bcc=bcc,
+		instance_info=build_instance_info(instance),
 	)
 
 

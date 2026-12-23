@@ -73,6 +73,8 @@ def _render_amp(template_path: str, task_content: dict) -> str:
 		"doctype": task_content.get("doctype", ""),
 		"name": task_content.get("name", ""),
 		"site_url": "https://erp.one-fm.com",
+		"owner_name": task_content.get("owner_name", ""),
+		"instance_url": task_content.get("instance_url", ""),
 	}
 	return template.render(ctx)
 
@@ -83,6 +85,8 @@ INFO_CONTENT = {
 	"open_link": "https://erp.one-fm.com/app/purchase-order/PO-2024-001",
 	"doctype": "Purchase Order",
 	"name": "PO-2024-001",
+	"owner_name": "Jane Doe",
+	"instance_url": "https://erp.one-fm.com/processa/instances/INST-0001",
 }
 
 ACTION_CONTENT = {
@@ -95,6 +99,8 @@ ACTION_CONTENT = {
 	"open_link": "https://erp.one-fm.com/app/leave-application/LA-2024-001",
 	"doctype": "Leave Application",
 	"name": "LA-2024-001",
+	"owner_name": "Jane Doe",
+	"instance_url": "https://erp.one-fm.com/processa/instances/INST-0001",
 }
 
 COMMENT_CONTENT = {
@@ -104,6 +110,8 @@ COMMENT_CONTENT = {
 	"open_link": "https://erp.one-fm.com/app/todo/TODO-001",
 	"doctype": "ToDo",
 	"name": "TODO-001",
+	"owner_name": "Jane Doe",
+	"instance_url": "https://erp.one-fm.com/processa/instances/INST-0001",
 }
 
 TEMPLATE_PATH = "processa/templates/emails/amp_shell.html"

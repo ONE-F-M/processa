@@ -1,0 +1,4 @@
+{% if instance_url %}{% autoescape true %}<div class="instance-info">
+  <p>Process Owner: {{ owner_name or "-" }}</p>
+  <p><a href="{{ instance_url }}" target="_blank">Process Instance (Vue)</a></p>
+</div>{% endautoescape %}{% endif %}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import quote
 
 import frappe
 from frappe import _
@@ -44,6 +45,7 @@ def compose_and_send_task_email(
 	subject, body = resolve_subject_body(task_cfg, jinja_ctx, task_name, instance)
 
 	open_link = build_open_link(instance)
+	instance_info = build_instance_info(instance)
 
 	actions = _build_actions_for_email(
 		task_cfg, instance, task_id, user, open_link
@@ -56,6 +58,7 @@ def compose_and_send_task_email(
 		"open_link": open_link,
 		"doctype": instance.context_doctype or "",
 		"name": instance.context_docname or "",
+		**instance_info,
 	}
 
 	from processa.processa_engine.notifications.renderer import render_amp, render_html_fallback
@@ -68,6 +71,7 @@ def compose_and_send_task_email(
 		subject=subject,
 		html_body=html_body,
 		amp_html=amp_html,
+		instance_info=instance_info,
 		sender_account=task_cfg.get("notifyAssigneeAccount") or task_cfg.get("emailAccount", ""),
 		reference_doctype=instance.context_doctype or instance.doctype,
 		reference_name=instance.context_docname or instance.name,
@@ -92,6 +96,7 @@ def compose_and_send_info_email(
 		"body": rendered_body,
 		"actions": [],
 		"open_link": open_link,
+		**build_instance_info(instance),
 		"doctype": instance.context_doctype or "",
 		"name": instance.context_docname or "",
 	}
@@ -179,6 +184,20 @@ def resolve_subject_body(
 		)
 
 	return subject, body
+
+
+def build_instance_info(instance) -> dict:
+	"""The Process Owner's full name and the Process Instance (Vue) URL shown at the bottom of every email."""
+	process = (
+		frappe.db.get_value("BPMN Process Model", instance.process_model, "process_name")
+		if instance.process_model
+		else None
+	)
+	owner_name = frappe.db.get_value("Process", process, "process_owner_name") if process else None
+	return {
+		"owner_name": owner_name or "",
+		"instance_url": f"{frappe.utils.get_url()}/processa/instances/{quote(instance.name, safe='')}",
+	}
 
 
 def build_open_link(instance) -> str:
@@ -274,9 +293,11 @@ def send_email(
 	reference_name: str = "",
 	cc: str | None = None,
 	bcc: list[str] | None = None,
+	instance_info: dict | None = None,
 ) -> None:
 	"""Send the email wrapped in bpmn_email.html, with the AMP part when given.
 
+	instance_info (owner_name, instance_url) fills the Process Owner block at the bottom of the HTML part.
 	frappe.flags.amp_html carries the AMP part to the Email Queue after_insert hook and is cleared after the send.
 	"""
 	recipients = [r for r in recipients if r != "Administrator"]
@@ -300,7 +321,7 @@ def send_email(
 			cc=cc,
 			bcc=bcc,
 			template="bpmn_email",
-			args={"header": subject, "message": html_body, "logo": EMAIL_LOGO},
+			args={"header": subject, "message": html_body, "logo": EMAIL_LOGO, **(instance_info or {})},
 			reference_doctype=reference_doctype,
 			reference_name=reference_name,
 			delayed=False,
@@ -343,6 +364,7 @@ def _send_decision_card(
 		subject=ctx["subject_line"],
 		html_body=render_layout_html(ctx),
 		amp_html=render_layout_amp(ctx),
+		instance_info={"owner_name": ctx["owner_name"], "instance_url": ctx["instance_url"]},
 		sender_account=task_cfg.get("notifyAssigneeAccount") or task_cfg.get("emailAccount", ""),
 		reference_doctype=instance.context_doctype or instance.doctype,
 		reference_name=instance.context_docname or instance.name,
@@ -401,6 +423,7 @@ def build_layout_context(
 		if status_token
 		else "",
 		"open_link": open_link,
+		**build_instance_info(instance),
 		"action_endpoint": f"{site_url}{ACTION_ENDPOINT}",
 		"actions": _build_layout_actions(
 			instance, user, task_id, bpmn_id, task_cfg, hours, open_link, preview
@@ -702,4 +725,5 @@ def build_notice_context(instance, task_cfg: dict, doc, render) -> dict:
 		"attachments": attachments,
 		"status_url": status_url,
 		"open_link": build_open_link(instance),
+		**build_instance_info(instance),
 	}
