@@ -527,6 +527,7 @@ processa.patches.v1_0.agents_publish_stage_progress_and_thinking #19-12-2026 Log
 processa.patches.v1_0.seed_gmail_connector #14-12-2026 the gmail connector with Send Email and Save to Drafts, sent as a named user
 processa.patches.v1_0.add_prosally_delegate_step_tool #20-12-2026 ProsAlly gets a delegate_step tool that hands one step of the open map to Logix or Docu
 processa.patches.v1_0.prosally_delegate_step_routing #21-12-2026 delegate_step replies to the designer and the ProsAlly prompt routes a delegation request to it
+processa.patches.v1_0.prosally_labels_only_meaningful_flows #22-12-2026 ProsAlly labels a sequence flow only when the label carries meaning: gateway branches and unclear default or conditional flows, not plain flows between steps
 processa.patches.v1_0.prosally_draws_only_the_lanes_that_have_steps #22-12-2026 ProsAlly draws one lane per actor that has steps, adds System (Automatic) only for an automated step and drops an empty lane
 processa.patches.v1_0.prosally_applies_a_confirmed_change_or_says_why #22-12-2026 ProsAlly reports an empty lane or a changed condition as a change, keeps new step settings and says why a task type was refused on a map that is not executable
 processa.patches.v1_0.docu_confirms_a_show_when_change_before_saying_done #22-12-2026 the Docu field editor reads the form back after a show-when change, says it in plain words and aims at the section row
