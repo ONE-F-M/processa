@@ -116,7 +116,9 @@ def _lint_fix_request():
 	import re
 
 	return re.compile(
-		r"\b(?:fix|resolve|clear|clean\s*up|correct|repair|solve|sort\s*out)\b[^.:]{0,60}\b(?:lint(?:ing)?|linter|warnings?|errors?|issues?|problems?)\b"
+		r"(?:^|[.!?;,\n])[ \t]*(?:(?:[-*]|\d+[.)])[ \t]+)?"
+		r"(?:(?:please|pls|kindly|also|and|then|now|next|yes|can you|could you|help me(?: to)?|i (?:want|need)(?: you)? to)[ ,]+)*"
+		r"(?:fix|resolve|clear|clean\s*up|correct|repair|solve|sort\s*out)\b[^.:]{0,60}\b(?:lint(?:ing)?|linter|warnings?|errors?|issues?|problems?)\b"
 		r"(?!\s+(?:handler|step|task|event|gateway|flow|path|boundary|code))"
 		r"|\blint(?:ing)?\b[^.:]{0,40}\b(?:fix|resolve|clear|clean\s*up|correct|repair)",
 		re.I,
@@ -737,9 +739,12 @@ def _gap(kind: str, link: dict, message: str) -> dict:
 
 def lint_fix_requested(texts: list) -> bool:
 	"""True when the newest message that is not a yes or a no asks to fix lint findings."""
+	import re
+
 	from processa.ai_agent_memory.text_clean import strip_html
 
-	request = next((strip_html(text) for text in texts if text and not confirmation_reply(text)), "")
+	newest = next((text for text in texts if text and not confirmation_reply(text)), "")
+	request = "\n".join(strip_html(line) for line in re.split(r"\n|<br\s*/?>|</(?:p|li|div)>", newest))
 	return bool(_lint_fix_request().search(request))
 
 
