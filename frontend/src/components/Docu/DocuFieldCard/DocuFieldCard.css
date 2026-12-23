@@ -125,10 +125,6 @@
 	color: var(--fb-muted);
 	background: var(--control-bg);
 }
-.fb-table-open {
-	text-decoration: underline;
-	color: var(--fb-text);
-}
 .fb-table-toggle {
 	margin-left: 8px;
 	text-decoration: underline;
