@@ -1068,3 +1068,20 @@ def resolve_ir_lane_roles(ir: dict, roles: list[str]) -> list[dict]:
 			message = frappe._("Lane '{0}' is not a Role. Did you mean {1}?").format(name, ", ".join(matches))
 			problems.append(_problem(lane.get("id") or "", message, rule="lane-role"))
 	return problems
+
+
+def lint_only(texts: list) -> bool:
+	"""True when every sentence of the newest request asks to fix lint findings or is only manners."""
+	import re
+
+	from processa.ai_agent_memory.text_clean import strip_html
+
+	newest = next((text for text in texts if text and not confirmation_reply(text)), "")
+	request = "\n".join(strip_html(line) for line in re.split(r"\n|<br\s*/?>|</(?:p|li|div)>", newest))
+	sentences = re.split(
+		r"[.!?;\n]+|,?\s+(?:and|then|also)\s+(?=(?:also\s+)?(?:add|remove|delete|rename|move|connect|change|keep|create|update|set|replace|insert|fix)\b)",
+		request,
+		flags=re.I,
+	)
+	manners = r"(?:(?:please|pls|thanks|thank you|yes|ok|okay|hi|hello|next)\W*)*"
+	return all(_lint_fix_request().search(s) or re.fullmatch(manners, s.strip(), re.I) for s in sentences)
