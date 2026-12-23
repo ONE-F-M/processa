@@ -173,8 +173,12 @@ class TestAgentConfigLiveLink(FrappeTestCase):
 		self.assertEqual(result["updated"], [])
 
 	def test_write_back_requires_write_permission(self):
-		with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
-			update_agent_config_from_shape(TEST_CONFIG, {"aiSystemPrompt": "hacked"})
+		self.set_user("Guest")
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				update_agent_config_from_shape(TEST_CONFIG, {"aiSystemPrompt": "hacked"})
+		finally:
+			self.set_user("Administrator")
 
 
 class TestTheModalCanEditWhatTheAgentMayDo(FrappeTestCase):
