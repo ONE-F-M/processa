@@ -40,6 +40,7 @@ class TestACompletionNeedsTheSignatureTheMapFlags(FrappeTestCase):
 			self._complete(flagged, "required")
 
 		self.assertIn("needs your digital signature", str(caught.exception))
+		self.assertIn("reload the page if the signing window does not open", str(caught.exception))
 
 	def test_the_refusal_asks_bumblebee_about_this_user_and_this_task(self):
 		flagged = [{"action": "Confirm", "requireDigitalSignature": "true"}]
