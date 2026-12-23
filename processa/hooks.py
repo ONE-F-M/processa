@@ -149,7 +149,6 @@ doc_events = {
 		"before_workflow_action": _BPMN_GUARD,
 		"on_trash":               _BPMN_DELETE,
 		"onload":                 "processa.processa_engine.instances.cancellation.set_pending_cancellation_onload",
-		"before_validate":        "processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move.skip_mandatory_while_migrating",
 	},
 	# Creating a chat agent configuration kicks off the
 	# "AI Agent Creation Process" BPMN map via its conditional start event

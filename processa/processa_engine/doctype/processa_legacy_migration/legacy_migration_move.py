@@ -59,7 +59,6 @@ def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int, atte
 	One that cannot move gets Error Log row idx; a deadlock is retried up to DEADLOCK_ATTEMPTS times first.
 	Commits nothing: the batch job commits after each record, so a refused record's row is kept with it."""
 	frappe.db.savepoint("plm_record")
-	frappe.flags.processa_migrating_record = (old.context_doctype, old.context_docname)
 	try:
 		if old.name:
 			result = replay(ctx, old)
@@ -108,15 +107,7 @@ def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int, atte
 		frappe.db.rollback(save_point="plm_record")
 		log_error_row(ctx.plm.name, old, "Error", frappe.get_traceback(with_context=False), idx)
 		return False
-	finally:
-		frappe.flags.processa_migrating_record = None
 	return True
-
-
-def skip_mandatory_while_migrating(doc, method=None):
-	"""Saves of the record migrate_record is moving skip the required-field check, map script saves included."""
-	if frappe.flags.processa_migrating_record == (doc.doctype, doc.name):
-		doc.flags.ignore_mandatory = True
 
 
 def unstarted_record(doctype: str, docname: str) -> frappe._dict:
