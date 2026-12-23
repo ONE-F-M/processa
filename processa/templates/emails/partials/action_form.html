@@ -1,20 +1,24 @@
-{% autoescape true %}{% set submit_error %}<div submit-error><div class="err"><b>{{ _("Not saved.", lang=lang) }}</b> {{ _("Nothing changed in ERPNext. Try again.", lang=lang) }}</div></div>{% endset %}{% if is_amp %}<form method="post" action-xhr="{{ action_endpoint }}" on="submit-success:AMP.setState({ui: {done: true, result: event.response.message}})">
-  {% if error_above %}{{ submit_error }}{% endif %}
-  <div class="acts" [hidden]="!!(ui.armed || ui.open)">
+{% autoescape true %}{% set submit_error %}<div submit-error><div class="err"><b>{{ _("Not saved.", lang=lang) }}</b> <span [hidden]="!!ui.err">{{ _("Nothing changed in ERPNext. Try again.", lang=lang) }}</span><span hidden [hidden]="!ui.err" [text]="ui.err"></span></div></div>{% endset %}{#- Gmail's AMP form submission does not send the tapped submit button's name/value, so every token action is its own small form: the token rides in a hidden input and the submit button has no name or value. The tapped form shows its own Saving and error lines. -#}
+{% set form_on %}submit:AMP.setState({ui: {err: ''}});submit-success:AMP.setState({ui: {done: true, result: event.response.message}});submit-error:AMP.setState({ui: {err: event.response.message.error || ''}}){% endset %}{% if is_amp %}<div class="acts" [hidden]="!!(ui.armed || ui.open)">
     {% for a in actions | sort(attribute="primary", reverse=True) %}{% set cls = "btn " ~ (a.style or "ok") if a.primary else "btn outline" %}
     {% if a.sign %}<a class="{{ cls }}" href="{{ a.url }}" target="_blank">{{ a.label[lang] }}</a>
     {% elif a.reason %}<button type="button" class="{{ cls }}" on="tap:AMP.setState({ui: {open: '{{ a.key }}', armed: ''}})">{{ a.label[lang] }}</button>
     {% elif a.confirm %}<button type="button" class="{{ cls }}" on="tap:AMP.setState({ui: {armed: '{{ a.key }}'}})">{{ a.label[lang] }}</button>
-    {% else %}<button type="submit" name="token" value="{{ a.token }}" class="{{ cls }}">{{ a.label[lang] }}</button>
+    {% else %}<form method="post" action-xhr="{{ action_endpoint }}" on="{{ form_on }}">
+      {% if error_above %}{{ submit_error }}{% endif %}<input type="hidden" name="token" value="{{ a.token }}">
+      <button type="submit" class="{{ cls }}">{{ a.label[lang] }}</button>
+      <div submitting><div class="saving">{{ _("Saving...", lang=lang) }}</div></div>
+      {% if not error_above %}{{ submit_error }}{% endif %}
+    </form>
     {% endif %}{% endfor %}
   </div>
-  {% for a in actions if a.confirm and not a.sign and not a.reason %}{% set verb = a.label[lang][:1].lower() ~ a.label[lang][1:] if lang == "en" else a.label[lang] %}<div class="confirm" hidden [hidden]="ui.armed != '{{ a.key }}'">
-    <button type="submit" name="token" value="{{ a.token }}" class="btn {{ a.style or ('ok' if a.primary else '') }} go">{{ _("Tap again to {0}", lang=lang).format(verb) }}</button>
+  {% for a in actions if a.confirm and not a.sign and not a.reason %}{% set verb = a.label[lang][:1].lower() ~ a.label[lang][1:] if lang == "en" else a.label[lang] %}<form class="confirm" method="post" action-xhr="{{ action_endpoint }}" hidden [hidden]="ui.armed != '{{ a.key }}'" on="{{ form_on }}">
+    {% if error_above %}{{ submit_error }}{% endif %}<input type="hidden" name="token" value="{{ a.token }}">
+    <button type="submit" class="btn {{ a.style or ('ok' if a.primary else '') }} go">{{ _("Tap again to {0}", lang=lang).format(verb) }}</button>
     <button type="button" class="link" on="tap:AMP.setState({ui: {armed: ''}})">{{ _("Cancel", lang=lang) }}</button>
-  </div>{% endfor %}
-  <div submitting><div class="saving">{{ _("Saving...", lang=lang) }}</div></div>
-  {% if not error_above %}{{ submit_error }}{% endif %}
-</form>
+    <div submitting><div class="saving">{{ _("Saving...", lang=lang) }}</div></div>
+    {% if not error_above %}{{ submit_error }}{% endif %}
+  </form>{% endfor %}
 {% for a in actions if a.reason %}{% include "processa/templates/emails/partials/reason_form.html" %}{% endfor %}{% else %}<div class="acts">
   {% for a in actions | sort(attribute="primary", reverse=True) %}<a class="btn {{ (a.style or 'ok') if a.primary else 'outline' }}" href="{{ open_link }}" target="_blank">{{ a.label[lang] }}</a>
   {% endfor %}

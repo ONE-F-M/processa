@@ -55,7 +55,13 @@ class TestInstanceFilters(FrappeTestCase):
 		cls.bob = _user("bob@wi1818.test")
 		cls.role_holder = _user("roleholder@wi1818.test", roles=[ROLE])
 
-	def _instance(self, initiated_by: str, status: str = "Active", tasks: list = None):
+	def _instance(
+		self,
+		initiated_by: str,
+		status: str = "Active",
+		tasks: list | None = None,
+		process_model: str | None = None,
+	):
 		# No explicit cleanup: FrappeTestCase rolls the test's transaction back,
 		# and an extra delete would only add lock contention on tabBPMN Active
 		# Task, which the engine workers rewrite constantly on a live bench.
@@ -63,9 +69,12 @@ class TestInstanceFilters(FrappeTestCase):
 			"doctype": "BPMN Process Instance",
 			"status": status,
 			"initiated_by": initiated_by,
+			"process_model": process_model,
 			"active_tasks": tasks or [],
 		})
 		doc.flags.ignore_mandatory = True
+		# The model names below are not real BPMN Process Model records.
+		doc.flags.ignore_links = True
 		doc.insert(ignore_permissions=True, ignore_mandatory=True)
 		return doc.name
 
@@ -189,3 +198,39 @@ class TestInstanceFilters(FrappeTestCase):
 		self.assertIn(both, names)
 		self.assertNotIn(wrong_initiator, names)
 		self.assertNotIn(wrong_assignee, names)
+
+	# ── process_model (the editor's "View Process Instances") ────────────────
+
+	def test_process_model_returns_only_that_models_instances(self):
+		mine = self._instance(self.alice, process_model="WI-005171 Model - v2")
+		other_version = self._instance(self.alice, process_model="WI-005171 Model - v1")
+
+		names = self._names(filters={"process_model": "WI-005171 Model - v2"})
+
+		self.assertIn(mine, names)
+		self.assertNotIn(other_version, names)
+
+	def test_process_model_combines_with_status_and_search(self):
+		active = self._instance(self.alice, process_model="WI-005171 Model - v2")
+		completed = self._instance(self.alice, status="Completed", process_model="WI-005171 Model - v2")
+		other_model = self._instance(self.alice, process_model="WI-005171 Model - v1")
+
+		by_status = self._names(filters={"process_model": "WI-005171 Model - v2", "status": "Active"})
+		by_search = self._names(filters={"process_model": "WI-005171 Model - v2"}, search="wi1818")
+
+		self.assertEqual(by_status & {active, completed, other_model}, {active})
+		self.assertIn(active, by_search)
+		self.assertIn(completed, by_search)
+		self.assertNotIn(other_model, by_search)
+
+	def test_process_model_filter_keeps_read_permission(self):
+		"""The list goes through frappe.get_list, so a user with no read on the DocType sees nothing."""
+		self._instance(self.alice, process_model="WI-005171 Model - v2")
+
+		# Guest holds no role that reads BPMN Process Instance.
+		with self.set_user("Guest"):
+			self.assertRaises(
+				frappe.PermissionError,
+				list_process_instances,
+				filters={"process_model": "WI-005171 Model - v2"},
+			)

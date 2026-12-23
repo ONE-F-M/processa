@@ -30,6 +30,7 @@ const {
 	totalCommentCount,
 	triggerImport,
 	triggerImportConfig,
+	viewInstances,
 } = pc;
 </script>
 
@@ -49,6 +50,18 @@ const {
 				@click="toggleVersionHistory"
 			>
 				<Icon icon="lucide:history" class="w-4 h-4" />
+			</button>
+
+			<!-- Instances of the map on screen -->
+			<button
+				class="w-8 h-8 flex items-center justify-center rounded transition-colors hover:bg-gray-100 text-gray-600"
+				:class="{ 'opacity-40 cursor-not-allowed': !activeDiagramName }"
+				title="View Process Instances"
+				aria-label="View Process Instances"
+				:disabled="!activeDiagramName"
+				@click="viewInstances"
+			>
+				<Icon icon="lucide:layout-list" class="w-4 h-4" />
 			</button>
 
 			<!-- Comments Sidebar Toggle -->
@@ -346,6 +359,18 @@ const {
 				>
 					<Icon icon="lucide:history" class="w-4 h-4" />
 					Version history
+				</button>
+				<button
+					class="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+					:disabled="!activeDiagramName"
+					:class="{ 'opacity-40 cursor-not-allowed': !activeDiagramName }"
+					@click="
+						viewInstances();
+						showMobileMoreMenu = false;
+					"
+				>
+					<Icon icon="lucide:layout-list" class="w-4 h-4" />
+					View Process Instances
 				</button>
 				<div class="border-t border-gray-100 my-1"></div>
 				<button

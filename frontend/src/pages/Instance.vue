@@ -67,6 +67,14 @@
 					</button>
 				</div>
 
+				<InstancePausedAgentBanner
+					v-if="pausedAgents.length"
+					:instance-name="instanceId"
+					:agents="pausedAgents"
+					@changed="loadDetails"
+					@notice="controlNotice = $event"
+				/>
+
 				<!-- Result of a header control (retry, resume, suspend, cancel) that needs the user's attention -->
 				<div
 					v-if="controlNotice"
@@ -127,6 +135,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { useRoute } from "vue-router"
 import { Button, frappeRequest } from "frappe-ui"
 import { Icon } from "@iconify/vue"
+import { deskUrl } from "@/utils/deskUrl"
 
 
 import InstanceHeader from "@/components/Instances/InstanceHeader/InstanceHeader.vue"
@@ -135,6 +144,7 @@ import InstanceHistory from "@/components/Instances/InstanceHistory/InstanceHist
 import ElementInspector from "@/components/Instances/ElementInspector/ElementInspector.vue"
 import PendingActions from "@/components/Instances/PendingActions/PendingActions.vue"
 import OrchestratorProgress from "@/components/Instances/OrchestratorProgress/OrchestratorProgress.vue"
+import InstancePausedAgentBanner from "@/components/Instances/InstancePausedAgentBanner/InstancePausedAgentBanner.vue"
 
 const route = useRoute()
 const instanceId = computed(() => route.params.instance)
@@ -585,9 +595,11 @@ const waitingAiMap = computed(() => {
 // ── Suspended agents waiting for a human (Durable AI Agent HITL) ──
 const suspendedAiTasks = ref([])
 const waitingForHuman = computed(() => details.value?.waiting_for_human || "")
+// An agent paused on a sandbox run or a delegation sets no instance field, so an Active instance is always asked.
+const pausedAgents = computed(() => suspendedAiTasks.value.filter((s) => s.waits_on && s.waits_on !== "human"))
 
 async function loadSuspendedAiTasks() {
-	if (!waitingForHuman.value) {
+	if (!waitingForHuman.value && details.value?.status !== "Active") {
 		suspendedAiTasks.value = []
 		return
 	}
@@ -791,10 +803,10 @@ async function completeTask(task, detail) {
 	}
 
 	const doSig = () => {
-		if (needsSignature) {
-			if (window.confirm("Digital Signature Required\n\nBy clicking OK you authorize this action.")) {
-				doComplete()
-			}
+		const { context_doctype: doctype, context_docname: docname } = details.value || {}
+		if (needsSignature && doctype && docname) {
+			// Signing runs in the document's own form, where the signing popups live.
+			window.location.href = deskUrl(doctype, docname)
 		} else {
 			doComplete()
 		}

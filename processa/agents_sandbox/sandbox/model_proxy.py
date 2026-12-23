@@ -1,6 +1,6 @@
 """A live model for the sandbox, through Processa: the sandbox site sends one model call, Processa makes it with a key that never leaves
-Processa, and the answer goes back. The model is the one the agent names, if its AI Model is marked Allow In Sandbox; a call that names none
-uses the staging config's sandbox_model_proxy_model, and with neither nothing is made. Each call needs the signed session of a running sandbox Job. Limits: calls per session, tokens per call, tokens per day, size of the request."""
+Processa, and the answer goes back. It exists only when staging config names a proxy model (sandbox_model_proxy_model), and each call
+needs the signed session of a running sandbox Job. Limits: calls per session, tokens per call, tokens per day, size of the request."""
 
 import asyncio
 import dataclasses
@@ -32,12 +32,9 @@ def _spend(key: str, amount: int, ceiling: int, window: int, what: str) -> None:
 
 def check(session, body: dict) -> dict:
 	"""The validated request, or ProxyRefused. Counts one call against the session."""
-	asked = str(body.get("model") or "").strip()
-	model = asked or frappe.conf.get("sandbox_model_proxy_model")
+	model = frappe.conf.get("sandbox_model_proxy_model")
 	if not model:
 		raise ProxyRefused("No live model is set up for the sandbox.")
-	if asked and not frappe.db.get_value("AI Model", asked, "allow_in_sandbox"):
-		raise ProxyRefused("That model is not allowed in the sandbox.")
 	system, transcript, tools = body.get("system"), body.get("transcript"), body.get("tools") or []
 	if not isinstance(system, str) or not isinstance(transcript, list) or not transcript or not isinstance(tools, list):
 		raise ProxyRefused("The request needs system text, a transcript and a tool list.")
@@ -55,15 +52,14 @@ def check(session, body: dict) -> dict:
 def _adapter(model: str):
 	from processa.processa_engine.agent_runtime import llm_factory
 
-	row = frappe.db.get_value("AI Model", model, ["provider", "enable_model", "model_api_name"], as_dict=True)
+	row = frappe.db.get_value("AI Model", model, ["provider", "enable_model"], as_dict=True)
 	if not row or not row.enable_model:
 		raise ProxyRefused("The sandbox model is missing or switched off.")
 	kind = llm_factory.adapter_for_provider(row.provider)
 	key = llm_factory.model_api_key(model)
 	if not kind or not key:
 		raise ProxyRefused("The sandbox model has no provider adapter or no key.")
-	# The provider is asked for the model's API name, as the engine does; the record's own name is only a label.
-	return llm_factory.get_llm_adapter(kind, row.model_api_name or model, key)
+	return llm_factory.get_llm_adapter(kind, model, key)
 
 
 def step(session, body: dict) -> dict:

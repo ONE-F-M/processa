@@ -36,6 +36,8 @@ All in `processa/api/email_actions.py`:
 
 Gmail's AMP requests carry no Frappe session; the signed token is the only trust anchor.
 
+Every tap `handle_amp_action` refuses (missing, invalid, expired or wrong-type token, a validation error, a permission error) writes an Error Log titled `AMP action refused: <reason>` with the user, instance, task and action; the token itself is never logged. Refusals without a valid signature are logged at most once per reason a minute, because the endpoint is open to guests. A crash is still logged as `AMP action callback failed`, and "Someone has already acted on this task" is a normal answer, not logged. The email shows the server's `message.error` on a failed tap, and keeps its fixed text when no reply comes back.
+
 CORS has two halves:
 
 - **Preflight (OPTIONS).** Frappe answers every OPTIONS request itself before it reaches an endpoint, so the OPTIONS branches in `email_actions.py` never run. For `handle_amp_action`, `processa/templates/deployment/amp_cors_nginx.conf` answers the preflight at nginx instead; it must be included in the site's nginx config. It reflects the request's `Origin`, whatever it is.
