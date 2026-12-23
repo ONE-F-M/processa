@@ -92,14 +92,20 @@ class TestProsAllyGeneratorExample(FrappeTestCase):
 		self.assertIn('"name": "Low",     "default": true', text)
 
 	def test_the_rework_rule_on_each_stage_prompt_agrees_with_the_skill(self):
-		rule = "=== ARROW LABELS ===\nLabel only gateway outcomes and rework loops. An arrow between two steps has no name.\n"
+		rule = (
+			"=== ARROW LABELS ===\nLabel only gateway outcomes and rework loops. An arrow between two steps has no name.\n"
+			'      "name": "Only on a gateway outcome or a rework loop; leave every other arrow unnamed",\n'
+		)
 		rows = {sub: self._sub_prompt(sub, rule) for sub in patch.STAGE_EDITS}
 		for sub, edits in patch.STAGE_EDITS.items():
 			patch._edit_sub_prompt(TEST_CONFIG, sub, edits)
 		for row in rows.values():
-			self.assertIn(patch.REWORK_RULE_NEW, self._text(row))
-			self.assertNotIn(patch.REWORK_RULE_OLD, self._text(row))
-			self.assertIn("An arrow between two steps has no name.", self._text(row))
+			text = self._text(row)
+			self.assertIn(patch.REWORK_RULE_NEW, text)
+			self.assertNotIn(patch.REWORK_RULE_OLD, text)
+			self.assertIn(f'"name": "{patch.SCHEMA_NAME_NEW}",', text)
+			self.assertNotIn(patch.SCHEMA_NAME_OLD, text)
+			self.assertIn("An arrow between two steps has no name.", text)
 
 	def test_a_prompt_edited_by_hand_is_left_alone(self):
 		text = 'Custom prompt\n    { "from": "start", "to": "task_fill" },\n'

@@ -1,8 +1,8 @@
 """ProsAlly's generate and modify stages label a sequence flow only when the label carries meaning.
 
 Adds a flow-labelling section to the node types and flow rules skill that both stages append, drops the
-names from the plain flows in the generator's worked IR example, and makes an "ARROW LABELS" rule on a
-stage prompt agree with the skill on rework loops. Idempotent: text that is already changed, or that is
+names from the plain flows in the generator's worked IR example, and makes the "ARROW LABELS" rule and the
+IR schema's flow "name" line on a stage prompt agree with the skill on rework loops. Idempotent: text that is already changed, or that is
 not there in the expected form, is left alone.
 """
 
@@ -49,9 +49,20 @@ REWORK_RULE_NEW = (
 	"back; the arrow returning into the joining gateway has no name."
 )
 
+# The same rule as the IR schema's description of a flow "name".
+SCHEMA_NAME_OLD = "Only on a gateway outcome or a rework loop; leave every other arrow unnamed"
+SCHEMA_NAME_NEW = (
+	"Only on a gateway outcome, including the branch that sends work back in a rework loop; "
+	"leave every other arrow unnamed"
+)
+
 STAGE_EDITS = {
-	"process_generator": ((EXAMPLE_LABELLED, EXAMPLE_UNLABELLED), (REWORK_RULE_OLD, REWORK_RULE_NEW)),
-	"modifier": ((REWORK_RULE_OLD, REWORK_RULE_NEW),),
+	"process_generator": (
+		(EXAMPLE_LABELLED, EXAMPLE_UNLABELLED),
+		(REWORK_RULE_OLD, REWORK_RULE_NEW),
+		(SCHEMA_NAME_OLD, SCHEMA_NAME_NEW),
+	),
+	"modifier": ((REWORK_RULE_OLD, REWORK_RULE_NEW), (SCHEMA_NAME_OLD, SCHEMA_NAME_NEW)),
 }
 
 
