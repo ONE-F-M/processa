@@ -34,8 +34,6 @@ SHAPES = ("ba", "staging")
 PROSALLY = "processa.ai_agent_registry.definitions.prosally"
 HELPERS = f"{PROSALLY}.helpers"
 PROMPTS = f"{PROSALLY}.tools_prompts"
-PROPERTIES = f"{PROSALLY}.tools_properties"
-PIPELINE = f"{PROSALLY}.tools_pipeline"
 OBSERVABILITY = "processa.ai_agent_observability.observability"
 TOOL = "ProsAlly - Tool Generate Process"
 
@@ -157,7 +155,6 @@ def run_generate(shape, should_cut=lambda user: False, text="Model a leave reque
 		*patch_libraries("auto_fix_ir", ran.auto_fix_ir),
 		*patch_libraries("ensure_default_lanes", mock.Mock(return_value=True)),
 		*patch_libraries("extract_process_name", mock.Mock(return_value="Leave")),
-		mock.patch(f"{PROSALLY}.validators.validate_bpmn_xml", return_value={"valid": True}),
 		*patch_libraries("validate_bpmn_xml", mock.Mock(return_value={"valid": True})),
 		mock.patch(f"{OBSERVABILITY}.current_sub_call", return_value={"run": "RUN-1", "tool": TOOL}),
 		mock.patch(f"{OBSERVABILITY}.record_ai_step", ran.record_step),

@@ -27,7 +27,11 @@ from processa.processa_engine.agent_runtime.llm_types import (
 from processa.ai_agent_conversations.loop_compaction import compact_transcript, has_turns_to_compact
 from processa.ai_agent_observability.observability import SUB_CALL_TURN_FLAG, tool_call_status, clear_tool_artifacts
 from processa.ai_agent_skills.tools.shape_tools import PAUSE_HELD_FLAG, BudgetExceeded, ToolDeferred
-from processa.processa_engine.agent_runtime.turn_signal import publish_progress
+from processa.processa_engine.agent_runtime.turn_signal import (
+	publish_progress,
+	publish_reasoning,
+	publish_tool_event,
+)
 from processa.processa_engine.agent_runtime.turn_state import TURN_ANSWERED_FLAG
 from processa.ai_agent_guardrails.tool_policy import PolicyViolation
 
@@ -398,6 +402,7 @@ async def _run_turns(
 		_model_ms = int((time.perf_counter() - _turn_t0) * 1000)
 		turns_used += 1
 		last_prompt_tokens = step.prompt_tokens
+		publish_reasoning(getattr(step, "thinking", None))
 
 		if not step.tool_calls:
 			trace.append(
@@ -501,6 +506,9 @@ async def _run_turns(
 					)
 					continue
 				_fire_tool_event(on_tool_event, "start", call.name)
+				publish_tool_event("start", call.id, call.name)
+				_tool_t0 = time.perf_counter()
+				result = ""
 				publish_progress(frappe._("Running {0}").format(call.name.replace("_", " ")), turns_used, max_turns)
 				try:
 					try:
@@ -525,6 +533,9 @@ async def _run_turns(
 						result = f"Error calling {call.name}: {exc}"
 				finally:
 					_fire_tool_event(on_tool_event, "end", call.name)
+					publish_tool_event(
+						"end", call.id, call.name, result, int((time.perf_counter() - _tool_t0) * 1000)
+					)
 
 			turn_record.tool_calls.append(
 				ToolCallRecord(name=call.name, arguments=call.arguments, result=result)

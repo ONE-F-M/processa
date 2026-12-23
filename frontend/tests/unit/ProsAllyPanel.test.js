@@ -25,18 +25,23 @@ function mountLogic() {
 		"computed",
 		"window",
 		"defineExpose",
-		`${body}\nreturn { confirmedAction, turnContext, onChoice };`,
+		"useResumedConversation",
+		"provide",
+		"useProsAllyCards",
+		"CARD_HOST",
+		"useProsAllyThreads",
+		`${body}\nreturn { confirmedAction, turnContext, onChoice, onTurnSent, onTurnComplete, answering };`,
 	)
 	const ref = (value) => ({ value })
 	const computed = (fn) => ({ get value() { return fn() } })
-	const logic = factory(ref, computed, {}, () => {})
-	// the <template> wires these two events to the same reset
-	const clearOn = (event) => new RegExp(`@${event}="confirmedAction = ''"`).test(panel)
-	return { ...logic, clearOn }
+	const resumed = () => ({ conversation: ref(""), ready: ref(true) })
+	const threads = () => ({ threads: ref([]), loading: ref(false), error: ref(""), hasMore: ref(false), reload() {}, loadMore() {} })
+	const logic = factory(ref, computed, {}, () => {}, resumed, () => {}, () => ({ host: {} }), Symbol("host"), threads)
+	return logic
 }
 
 test("ProsAllyPanel clears confirmed_action when the turn that carried it is sent", () => {
-	assert.match(panel, /@turn-sent="confirmedAction = ''"/)
+	assert.match(panel, /@turn-sent="onTurnSent"/)
 	// AgentChatPanel emits it after copying props.context, before streaming.
 	const send = chat.slice(chat.indexOf("async function send("))
 	const copied = send.indexOf("let turnContext = { ...props.context")
@@ -58,11 +63,10 @@ test("after the confirmed send, a typed question goes without confirmed_action",
 	const m = mountLogic()
 	m.onChoice({ option: "Yes, proceed", actionIntent: "GENERATE_NEW" })
 	assert.equal(m.turnContext.value.confirmed_action, "GENERATE_NEW")
-	// turn-sent fires once the context has been copied; its template handler
-	// is the inline `confirmedAction = ''`, applied here as Vue would.
-	assert.ok(m.clearOn("turn-sent"))
-	m.confirmedAction.value = ""
+	// turn-sent fires once the context has been copied; the panel's handler clears it.
+	m.onTurnSent()
 	assert.equal(m.turnContext.value.confirmed_action, "")
+	assert.equal(m.answering.value, true)
 })
 
 test("a dismissive option never stages a confirmation", () => {
@@ -72,7 +76,14 @@ test("a dismissive option never stages a confirmation", () => {
 })
 
 test("a failed or timed-out turn also emits turn-complete, so the next request is clean", () => {
-	assert.match(panel, /@turn-complete="confirmedAction = ''"/)
+	assert.match(panel, /@turn-complete="onTurnComplete"/)
+	const m = mountLogic()
+	m.onChoice({ option: "Yes, proceed", actionIntent: "GENERATE_NEW" })
+	m.onTurnSent()
+	m.onChoice({ option: "Yes, proceed", actionIntent: "GENERATE_NEW" })
+	m.onTurnComplete()
+	assert.equal(m.turnContext.value.confirmed_action, "")
+	assert.equal(m.answering.value, false)
 	const onError = chat.slice(chat.indexOf("onError: (msg) => {"), chat.indexOf("onDone: () => {"))
 	assert.match(onError, /sent\.failed = true/)
 	assert.match(onError, /emit\("turn-complete"\)/)

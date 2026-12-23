@@ -227,11 +227,11 @@ class TestTimerStartSweep(FrappeTestCase):
 		self.assertEqual(len(instances), 1)
 		self.assertEqual(instances[0]["status"], "Active")
 		self.assertEqual(self._marker(model), now)
-		self.assertEqual(TIMER_START_JOB_TIMEOUT, 4000)
+		self.assertEqual(TIMER_START_JOB_TIMEOUT, 7000)
 		enqueue.assert_called_once_with(
 			"processa.processa_engine.timers.run_timer_start",
 			queue="long",
-			timeout=4000,
+			timeout=7000,
 			enqueue_after_commit=True,
 			job_id=f"bpmn-timer-start-{instances[0]['name']}",
 			deduplicate=True,
@@ -327,6 +327,46 @@ class TestTimerStartSweep(FrappeTestCase):
 		self.assertEqual(len(self._instances(model.name)), 0)
 
 		self._sweep_at(datetime(2026, 10, 27, 11, 0, 20))
+		self.assertEqual(len(self._instances(model.name)), 1)
+
+	def _set_deployed_at(self, model, value):
+		frappe.db.set_value("BPMN Process Model", model.name, "deployed_at", value, update_modified=False)
+
+	def test_timer_that_never_started_catches_up_after_a_late_check(self):
+		model = self._deploy("15 0 * * *")
+		self._set_deployed_at(model, "2026-10-26 08:47:00")
+
+		self._sweep_at(datetime(2026, 10, 27, 2, 19, 0))
+
+		self.assertEqual(len(self._instances(model.name)), 1)
+		self.assertEqual(self._marker(model), datetime(2026, 10, 27, 2, 19, 0))
+
+	def test_timer_that_never_started_catches_up_once_for_a_scheduled_time(self):
+		model = self._deploy("15 0 * * *")
+		self._set_deployed_at(model, "2026-10-26 08:47:00")
+
+		self._sweep_at(datetime(2026, 10, 27, 2, 19, 0))
+		self._sweep_at(datetime(2026, 10, 27, 2, 20, 0))
+		self._sweep_at(datetime(2026, 10, 27, 2, 45, 0))
+
+		self.assertEqual(len(self._instances(model.name)), 1)
+
+	def test_timer_that_never_started_skips_a_time_before_its_deploy(self):
+		model = self._deploy("15 0 * * *")
+		self._set_deployed_at(model, "2026-10-27 01:00:00")
+
+		self._sweep_at(datetime(2026, 10, 27, 2, 19, 0))
+
+		self.assertEqual(len(self._instances(model.name)), 0)
+
+	def test_timer_that_never_started_and_has_no_deploy_time_waits_for_its_own_minute(self):
+		model = self._deploy("15 0 * * *")
+		self._set_deployed_at(model, None)
+
+		self._sweep_at(datetime(2026, 10, 27, 2, 19, 0))
+		self.assertEqual(len(self._instances(model.name)), 0)
+
+		self._sweep_at(datetime(2026, 10, 28, 0, 15, 30))
 		self.assertEqual(len(self._instances(model.name)), 1)
 
 	def test_inactive_model_does_not_catch_up(self):

@@ -2,28 +2,17 @@
 and the fields of the DocTypes a turn is about."""
 
 import ast
-import re
 import xml.etree.ElementTree as ET
 
 import frappe
-from frappe.model import child_table_fields, default_fields, optional_fields
 
 from processa.ai_agent_security.code_checks.script_validator import runs_code_on_import
 
-CODE_FENCE = re.compile(r"```[a-zA-Z]*\s*\n(.*?)```", re.DOTALL)
-TRACEBACK = "Traceback (most recent call last)"
 ERROR_CHARS = 3000
 LIBRARY_CODE_CHARS = 3000
-ENGINE_ERROR_TITLE = 'BPMN ScriptTask: "{}" execution failed'
 CHECK_ERROR_TITLE = 'Logix check: "{}" failed'
 BPMN_NS = "{http://www.omg.org/spec/BPMN/20100524/MODEL}"
 SERVER_SCRIPT_ATTR = "{http://spiffworkflow.org/bpmn/schema/1.0/core}serverScript"
-MAX_DOCTYPES = 3
-# "the Employee DocType", "Leave Application records": a name followed by a word that marks it as a DocType.
-NAMED_DOCTYPE = re.compile(r"((?:[A-Z][\w-]*\s+){0,3}[A-Z][\w-]*)\s+((?i:doctype|record|records|form))\b")
-# "this Medical Appointment", "each Leave Application": a capitalised name after a word that points at records.
-REFERRED_DOCTYPE = re.compile(r"\b(this|the|each|every|an?|for)\s+((?:[A-Z][\w-]*\s+){0,3}[A-Z][\w-]*)")
-STANDARD_FIELDS = frozenset(default_fields + child_table_fields + optional_fields)
 
 
 def step_functions(process_model: str | None, current_script: str = "") -> list[dict]:
@@ -132,23 +121,3 @@ def step_function_text(steps: list[dict]) -> str:
 	for step in steps:
 		lines.append(f"- step {step['step']} (script {step['script']}): {', '.join(step['functions'])}")
 	return "\n".join(lines)
-
-
-def _field_names(node) -> list[str]:
-	"""Field names in a literal fields list, field name, filters dict or filters list."""
-	if isinstance(node, ast.Constant) and isinstance(node.value, str):
-		return [node.value]
-	if isinstance(node, ast.Dict):
-		return [k.value for k in node.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)]
-	if isinstance(node, (ast.List, ast.Tuple)):
-		names = []
-		for item in node.elts:
-			if not isinstance(item, (ast.List, ast.Tuple)):
-				names.extend(_field_names(item))
-				continue
-			# A filter row is [field, op, value] or [doctype, field, op, value].
-			entry = item.elts[1 if len(item.elts) == 4 else 0] if item.elts else None
-			if isinstance(entry, ast.Constant) and isinstance(entry.value, str):
-				names.append(entry.value)
-		return names
-	return []

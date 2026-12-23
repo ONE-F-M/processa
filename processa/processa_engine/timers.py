@@ -16,10 +16,10 @@ from processa.processa_engine.runtime.failures import record_runtime_failure
 
 # Timer Start Events
 
-TIMER_START_JOB_TIMEOUT = 4000
+TIMER_START_JOB_TIMEOUT = 7000
 
 
-def timer_start_is_due(expression: str, now, last_started_at=None) -> bool:
+def timer_start_is_due(expression: str, now, last_started_at=None, deployed_at=None) -> bool:
 	"""Whether a Timer Start Event's cycle has come due since it last started a run.
 
 	The timeCycle is a cron expression or an ISO 8601 repeating interval; anything else raises.
@@ -29,7 +29,10 @@ def timer_start_is_due(expression: str, now, last_started_at=None) -> bool:
 		return False
 
 	if last_started_at is None:
-		return slot == now.replace(second=0, microsecond=0)
+		if slot == now.replace(second=0, microsecond=0):
+			return True
+		# A map that has never started catches up on a cycle that came due after it was deployed.
+		return deployed_at is not None and slot > get_datetime(deployed_at)
 
 	return slot > get_datetime(last_started_at)
 
@@ -113,16 +116,17 @@ def process_timer_start_events():
 		return
 
 	parent_names = list({cfg.parent for cfg in timer_configs_raw})
-	active_models = set(
-		frappe.get_all(
+	active_models = {
+		model.name: model.deployed_at
+		for model in frappe.get_all(
 			"BPMN Process Model",
 			filters={
 				"name": ["in", parent_names],
 				"is_active": 1,
 			},
-			pluck="name",
+			fields=["name", "deployed_at"],
 		)
-	)
+	}
 
 	timer_configs = [
 		{
@@ -131,6 +135,7 @@ def process_timer_start_events():
 			"cron_expression": cfg.cron_expression,
 			"bpmn_element_id": cfg.bpmn_element_id,
 			"last_started_at": cfg.last_started_at,
+			"deployed_at": active_models[cfg.parent],
 		}
 		for cfg in timer_configs_raw
 		if cfg.parent in active_models
@@ -138,7 +143,9 @@ def process_timer_start_events():
 
 	for cfg in timer_configs:
 		try:
-			if not timer_start_is_due(cfg["cron_expression"], now, cfg["last_started_at"]):
+			if not timer_start_is_due(
+				cfg["cron_expression"], now, cfg["last_started_at"], cfg["deployed_at"]
+			):
 				continue
 
 			# Skip when an Active instance of this model started in the last 2 minutes.

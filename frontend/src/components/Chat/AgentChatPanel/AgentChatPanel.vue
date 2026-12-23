@@ -62,6 +62,7 @@
 						</button>
 					</div>
 				</div>
+				<WorkBlock v-else-if="item.kind === 'work'" :block="item.block" @toggle="item.block.collapsed = !item.block.collapsed" />
 				<!-- registered card -->
 				<component
 					:is="cards[item.name]"
@@ -239,8 +240,12 @@ import { streamAgentTurn } from "@/utils/aguiClient";
 import { chatDraftKey, useChatDraft } from "@/composables/useChatDraft";
 import ProposedFieldsTray from "../ProposedFieldsTray/ProposedFieldsTray.vue";
 import ResponseFeedback from "../ResponseFeedback/ResponseFeedback.vue";
+import WorkBlock from "../WorkBlock/WorkBlock.vue";
+import { useCardStates } from "@/composables/useCardStates";
+import { useWorkBlocks } from "@/composables/useWorkBlocks";
 import "./AgentChatPanel.css";
 import { adoptPersistedName } from "@/utils/adoptPersistedName";
+import { withoutEchoedPrompt } from "@/utils/choiceEcho";
 import { progressLineFor } from "@/utils/progressLineFor";
 import { formatTime, restoredItems, showsTime, stampNow } from "@/utils/showsTime";
 
@@ -344,6 +349,8 @@ const conversationTitle = ref("");
 const modeChip = ref("");
 const errorOpen = ref(false);
 const errorMessage = ref("");
+const work = useWorkBlocks({ items, conversationName, busy, status, errorMessage, agentId: props.agentId, scrollDown });
+useCardStates({ items });
 const log = ref(null);
 const input = ref(null);
 const rootEl = ref(null);
@@ -380,7 +387,7 @@ const WORKSPACE_EVENTS = new Set([
 // they carry no message of their own, so drawing them as a card puts
 // plumbing in the transcript. Hosts still receive them through agent-event.
 const HOST_ONLY_EVENTS = new Set([
-	"onefm.created_config",
+	"onefm.created_config", "onefm.reasoning",
 ]);
 
 // Each card's PRIMARY action — the one that needs a host-side target.
@@ -388,7 +395,7 @@ const HOST_ONLY_EVENTS = new Set([
 const PRIMARY_ACTIONS = {
 	"onefm.script_diff": "apply-script",
 	"onefm.bpmn_preview": "apply-diagram",
-	"onefm.doctype_schema": "apply-schema",
+	"onefm.doctype_schema": "apply-schema", "onefm.field_changes": "apply-field-changes",
 	"onefm.proposed_update": "apply-fields",
 	"onefm.proposed_config": "confirm-create",
 	"onefm.test_cases": "run-test",
@@ -518,9 +525,7 @@ onMounted(async () => {
 			// A full page means there is probably another behind it. One short
 			// of the page is the end, and the control never appears.
 			hasOlder.value = history.length >= HISTORY_PAGE;
-			// A resumed conversation opens where the user left off — at the
-			// newest message. Without this it opened at the very first line of
-			// a months-old transcript and looked stuck (reported 2026-08-16).
+			// A resumed conversation opens at its newest message.
 			scrollDown();
 			// One call for the whole transcript, not one per bubble: a resumed
 			// conversation redraws thirty replies at once, and a rating the user
@@ -688,6 +693,7 @@ async function send(text, extraContext = null, reuseId = null) {
 }
 
 function handleEvent(event) {
+	work.onStreamEvent(event);
 	const type = (event.type || "").toUpperCase();
 	if (type === "RUN_STARTED") {
 		if (event.threadId || event.thread_id) {
@@ -772,13 +778,7 @@ function handleCustom(name, value) {
 	} else if (name === "onefm.mode_transition") {
 		modeChip.value = value.new_mode || "";
 	} else if (name === "onefm.choice") {
-		// The translator copies the reply text into the card's prompt; when the
-		// same text already streamed as the preceding bubble, showing it twice
-		// reads as a broken duplicate — keep only the buttons in that case.
-		const last = items.value[items.value.length - 1];
-		if (last && last.kind === "agent" && (value.prompt || "").trim() === (last.text || "").trim()) {
-			value = { ...value, prompt: "" };
-		}
+		value = withoutEchoedPrompt(items.value, value);
 		items.value.push({ kind: "choice", value, answered: "", ts: stampNow() });
 	} else if (name === "onefm.message_persisted") {
 		adoptPersistedName(items.value, value);
@@ -858,13 +858,9 @@ async function retrySend(item) {
 	await send(item.text, item.retryContext || null, item.clientMessageId || null);
 }
 
-const APPLY_ACTIONS = ["apply-script", "apply-diagram", "apply-schema"];
+const APPLY_ACTIONS = ["apply-script", "apply-diagram", "apply-schema", "apply-field-changes"];
 function onCardAction(item, action, payload) {
-	// "quick-send" is the card asking to say something on the user's behalf —
-	// LuCrusher's Select / Approve / next-step buttons are all shorthand for a
-	// sentence the user would otherwise type. The panel answers it
-	// itself: no host can apply a sentence, and the card must NOT retire —
-	// lumina.js left its panels intact and clickable after every send.
+	// "quick-send" is a card speaking for the user: the panel sends the sentence itself and the card stays live.
 	if (action === "quick-send") {
 		send((payload && payload.message) || "");
 		return;
@@ -877,7 +873,7 @@ function onCardAction(item, action, payload) {
 	if (APPLY_ACTIONS.includes(action)) item.pendingAction = action;
 	else if (!(payload && payload.partial)) item.doneAction = action;
 	emit("card-action", {
-		name: item.name,
+		name: item.name, item, push: (entry) => items.value.push(entry),
 		action,
 		value: item.value,
 		payload,
@@ -983,7 +979,7 @@ defineExpose({ send, conversationName });
    the DOM, invisible on screen (diagnosed live, 2026-08-08). Vue applies
    this scope to child component roots, so cards are covered. */
 .acp-log > * { flex-shrink: 0; }
-.acp-msg { max-width: 90%; border-radius: 10px; padding: 8px 12px; }
+.acp-msg { max-width: 90%; border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; }
 /* Timestamp caption; negative margin closes the log's 10px gap
    so the time hugs the entry it belongs to */
 .acp-time { align-self: flex-start; margin: -7px 2px 0; color: var(--ig5); font-size: 10.5px; }

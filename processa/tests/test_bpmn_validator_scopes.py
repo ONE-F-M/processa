@@ -3,7 +3,9 @@
 
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_registry.definitions.prosally.validators import validate_bpmn_xml
+from processa.tests.library import library
+
+validate_bpmn_xml = library("prosally_lib_map_xml.py").validate_bpmn_xml
 
 HEAD = (
 	'<?xml version="1.0" encoding="UTF-8"?>'

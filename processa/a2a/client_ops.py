@@ -205,6 +205,7 @@ def delegate_to_local_agent(params: dict, ctx: dict) -> dict | None:
 				"a2a_task": a2a_task.name,
 				"state": "completed",
 				"text": text + delegation.limit_note(a2a_task.name),
+				**{key: payload[key] for key in ("agent", "step", "proposals") if key in payload},
 			}
 		return {"a2a_task": a2a_task.name, "state": a2a_task.state, "error": a2a_task.error_message or ""}
 

@@ -276,7 +276,9 @@ def _tag_turn_run(conversation: str, turn_started) -> None:
 
 # ── History loading ────────────────────────────────────────────────────────────
 
-def load_history(conversation_name: str, limit: int = 30, before: str = None) -> list[dict]:
+def load_history(
+	conversation_name: str, limit: int = 30, before: str = None, chain: list | None = None
+) -> list[dict]:
 	"""
 	Return the last *limit* User/Bot messages as a list of
 	{"role": "user"|"assistant", "content": "...", "message": "<row name>",
@@ -306,7 +308,7 @@ def load_history(conversation_name: str, limit: int = 30, before: str = None) ->
 		return []
 
 	filters = {
-		"conversation": conversation_name,
+		"conversation": ["in", chain] if chain else conversation_name,
 		"message_type": ["in", ["User", "Bot"]],
 	}
 	if before:

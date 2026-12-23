@@ -65,17 +65,12 @@ class TestOwnershipDecidesTheDestination(FrappeTestCase):
                 continue
             self.assertFalse(source.owned_in_source(dt), f"{dt} belongs to an app we do not control")
 
-    def test_a_doctype_created_through_the_ui_has_no_source_to_edit(self):
-        """custom=1 lives in the database; there is no JSON to write into.
-
-        The flag is flipped on a real DocType rather than creating one: making a
-        DocType is DDL, which commits, so a fixture could not be rolled back.
-        """
+    def test_a_doctype_built_on_the_site_is_ours_when_its_module_is(self):
         if not frappe.db.exists("DocType", OURS):
             self.skipTest(f"{OURS} is not installed")
         frappe.db.set_value("DocType", OURS, "custom", 1, update_modified=False)
         self.addCleanup(frappe.db.set_value, "DocType", OURS, "custom", 0, update_modified=False)
-        self.assertFalse(source.owned_in_source(OURS))
+        self.assertTrue(source.owned_in_source(OURS))
 
     def test_the_path_is_where_frappe_lays_the_doctype_out(self):
         if not frappe.db.exists("DocType", OURS):
@@ -373,6 +368,15 @@ class TestCreatingSourceForADoctypeTheRepoLacks(FrappeTestCase):
             self.assertNotIn("property_setter", path)
             self.assertNotIn("custom_field", path)
             self.assertNotIn("patches", path)
+
+    def test_a_site_built_doctype_is_written_as_a_standard_one(self):
+        frappe.db.set_value("DocType", OURS, "custom", 1, update_modified=False)
+        self.addCleanup(frappe.db.set_value, "DocType", OURS, "custom", 0, update_modified=False)
+        files, build, _paths, routing = _customization_pr_files("processa", [OURS], "Map", "abc123")
+        doc = json.loads(build(lambda path: None)[source.source_json_path(OURS)])
+        self.assertEqual((routing["owned"], files), ([OURS], {}))
+        self.assertNotIn("custom", doc)
+        self.assertTrue(doc["fields"])
 
 
 def _row(name):
@@ -683,9 +687,91 @@ class TestTheSyncKeepsItsPromises(FrappeTestCase):
             self.skipTest("Project has no custom_project_manager_user on this site")
         self.assertIn("custom_project_manager_user", pr._fetch_sources(["Subcontract Staff Request"])["Project"])
 
-        on_production = {"Project": {"custom_fields": {"Project-custom_project_manager_user": {}}}}
+        on_production = {dt: {"exists": True} for dt in pr._child_tables(["Subcontract Staff Request"])}
+        on_production["Project"] = {"custom_fields": {"Project-custom_project_manager_user": {}}}
         with patch.object(pr, "_call_production_api", return_value={}):
             self.assertIn("Project", pr._with_fetch_sources(["Subcontract Staff Request"]))
+        ours = {dt for dt in on_production if source.owned_in_source(dt)}
         with patch.object(pr, "_call_production_api", return_value=on_production), \
                 patch.object(pr, "_fetch_sources", return_value={"Project": {"custom_project_manager_user"}}):
-            self.assertEqual(pr._with_fetch_sources(["Subcontract Staff Request"]), ["Subcontract Staff Request"])
+            self.assertEqual(
+                pr._with_fetch_sources(["Subcontract Staff Request"]), sorted({"Subcontract Staff Request"} | ours)
+            )
+
+    def test_a_child_table_production_lacks_is_brought_along(self):
+        from unittest.mock import patch
+
+        from processa.api import production_review as pr
+
+        self.assertEqual(pr._child_tables(["Role Profile", "Not A DocType"]), {"Has Role"})
+        for exists, expected in ((False, ["Has Role", "Role Profile"]), (True, ["Role Profile"])):
+            with patch.object(pr, "_call_production_api", return_value={"Has Role": {"exists": exists}}):
+                self.assertEqual(pr._with_fetch_sources(["Role Profile"]), expected)
+
+    def test_a_doctype_no_app_of_ours_can_create_stops_the_sync(self):
+        from processa.api.production_review import _refuse_uncreatable_doctypes
+
+        change = {"object_type": "DocType", "doctype": THEIRS, "destination": ""}
+        with self.assertRaisesRegex(frappe.ValidationError, THEIRS):
+            _refuse_uncreatable_doctypes([change])
+        _refuse_uncreatable_doctypes([dict(change, destination="one_fm/x.json")])
+
+
+class TestPermissionRulesInOurOwnJson(FrappeTestCase):
+    """A rule changed on BA lands in the DocType's own JSON; the file's other rules stay."""
+
+    def setUp(self):
+        if not frappe.db.exists("DocType", OURS):
+            self.skipTest(f"{OURS} is not installed")
+        self.previous = frappe.db.get_single_value(SETTINGS, "customization_app")
+        _set_app("one_fm")
+        self.addCleanup(_set_app, self.previous)
+        self.addCleanup(frappe.clear_cache, doctype=OURS)
+        on_disk = _source_text(OURS)
+        if not on_disk:
+            self.skipTest("the source file is not on disk")
+        self.before = source.merge_into_source(on_disk, OURS)[0] or on_disk
+        self.perms = json.loads(self.before)["permissions"]
+
+    def test_a_new_and_a_changed_rule_are_written_and_the_rest_are_kept(self):
+        first = self.perms[0]
+        changed = {"role": first["role"], "permlevel": first.get("permlevel") or 0, "if_owner": 0,
+                   "read": 1, "write": 0 if first.get("write") else 1}
+        added = {"role": "Blogger", "permlevel": 3, "if_owner": 0, "read": 1, "write": 0}
+
+        text, notes = source.merge_into_source(self.before, OURS, rules=[changed, added])
+        perms = json.loads(text)["permissions"]
+
+        self.assertEqual(perms[0], {k: v for k, v in changed.items() if v})
+        self.assertEqual(perms[1:-1], self.perms[1:])
+        self.assertEqual(perms[-1], {"role": "Blogger", "permlevel": 3, "read": 1})
+        self.assertIn("permission rules", notes[-1])
+        self.assertEqual(source.merge_into_source(text, OURS, rules=[changed, added]), (None, []))
+
+    def test_a_new_doctype_is_written_with_the_rules_in_force(self):
+        from frappe.permissions import setup_custom_perms
+
+        setup_custom_perms(OURS)
+        frappe.get_doc(
+            {"doctype": "Custom DocPerm", "parent": OURS, "parenttype": "DocType",
+             "parentfield": "permissions", "role": "Blogger", "permlevel": 3, "read": 1}
+        ).insert(ignore_permissions=True)  # test fixture
+
+        files, _notes = source.create_source_files(OURS)
+        perms = json.loads(files[source.source_json_path(OURS)])["permissions"]
+
+        blogger = [p for p in perms if p["role"] == "Blogger"]
+        self.assertEqual([(p["permlevel"], p["read"]) for p in blogger], [(3, 1)])
+
+    def test_a_child_table_we_own_is_reviewed_even_when_production_has_it(self):
+        from unittest.mock import patch
+
+        from processa.api import production_review as pr
+
+        parent = "Processa Legacy Migration"
+        children = pr._child_tables([parent])
+        if not children:
+            self.skipTest(f"{parent} has no child table on this site")
+        on_production = {dt: {"exists": True} for dt in children}
+        with patch.object(pr, "_call_production_api", return_value=on_production):
+            self.assertEqual(pr._with_fetch_sources([parent]), sorted({parent} | children))

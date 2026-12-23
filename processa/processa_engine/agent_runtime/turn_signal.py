@@ -6,6 +6,7 @@ import json
 import math
 import time
 from contextlib import contextmanager
+from textwrap import shorten
 
 import frappe
 from frappe.utils import cint
@@ -53,12 +54,47 @@ PROGRESS_HEARTBEAT_SECONDS = 25
 _AI_QUEUE = "bpmn_ai_agent"
 
 
-def publish_progress(message: str, phase: int = 0, total: int = 0) -> None:
-	"""Tell the person waiting on this chat turn what the worker is doing now, as a progress line."""
+DELEGATED_SINK_FLAG = "bpmn_delegated_event_sink"
+# A delegated turn is waited for up to its 600 s step job, less a margin.
+DELEGATED_WAIT_SECONDS = 570
+TOOL_START_EVENT = "TOOL_CALL_START"
+TOOL_END_EVENT = "TOOL_CALL_END"
+REASONING_EVENT = "onefm.reasoning"
+SUMMARY_CHARS = 80
+
+
+def emit(event: dict) -> None:
+	"""Send one live event to whoever waits on this chat turn."""
 	instance_name = frappe.flags.get(LIVE_TEXT_INSTANCE_FLAG)
 	if instance_name:
-		value = {"phase": cint(phase), "total": cint(total), "message": message}
-		publish_event(instance_name, {"type": "CUSTOM", "name": PROGRESS_EVENT, "value": value})
+		publish_event(instance_name, event)
+
+
+def publish_progress(message: str, phase: int = 0, total: int = 0) -> None:
+	"""Tell the person waiting on this chat turn what the worker is doing now, as a progress line."""
+	value = {"phase": cint(phase), "total": cint(total), "message": message}
+	emit({"type": "CUSTOM", "name": PROGRESS_EVENT, "value": value})
+
+
+def publish_tool_event(phase: str, call_id: str, name: str, result: str = "", elapsed_ms: int = 0) -> None:
+	"""Publish the start or the end of one tool call; the end carries a short result summary and the time."""
+	event = {"type": TOOL_START_EVENT, "toolCallId": call_id, "toolCallName": name}
+	if phase == "end":
+		lines = (result or "").strip().splitlines()
+		summary = shorten(lines[0], SUMMARY_CHARS, placeholder="...") if lines else ""
+		event = {**event, "type": TOOL_END_EVENT, "summary": summary, "elapsedMs": cint(elapsed_ms)}
+	emit(event)
+
+
+def publish_reasoning(blocks: list) -> None:
+	"""Publish each thinking block the model returned; a redacted block gets a fixed line."""
+	for block in blocks or []:
+		if block.get("type") == "redacted_thinking":
+			text = frappe._("Reasoning hidden by the model")
+		else:
+			text = (block.get("thinking") or "").strip()
+		if text:
+			emit({"type": "CUSTOM", "name": REASONING_EVENT, "value": {"text": text}})
 
 
 def consume(instance_name: str, timeout: float, idle_seconds: float | None = None, still_running=None):
@@ -161,9 +197,10 @@ def mask_live_text():
 
 
 def wait(instance_name: str, timeout: float) -> bool:
-	"""Block until the turn ends, or ``timeout`` passes."""
+	"""Block until the turn ends or ``timeout`` passes, handing each event to a delegated turn's sink."""
 	key = _key(instance_name)
-	deadline = time.monotonic() + max(0.0, timeout)
+	sink = frappe.flags.get(DELEGATED_SINK_FLAG)
+	deadline = time.monotonic() + max(0.0, max(timeout, DELEGATED_WAIT_SECONDS) if sink else timeout)
 	while True:
 		try:
 			raw = _pop_before(key, deadline)
@@ -172,10 +209,13 @@ def wait(instance_name: str, timeout: float) -> bool:
 		if raw is None:
 			return False
 		try:
-			if json.loads(raw).get("type") == _DONE:
-				return True
+			event = json.loads(raw)
 		except (TypeError, ValueError):
 			continue
+		if event.get("type") == _DONE:
+			return True
+		if sink:
+			sink(event)
 
 
 def _pop_before(key: str, deadline: float) -> bytes | None:
