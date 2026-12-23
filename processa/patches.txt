@@ -536,5 +536,4 @@ processa.patches.v1_0.docu_adds_a_field_from_plain_wording #22-12-2026 the Docu 
 processa.patches.v1_0.prosally_lists_conditions_and_names_dropped_task_types #22-12-2026 ProsAlly lists the conditions it saved and names the task types a redraw of a map left plain
 processa.patches.v1_0.logix_writer_copies_child_tables_by_name #22-12-2026 the Logix reference tool names child DocTypes and the script writer reads child tables by their real names
 processa.patches.v1_0.logix_debugger_reads_the_real_fields #22-12-2026 the Logix debug stage sees the real fields and child tables of the DocTypes a script and request refer to
-processa.patches.v1_0.prosally_keeps_other_edits_beside_a_lint_fix #23-12-2026 other changes asked for beside a lint fix are kept, and the reply says which findings need a person\n
 processa.patches.v1_0.prosally_keeps_the_process_id_on_edit #23-12-2026 a ProsAlly edit keeps the open map's process id
