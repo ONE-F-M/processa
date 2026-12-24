@@ -252,14 +252,14 @@ def process_timer_catch_events():
 	for instance_name in active_instances:
 		frappe.db.savepoint("timer_sweep")
 		try:
-			refresh_timer_tasks(instance_name)
+			_refresh_timer_tasks(instance_name)
 		except Exception:
 			# Undo the failed run's writes, then halt it so the next sweep does not repeat them.
 			frappe.db.rollback(save_point="timer_sweep")
 			record_runtime_failure(frappe.get_doc("BPMN Process Instance", instance_name), "timer")
 
 
-def refresh_timer_tasks(instance_name: str):
+def _refresh_timer_tasks(instance_name: str):
 	"""Restore the live workflow_state, refresh waiting timers, and run the engine forward if any fired.
 
 	serialized_spec is the compiled snapshot and only supplies the extension dicts.
@@ -268,8 +268,7 @@ def refresh_timer_tasks(instance_name: str):
 	from processa.processa_engine.engine import TaskState
 	import json
 
-	# Locked so the signing popup and the scheduler cannot advance one instance twice.
-	instance = frappe.get_doc("BPMN Process Instance", instance_name, for_update=True)
+	instance = frappe.get_doc("BPMN Process Instance", instance_name)
 
 	if not instance.workflow_state:
 		return

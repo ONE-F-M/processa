@@ -104,7 +104,7 @@ def complete_task(
 				frappe.PermissionError,
 			)
 
-	require_signature_given(instance, active_row, submitted_action, current_user)
+	require_signature_given(instance, active_row, submitted_action)
 
 	# Rows for a question a remote A2A agent asked: the answer goes back over A2A, no engine pass here.
 	if task_id.startswith(runtime_common.A2A_HUMAN_PREFIX):
@@ -158,23 +158,23 @@ def complete_task(
 	}
 
 
-def require_signature_given(instance, row, action: str, user: str) -> None:
-	"""Refuses an action the process map flags for a digital signature until Bumblebee reports the user has signed it."""
+def require_signature_given(instance, row, action: str) -> None:
+	"""Refuses a flagged action unless the signing map is completing this task."""
 	if not (instance.context_doctype and instance.context_docname):
 		return
 
-	detail = next((a for a in runtime_tasks.parse_task_actions_json(row.task_actions or "") if a.get("action") == action), {})
+	actions = runtime_tasks.parse_task_actions_json(row.task_actions or "")
+	detail = next((a for a in actions if a.get("action") == action), {})
 	if str(detail.get("requireDigitalSignature", "")).lower() != "true":
 		return
 	if "bumblebee" not in frappe.get_installed_apps():
 		return
 
-	signature_status = frappe.get_attr("bumblebee.api.v1.gcpnext.requirements.signature_status")
-	if signature_status(instance.context_doctype, instance.context_docname, user, action, row.started_at) == "required":
+	if frappe.flags.bpmn_signed_task != row.task_id:
 		frappe.throw(
-			_("{0} needs your digital signature. Sign it from the document form, and reload the page if the signing window does not open.").format(
-				action
-			)
+			_(
+				"{0} needs your digital signature. Sign it from the document form, and reload the page if the signing window does not open."
+			).format(action)
 		)
 
 

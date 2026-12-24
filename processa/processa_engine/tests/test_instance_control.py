@@ -10,7 +10,7 @@ from frappe.tests.utils import FrappeTestCase
 from processa.api import instances
 from processa.api.deploy import compile_process_model
 from processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance import BPMNProcessInstance
-from processa.processa_engine.timers import refresh_timer_tasks, process_timer_catch_events
+from processa.processa_engine.timers import _refresh_timer_tasks, process_timer_catch_events
 from processa.tests.test_timer_sweep import TIMER_XML
 
 SCRIPT = "_Test Instance Control Divide"
@@ -345,12 +345,12 @@ class TestSuspendAndResume(InstanceControlTestCase):
 			instance.receive_message("Any Message")
 
 		time.sleep(1.2)
-		with patch("processa.processa_engine.timers.refresh_timer_tasks") as sweep:
+		with patch("processa.processa_engine.timers._refresh_timer_tasks") as sweep:
 			process_timer_catch_events()
 		self.assertNotIn(instance.name, [call.args[0] for call in sweep.call_args_list])
 
 		instances.resume_instance(instance.name, reason="done")
-		refresh_timer_tasks(instance.name)
+		_refresh_timer_tasks(instance.name)
 		instance.reload()
 		self.assertEqual(instance.status, "Completed")
 

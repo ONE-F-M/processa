@@ -3,7 +3,7 @@
 
 import frappe
 
-from processa.processa_engine.instances import cancellation, control, listing, signing, starting, task_actions
+from processa.processa_engine.instances import cancellation, control, listing, starting, task_actions
 
 
 @frappe.whitelist()
@@ -51,18 +51,6 @@ def complete_task(
 ) -> dict:
 	"""Complete a User Task in a running instance and advance the workflow."""
 	return task_actions.complete_task(instance_name, task_id, data)
-
-
-@frappe.whitelist(methods=["POST"])
-def start_signing(instance_name: str, task_id: str, action: str) -> dict:
-	"""Start signing for a task action the map flags with a digital signature."""
-	return signing.start_signing(instance_name, task_id, action)
-
-
-@frappe.whitelist(methods=["POST"])
-def signing_state(run: str) -> dict:
-	"""Where the caller's own signing run stands."""
-	return signing.signing_state(run)
 
 
 @frappe.whitelist()
