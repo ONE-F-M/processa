@@ -8,7 +8,7 @@ from frappe import _
 
 from processa.processa_engine.instances import starting, task_actions
 from processa.processa_engine.runtime import active_tasks as runtime_tasks
-from processa.processa_engine.timers import _refresh_timer_tasks
+from processa.processa_engine.timers import refresh_timer_tasks
 
 SIGNING_MODEL = "DSS End to End Signing"
 
@@ -37,7 +37,7 @@ def signing_state(run: str) -> dict:
 	if not owner or owner.process_model != SIGNING_MODEL or owner.initiated_by != frappe.session.user:
 		frappe.throw(_("Signing request not found."), frappe.PermissionError)
 
-	_refresh_timer_tasks(run)
+	refresh_timer_tasks(run)
 	instance = frappe.get_doc("BPMN Process Instance", run)
 	data = _run_variables(instance)
 	consent = next((r.task_id for r in instance.active_tasks if r.status == "Waiting" and r.task_actions), None)

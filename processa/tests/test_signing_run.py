@@ -60,7 +60,7 @@ class TestSigningState(FrappeTestCase):
 	def _assert_refused(self, owner):
 		with (
 			patch.object(signing.frappe.db, "get_value", return_value=owner),
-			patch.object(signing, "_refresh_timer_tasks") as refresh,
+			patch.object(signing, "refresh_timer_tasks") as refresh,
 			self.assertRaises(frappe.PermissionError),
 		):
 			signing.signing_state("RUN-1")

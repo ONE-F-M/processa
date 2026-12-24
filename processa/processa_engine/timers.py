@@ -252,14 +252,14 @@ def process_timer_catch_events():
 	for instance_name in active_instances:
 		frappe.db.savepoint("timer_sweep")
 		try:
-			_refresh_timer_tasks(instance_name)
+			refresh_timer_tasks(instance_name)
 		except Exception:
 			# Undo the failed run's writes, then halt it so the next sweep does not repeat them.
 			frappe.db.rollback(save_point="timer_sweep")
 			record_runtime_failure(frappe.get_doc("BPMN Process Instance", instance_name), "timer")
 
 
-def _refresh_timer_tasks(instance_name: str):
+def refresh_timer_tasks(instance_name: str):
 	"""Restore the live workflow_state, refresh waiting timers, and run the engine forward if any fired.
 
 	serialized_spec is the compiled snapshot and only supplies the extension dicts.

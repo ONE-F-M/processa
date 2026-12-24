@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""Timer catch-event sweep (_refresh_timer_tasks): must restore the LIVE
+"""Timer catch-event sweep (refresh_timer_tasks): must restore the LIVE
 workflow_state — not the compiled serialized_spec snapshot — resume past
 elapsed timers with prior progress intact, and never touch serialized_spec."""
 
@@ -13,7 +13,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from processa.api.deploy import compile_process_model
-from processa.processa_engine.timers import _refresh_timer_tasks, process_timer_catch_events
+from processa.processa_engine.timers import refresh_timer_tasks, process_timer_catch_events
 
 TIMER_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -108,7 +108,7 @@ class TestTimerSweep(FrappeTestCase):
 		)
 
 		time.sleep(1.2)
-		_refresh_timer_tasks(instance.name)
+		refresh_timer_tasks(instance.name)
 
 		instance.reload()
 		state = json.loads(instance.workflow_state)
@@ -128,7 +128,7 @@ class TestTimerSweep(FrappeTestCase):
 			"process_model": self._start_instance().process_model,
 		})
 		instance.insert(ignore_permissions=True)
-		_refresh_timer_tasks(instance.name)  # must not raise
+		refresh_timer_tasks(instance.name)  # must not raise
 
 	def test_failed_run_is_rolled_back_and_halted(self):
 		instance = self._start_instance()
@@ -137,7 +137,7 @@ class TestTimerSweep(FrappeTestCase):
 			frappe.db.set_value("BPMN Process Instance", instance_name, "context_docname", "partial write")
 			raise frappe.MandatoryError("reason_for_changes")
 
-		with patch("processa.processa_engine.timers._refresh_timer_tasks", side_effect=write_then_fail), \
+		with patch("processa.processa_engine.timers.refresh_timer_tasks", side_effect=write_then_fail), \
 			patch.object(frappe.db, "commit"):
 			process_timer_catch_events()
 
@@ -156,7 +156,7 @@ class TestTimerSweep(FrappeTestCase):
 		})
 		plain_instance.insert(ignore_permissions=True)
 
-		with patch("processa.processa_engine.timers._refresh_timer_tasks") as refresh:
+		with patch("processa.processa_engine.timers.refresh_timer_tasks") as refresh:
 			process_timer_catch_events()
 
 		swept = {call.args[0] for call in refresh.call_args_list}
