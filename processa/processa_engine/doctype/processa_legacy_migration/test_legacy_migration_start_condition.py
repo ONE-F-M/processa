@@ -97,6 +97,31 @@ class TestLegacyMigrationStartCondition(FrappeTestCase):
 		self.assertTrue(self._instance_of(starts))
 		self.assertIsNone(self._instance_of(left_out))
 
+	@staticmethod
+	def _draft_only_xml(pid):
+		"""A map whose start event has a start condition and no field filter."""
+		plain = '<bpmn:startEvent id="Start_1" name="Start"><bpmn:outgoing>Flow_0</bpmn:outgoing></bpmn:startEvent>'
+		conditional = (
+			'<bpmn:startEvent id="Start_1" name="Start"><bpmn:outgoing>Flow_0</bpmn:outgoing>'
+			f'<bpmn:conditionalEventDefinition spiffworkflow:triggerDoctype="{DT}" '
+			'spiffworkflow:triggerType="After Insert">'
+			"<bpmn:condition>docstatus == 0</bpmn:condition>"
+			"</bpmn:conditionalEventDefinition></bpmn:startEvent>"
+		)
+		return straight_xml(pid, OLD).replace(plain, conditional)
+
+	def test_with_no_old_map_a_start_condition_alone_limits_the_record_count(self):
+		new_map = deploy("PLM Start Draft Only", self._draft_only_xml)
+		self._unstarted(APPROVED)
+		submitted = self._unstarted(APPROVED)
+		frappe.db.set_value(DT, submitted, "docstatus", 1)
+		draft = frappe.get_doc(
+			"Processa Legacy Migration",
+			migration(None, new_map, [(APPROVED, APPROVED)], status="Queued"),
+		)
+		legacy_migration._count_unstarted(draft)
+		self.assertEqual([d.record_count for d in draft.state_map], [1])
+
 	def test_a_replayed_script_runs_as_administrator_when_a_business_analyst_runs_the_migration(self):
 		script = (
 			'if "Purchase Manager" not in frappe.get_roles(frappe.session.user):\n'
