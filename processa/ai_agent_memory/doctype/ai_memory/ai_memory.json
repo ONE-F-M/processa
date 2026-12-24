@@ -53,6 +53,7 @@
    "label": "Process",
    "mandatory_depends_on": "eval:doc.memory_scope=='Process'",
    "options": "BPMN Process Model",
+   "search_index": 1,
    "description": "The process model this memory is scoped to (required for Process scope) or, for Agent scope, the process the writing run belonged to (optional provenance, not a scope key)."
   },
   {
@@ -183,7 +184,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-09-11 23:30:00.000000",
+ "modified": "2026-12-24 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Memory",
  "name": "AI Memory",
