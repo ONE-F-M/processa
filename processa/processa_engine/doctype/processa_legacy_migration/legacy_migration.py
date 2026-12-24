@@ -543,7 +543,7 @@ def _meets_start_condition(plm, names: list[str]) -> list[str]:
 		doc = frappe.get_doc({"doctype": plm.target_doctype, **rows[name]})
 		if any(
 			triggers._start_event_matches(
-				doc, plm.to_model, None, event["condition"], event["field_condition"]
+				doc, plm.to_model, event["id"], None, event["condition"], event["field_condition"]
 			)
 			for event in events
 		):
