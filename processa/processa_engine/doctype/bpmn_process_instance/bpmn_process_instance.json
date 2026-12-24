@@ -34,7 +34,8 @@
    "in_list_view": 1,
    "label": "Process Model",
    "options": "BPMN Process Model",
-   "reqd": 1
+   "reqd": 1,
+   "search_index": 1
   },
   {
    "description": "The instance that started this one — an A2A task that delegated to it, or a Call Activity that called it. A called process runs INSIDE its caller's workflow; this row is the caller's own view of that run, so the chain can be walked in both directions.",
@@ -167,7 +168,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-03 10:00:00.000000",
+ "modified": "2026-12-24 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Processa Engine",
  "name": "BPMN Process Instance",

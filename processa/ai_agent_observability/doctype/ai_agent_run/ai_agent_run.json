@@ -76,7 +76,8 @@
    "fieldname": "process_model",
    "fieldtype": "Link",
    "label": "Process Model",
-   "options": "BPMN Process Model"
+   "options": "BPMN Process Model",
+   "search_index": 1
   },
   {
    "description": "The AI Agent Configuration that owns the process model this run executed under.",
@@ -438,7 +439,7 @@
   ]
  ],
  "links": [],
- "modified": "2026-11-06 12:00:00.000000",
+ "modified": "2026-12-24 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Observability",
  "name": "AI Agent Run",
