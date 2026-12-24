@@ -268,7 +268,8 @@ def _refresh_timer_tasks(instance_name: str):
 	from processa.processa_engine.engine import TaskState
 	import json
 
-	instance = frappe.get_doc("BPMN Process Instance", instance_name)
+	# Locked so the signing popup and the scheduler cannot advance one instance twice.
+	instance = frappe.get_doc("BPMN Process Instance", instance_name, for_update=True)
 
 	if not instance.workflow_state:
 		return
