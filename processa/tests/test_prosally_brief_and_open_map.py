@@ -17,7 +17,8 @@ def patched(data_file: str, edits: tuple) -> ModuleType:
 	module = ModuleType(data_file.removesuffix(".py"))
 	module.frappe = frappe
 	code = with_edits((DATA / data_file).read_text(), edits)
-	exec(code, module.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+	exec(code, module.__dict__)
 	return module
 
 
