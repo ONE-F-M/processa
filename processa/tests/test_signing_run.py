@@ -52,7 +52,8 @@ class TestStartSigning(FrappeTestCase):
 		model, doctype, docname, data = self.start.call_args.args
 		self.assertEqual((model, doctype, docname), (signing.SIGNING_MODEL, "ToDo", "TD-1"))
 		self.assertEqual(
-			json.loads(data), {"parent_instance": "INST-1", "parent_task_id": "t1", "signing_action": "Confirm"}
+			json.loads(data),
+			{"parent_instance": "INST-1", "parent_task_id": "t1", "signing_action": "Confirm"},
 		)
 
 
@@ -68,7 +69,9 @@ class TestSigningState(FrappeTestCase):
 		refresh.assert_not_called()
 
 	def test_another_users_run_is_not_readable(self):
-		self._assert_refused(frappe._dict(process_model=signing.SIGNING_MODEL, initiated_by="other@example.com"))
+		self._assert_refused(
+			frappe._dict(process_model=signing.SIGNING_MODEL, initiated_by="other@example.com")
+		)
 
 	def test_a_run_of_another_process_is_not_readable(self):
 		self._assert_refused(frappe._dict(process_model="Leave Approval", initiated_by=frappe.session.user))
@@ -85,7 +88,9 @@ class TestRunVariables(FrappeTestCase):
 		}
 		instance = frappe._dict(workflow_state=json.dumps({"tasks": tasks}))
 
-		self.assertEqual(signing._run_variables(instance), {"signature_status": "Success", "message": "waiting"})
+		self.assertEqual(
+			signing._run_variables(instance), {"signature_status": "Success", "message": "waiting"}
+		)
 
 
 class TestInitiatorAssignment(FrappeTestCase):
@@ -93,7 +98,8 @@ class TestInitiatorAssignment(FrappeTestCase):
 		task = MagicMock()
 		task.task_spec.bpmn_id = "Consent"
 		instance = MagicMock(
-			initiated_by="signer@example.com", _user_task_extensions={"Consent": {"assigneeMode": "Initiator"}}
+			initiated_by="signer@example.com",
+			_user_task_extensions={"Consent": {"assigneeMode": "Initiator"}},
 		)
 
 		self.assertEqual(assignment.resolve_assignment(instance, task), "signer@example.com")

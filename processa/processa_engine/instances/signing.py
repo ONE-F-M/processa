@@ -23,11 +23,16 @@ def start_signing(instance_name: str, task_id: str, action: str) -> dict:
 	if reason:
 		frappe.throw(reason, frappe.PermissionError)
 	details = runtime_tasks.parse_task_actions_json(row.task_actions or "")
-	if not any(d.get("action") == action and str(d.get("requireDigitalSignature", "")).lower() == "true" for d in details):
+	if not any(
+		d.get("action") == action and str(d.get("requireDigitalSignature", "")).lower() == "true"
+		for d in details
+	):
 		frappe.throw(_("{0} does not need a digital signature.").format(action))
 
 	data = {"parent_instance": instance_name, "parent_task_id": task_id, "signing_action": action}
-	run = starting.start_process(SIGNING_MODEL, instance.context_doctype, instance.context_docname, json.dumps(data))
+	run = starting.start_process(
+		SIGNING_MODEL, instance.context_doctype, instance.context_docname, json.dumps(data)
+	)
 	return signing_state(run["instance"])
 
 
@@ -40,10 +45,20 @@ def signing_state(run: str) -> dict:
 	refresh_timer_tasks(run)
 	instance = frappe.get_doc("BPMN Process Instance", run)
 	data = _run_variables(instance)
-	consent = next((r.task_id for r in instance.active_tasks if r.status == "Waiting" and r.task_actions), None)
-	state = {"run": run, "status": instance.status, "consent_task": consent, "message": data.get("message"), "result": data.get("signature_status")}
+	consent = next(
+		(r.task_id for r in instance.active_tasks if r.status == "Waiting" and r.task_actions), None
+	)
+	state = {
+		"run": run,
+		"status": instance.status,
+		"consent_task": consent,
+		"message": data.get("message"),
+		"result": data.get("signature_status"),
+	}
 	if consent:
-		content = frappe.get_last_doc("File", {"attached_to_doctype": instance.doctype, "attached_to_name": run}).get_content()
+		content = frappe.get_last_doc(
+			"File", {"attached_to_doctype": instance.doctype, "attached_to_name": run}
+		).get_content()
 		state["pdf"] = base64.b64encode(content if isinstance(content, bytes) else content.encode()).decode()
 	return state
 
