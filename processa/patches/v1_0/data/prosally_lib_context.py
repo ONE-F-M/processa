@@ -116,9 +116,7 @@ def _lint_fix_request():
 	import re
 
 	return re.compile(
-		r"(?:^|[.!?;,\n])[ \t]*(?:(?:[-*]|\d+[.)])[ \t]+)?"
-		r"(?:(?:please|pls|kindly|also|and|then|now|next|yes|can you|could you|help me(?: to)?|i (?:want|need)(?: you)? to)[ ,]+)*"
-		r"(?:fix|resolve|clear|clean\s*up|correct|repair|solve|sort\s*out)\b[^.:]{0,60}\b(?:lint(?:ing)?|linter|warnings?|errors?|issues?|problems?)\b"
+		r"\b(?:fix|resolve|clear|clean\s*up|correct|repair|solve|sort\s*out)\b[^.:]{0,60}\b(?:lint(?:ing)?|linter|warnings?|errors?|issues?|problems?)\b"
 		r"(?!\s+(?:handler|step|task|event|gateway|flow|path|boundary|code))"
 		r"|\blint(?:ing)?\b[^.:]{0,40}\b(?:fix|resolve|clear|clean\s*up|correct|repair)",
 		re.I,
@@ -452,20 +450,14 @@ def read_process_map_for_turn(conversation: str, process_model: str) -> dict:
 
 
 def _open_map(turn: dict) -> str:
-	"""The saved map open in the turn: its diagram name, else its process's active or only map."""
+	"""The saved map open in the turn: its diagram name, else the active map of its process."""
 	if turn.get("diagram_name"):
 		return turn["diagram_name"]
 	process = turn.get("process_name")
-	if not process:
-		return ""
-	maps = frappe.get_all(
-		_tools_process_digest_doctype(),
-		filters={"process_name": process},
-		fields=["name", "is_active"],
-		order_by="is_active desc",
-		limit=2,
-	)
-	return maps[0].name if maps and (maps[0].is_active or len(maps) == 1) else ""
+	return (
+		process
+		and frappe.db.get_value(_tools_process_digest_doctype(), {"process_name": process, "is_active": 1})
+	) or ""
 
 
 def links_review_output(conversation: str) -> dict:
@@ -745,12 +737,9 @@ def _gap(kind: str, link: dict, message: str) -> dict:
 
 def lint_fix_requested(texts: list) -> bool:
 	"""True when the newest message that is not a yes or a no asks to fix lint findings."""
-	import re
-
 	from processa.ai_agent_memory.text_clean import strip_html
 
-	newest = next((text for text in texts if text and not confirmation_reply(text)), "")
-	request = "\n".join(strip_html(line) for line in re.split(r"\n|<br\s*/?>|</(?:p|li|div)>", newest))
+	request = next((strip_html(text) for text in texts if text and not confirmation_reply(text)), "")
 	return bool(_lint_fix_request().search(request))
 
 
