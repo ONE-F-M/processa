@@ -338,3 +338,74 @@ class TestComposeAndSendTaskEmail(_ComposerTestCase):
 					or args[1].get("recipients") == ["user@test.com"]
 					or args[0][0] == ["user@test.com"]
 				)
+				self.assertEqual(args.kwargs["instance_info"]["instance_url"], "https://erp.test.com/processa/instances/INST-001")
+
+
+class TestInstanceInfoBlock(_ComposerTestCase):
+
+	@patch("processa.processa_engine.notifications.composer.frappe")
+	def test_owner_full_name_and_vue_link(self, mock_frappe):
+		mock_frappe.utils.get_url.return_value = "https://erp.test.com"
+		values = {("BPMN Process Model", "MODEL-1"): "Leave", ("Process", "Leave"): "Jane Doe"}
+		mock_frappe.db.get_value.side_effect = lambda doctype, name, field: values[(doctype, name)]
+		from processa.processa_engine.notifications.composer import build_instance_info
+		info = build_instance_info(frappe._dict(name="INST-001", process_model="MODEL-1"))
+		self.assertEqual(
+			info, {"owner_name": "Jane Doe", "instance_url": "https://erp.test.com/processa/instances/INST-001"}
+		)
+
+	@patch("processa.processa_engine.notifications.composer.frappe")
+	def test_instance_without_a_process_model_has_no_owner_name(self, mock_frappe):
+		mock_frappe.utils.get_url.return_value = "https://erp.test.com"
+		from processa.processa_engine.notifications.composer import build_instance_info
+		info = build_instance_info(frappe._dict(name="INST-001", process_model=None))
+		self.assertEqual(info["owner_name"], "")
+		mock_frappe.db.get_value.assert_not_called()
+
+	@patch("processa.processa_engine.notifications.composer.frappe")
+	def test_send_email_hands_the_info_to_the_bpmn_email_template(self, mock_frappe):
+		mock_frappe.sendmail = MagicMock()
+		from processa.processa_engine.notifications.composer import send_email
+		info = {"owner_name": "Jane Doe", "instance_url": "https://erp.test.com/processa/instances/INST-001"}
+		send_email(["user@test.com"], "Subject", "<p>Body</p>", "", instance_info=info)
+		args = mock_frappe.sendmail.call_args.kwargs["args"]
+		self.assertEqual(args["owner_name"], "Jane Doe")
+		self.assertEqual(args["instance_url"], info["instance_url"])
+
+	def test_bpmn_email_shows_the_block_once(self):
+		html = frappe.render_template(
+			"processa/templates/emails/bpmn_email.html",
+			{
+				"header": "Leave request",
+				"message": "<p>Please review</p>",
+				"logo": "https://x.test/logo.png",
+				"owner_name": "Jane Doe",
+				"instance_url": "https://x.test/processa/instances/INST-001",
+			},
+		)
+		self.assertEqual(html.count("Process Owner: Jane Doe"), 1)
+		self.assertEqual(html.count('href="https://x.test/processa/instances/INST-001"'), 1)
+		self.assertIn("Process Instance (Vue)", html)
+
+	def test_bpmn_email_without_instance_info_has_no_block(self):
+		html = frappe.render_template(
+			"processa/templates/emails/bpmn_email.html",
+			{"header": "Notice", "message": "<p>Hello</p>", "logo": "https://x.test/logo.png"},
+		)
+		self.assertNotIn("Process Owner", html)
+
+	def test_amp_part_shows_the_block_and_the_buttons_stay(self):
+		from processa.processa_engine.notifications.renderer import render_amp
+		html = render_amp(
+			{
+				"subject": "Approve",
+				"body": "<p>Please approve</p>",
+				"actions": [{"label": "Approve", "url": "https://x.test/a", "primary": True}],
+				"open_link": "https://x.test/app/leave/L-1",
+				"owner_name": "Jane Doe",
+				"instance_url": "https://x.test/processa/instances/INST-001",
+			}
+		)
+		self.assertEqual(html.count("Process Owner: Jane Doe"), 1)
+		self.assertIn('href="https://x.test/processa/instances/INST-001"', html)
+		self.assertIn("Approve", html)

@@ -210,4 +210,6 @@ def _build_context(task_content: dict, *, for_amp: bool) -> dict:
 		"status_url": status_url,
 		"action_endpoint": task_content.get("action_endpoint", ""),
 		"comment_token": task_content.get("comment_token", ""),
+		"owner_name": task_content.get("owner_name", ""),
+		"instance_url": task_content.get("instance_url", ""),
 	}
