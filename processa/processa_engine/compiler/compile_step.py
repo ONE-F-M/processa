@@ -5,6 +5,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.exceptions import QueryDeadlockError
 
 from processa.processa_engine.compiler.agent_tools import resolve_ai_agent_tool_shapes
 from processa.processa_engine.compiler.ai_checks import (
@@ -290,6 +291,8 @@ def _recompile_callers_of(process_id: str, model_name: str, _seen: set | None = 
 			frappe.logger("processa").info(
 				f"Recompiled '{caller.name}' because it calls '{model_name}'"
 			)
+		except QueryDeadlockError:
+			raise
 		except Exception:
 			frappe.log_error(
 				title="Call Activity: caller could not be recompiled",
