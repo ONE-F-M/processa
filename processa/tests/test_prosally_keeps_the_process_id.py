@@ -19,7 +19,8 @@ class TestProsAllyKeepsTheProcessId(FrappeTestCase):
 		module = ModuleType("lib_map_xml")
 		module.frappe = frappe
 		code = with_edits((DATA / "prosally_lib_map_xml.py").read_text(), EDITS)
-		exec(code, module.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(code, module.__dict__)
 		note = "<bpmn:documentation>Process note</bpmn:documentation>"
 
 		merged, _removed = module.transfer_properties(
