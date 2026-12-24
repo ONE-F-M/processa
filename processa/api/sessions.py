@@ -20,7 +20,10 @@ import json
 
 import frappe
 from frappe import _
+from frappe.query_builder import Criterion, Order
+from frappe.query_builder.functions import Coalesce, Count, Max
 from frappe.utils import add_to_date, cint, now_datetime
+from pypika.terms import ExistsCriterion
 
 from processa.ai_agent_conversations.compaction import (
 	CONVERSATION_DOCTYPE,
@@ -70,74 +73,6 @@ def _display_status(status: str, last: object) -> str:
 DEFAULT_PAGE_LENGTH = 20
 MAX_PAGE_LENGTH = 200
 
-# A run whose parent was deleted by retention stands alone, so it stays listed.
-_STANDALONE = (
-	"(IFNULL(c.parent_conversation, '') = ''"
-	" OR NOT EXISTS (SELECT 1 FROM `tabChat Conversation` p WHERE p.name = c.parent_conversation))"
-)
-
-# One join, not a document read per row: the newest message per conversation is
-# needed for both the Active/Idle split and the "last activity" column.
-_LISTING_FROM = """
-	FROM `tabChat Conversation` c
-	LEFT JOIN (
-		SELECT conversation, MAX(creation) AS last_activity
-		FROM `tabChat Message`
-		GROUP BY conversation
-	) m ON m.conversation = c.name
-"""
-
-
-# Newest activity first, always. The conversation record's own `modified` is not
-# activity — a status change or a title edit moves it — and it is not what the
-# table shows, so ordering by it put rows out of sequence against the Last
-# activity column the reader is looking at. A conversation with no messages yet
-# falls back to when its record was written, so it still has a place in the
-# order rather than sinking below everything on a NULL. The name breaks ties, so
-# paging cannot repeat or skip a row when two timestamps match.
-_LISTING_ORDER = "COALESCE(m.last_activity, c.modified) DESC, c.name DESC"
-
-
-def _listing_conditions(agent: str = None, status: str = None, search: str = None) -> tuple:
-	"""The listing's WHERE clause and its parameters.
-
-	Active and Idle are derived from the newest message rather than stored, so
-	they are expressed here rather than dropped from the page afterwards. A page
-	filtered in Python cannot be counted, and the count is what tells the screen
-	whether there is a next page — filtering after the fact would both
-	under-fill pages and disable Next while records remained.
-	"""
-	conditions = []
-	params = {
-		"memory_mode": AGENT_MEMORY_MODE,
-		"archived": ARCHIVED_STATUS,
-		"idle_cutoff": add_to_date(now_datetime(), hours=-IDLE_AFTER_HOURS),
-	}
-
-	if agent:
-		conditions.append("c.agent_mode = %(agent)s")
-		params["agent"] = agent
-	else:
-		# An agent's own memory threads are working state, not conversations.
-		conditions.append("c.agent_mode != %(memory_mode)s")
-
-	if search:
-		conditions.append("c.title LIKE %(search)s")
-		params["search"] = f"%{search}%"
-
-	if status == "Archived":
-		conditions.append("c.status = %(archived)s")
-	elif status == "Active":
-		conditions.append("c.status != %(archived)s AND m.last_activity > %(idle_cutoff)s")
-	elif status == "Idle":
-		conditions.append(
-			"c.status != %(archived)s"
-			" AND (m.last_activity IS NULL OR m.last_activity <= %(idle_cutoff)s)"
-		)
-
-	return " AND ".join(conditions), params
-
-
 @frappe.whitelist()
 def list_conversations(agent: str = None, status: str = None, search: str = None,
                        start: int = 0, page_length: int = DEFAULT_PAGE_LENGTH) -> dict:
@@ -154,9 +89,9 @@ def list_conversations(agent: str = None, status: str = None, search: str = None
 	page_length = max(1, min(cint(page_length) or DEFAULT_PAGE_LENGTH, MAX_PAGE_LENGTH))
 	start = max(0, cint(start))
 
-	where, params = _listing_conditions(agent, status, search)
-	where = _top_level(where, params)
-	total = cint(frappe.db.sql(f"SELECT COUNT(*) {_LISTING_FROM} WHERE {where}", params)[0][0])
+	conv, query, activity = _listing_query()
+	where = _top_level(conv, query, _listing_conditions(conv, activity, agent, status, search))
+	total = cint(query.select(Count("*")).where(where).run()[0][0])
 
 	def _page(conversations):
 		return {
@@ -170,14 +105,15 @@ def list_conversations(agent: str = None, status: str = None, search: str = None
 	if not total or start >= total:
 		return _page([])
 
-	rows = frappe.db.sql(
-		f"""SELECT c.name, c.title, c.agent_mode, c.status, m.last_activity
-		    {_LISTING_FROM}
-		    WHERE {where}
-		    ORDER BY {_LISTING_ORDER}
-		    LIMIT %(page_length)s OFFSET %(start)s""",
-		{**params, "page_length": page_length, "start": start},
-		as_dict=True,
+	# A conversation with no messages sorts by its record's time; the name keeps paging stable.
+	rows = (
+		query.select(conv.name, conv.title, conv.agent_mode, conv.status, activity)
+		.where(where)
+		.orderby(Coalesce(activity, conv.modified), order=Order.desc)
+		.orderby(conv.name, order=Order.desc)
+		.limit(page_length)
+		.offset(start)
+		.run(as_dict=True)
 	)
 	names = [r["name"] for r in rows]
 	if not names:
@@ -208,18 +144,47 @@ def list_conversations(agent: str = None, status: str = None, search: str = None
 	return _page(out)
 
 
-def _top_level(where: str, params: dict) -> str:
-	"""Rows that stand alone, plus the parent of every delegated run the filters match.
+def _listing_query() -> tuple:
+	"""Conversations joined to their newest message time, so status and order need one query."""
+	conv = frappe.qb.DocType("Chat Conversation")
+	message = frappe.qb.DocType("Chat Message")
+	latest = (
+		frappe.qb.from_(message)
+		.select(message.conversation, Max(message.creation).as_("last_activity"))
+		.groupby(message.conversation)
+	).as_("m")
+	query = frappe.qb.from_(conv).left_join(latest).on(latest.conversation == conv.name)
+	return conv, query, latest.last_activity
 
-	A delegated run is shown under its ProsAlly conversation, never as a row of its own.
-	"""
-	parents = frappe.db.sql(  # same listing filter as the page query, fixed fragments with bound values
-		f"SELECT DISTINCT c.parent_conversation {_LISTING_FROM}"
-		f" WHERE IFNULL(c.parent_conversation, '') != '' AND {where}",
-		params,
+
+def _listing_conditions(conv, activity, agent: str, status: str, search: str) -> Criterion:
+	"""The listing's filters; Active and Idle are applied in the query so the total and paging stay right."""
+	# An agent's own memory threads are working state, not conversations.
+	conditions = [conv.agent_mode == agent if agent else conv.agent_mode != AGENT_MEMORY_MODE]
+	if search:
+		conditions.append(conv.title.like(f"%{search}%"))
+
+	cutoff = add_to_date(now_datetime(), hours=-IDLE_AFTER_HOURS)
+	if status == "Archived":
+		conditions.append(conv.status == ARCHIVED_STATUS)
+	elif status == "Active":
+		conditions += [conv.status != ARCHIVED_STATUS, activity > cutoff]
+	elif status == "Idle":
+		conditions += [conv.status != ARCHIVED_STATUS, activity.isnull() | (activity <= cutoff)]
+
+	return Criterion.all(conditions)
+
+
+def _top_level(conv, query, matches: Criterion) -> Criterion:
+	"""Matching rows that stand alone, plus the parent of every matching delegated run."""
+	parent = frappe.qb.DocType("Chat Conversation").as_("p")
+	parent_exists = ExistsCriterion(
+		frappe.qb.from_(parent).select(parent.name).where(parent.name == conv.parent_conversation)
 	)
-	params["parents"] = tuple(p[0] for p in parents) or ("",)
-	return f"(({_STANDALONE} AND {where}) OR c.name IN %(parents)s)"
+	is_run = conv.parent_conversation.isnotnull() & (conv.parent_conversation != "")
+	parents = query.select(conv.parent_conversation).distinct().where(matches & is_run).run(pluck=True)
+	# A run whose parent was deleted by retention stands alone, so it stays listed.
+	return (matches & (is_run.negate() | parent_exists.negate())) | conv.name.isin(parents or [""])
 
 
 def _delegated_runs(parents: list) -> dict:
