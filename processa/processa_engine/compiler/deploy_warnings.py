@@ -101,7 +101,7 @@ def check_email_settings(service_extensions: dict, user_extensions: dict) -> lis
 
 def email_setting_gaps(service_extensions: dict, user_extensions: dict) -> list:
 	"""(bpmn_id, missing parts) for each Send Email task or notifying User Task with an empty recipient, subject or body."""
-	recipient_keys = ("emailTo", "emailToDocFields", "emailToTableField", "emailToRoles")
+	recipient_keys = ("emailSigners", "emailTo", "emailToDocFields", "emailToTableField", "emailToRoles")
 	gaps = []
 	for bpmn_id, cfg in service_extensions.items():
 		if cfg.get("serviceType") != "send_email":

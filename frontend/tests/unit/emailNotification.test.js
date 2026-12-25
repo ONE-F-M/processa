@@ -103,3 +103,14 @@ test("emailLayout: saved value wins, else html when a body exists, else notice",
 		["Layout", "Email Account", "DocType", "Recipients", "CC / BCC", "Subject"]
 	)
 })
+
+test("hasRecipient: a ticked signer counts", () => {
+	assert.equal(hasRecipient({ emailSigners: "all_signers" }), true)
+})
+
+test("emailSummary: signers and the attachment are listed", () => {
+	const { rows } = emailSummary({ emailSigners: "signer", emailFileVariable: "signed_file" })
+	const value = (key) => rows.find((row) => row.k === key)?.v
+	assert.match(value("Recipients"), /person signing/)
+	assert.equal(value("Attachment"), "signed_file")
+})

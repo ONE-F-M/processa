@@ -260,6 +260,7 @@ function AssignmentModeComponent(props) {
 	const getOptions = () => [
 		{ label: translate("-- Select Assignment Mode --"), value: "" },
 		{ label: translate("User"),            value: "User" },
+		{ label: translate("Initiator"),       value: "Initiator" },
 		{ label: translate("DocField"),        value: "DocField" },
 		{ label: translate("Round Robin"),     value: "Round Robin" },
 		{ label: translate("Load Balancing"),  value: "Load Balancing" },

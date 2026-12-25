@@ -26,6 +26,15 @@ export const EMAIL_EDITOR_ATTRS = [
 	"emailDetails",
 	"emailAttachments",
 	"emailArabicEdited",
+	"emailSigners",
+	"emailPersonal",
+	"emailFileVariable",
+	"emailFileName",
+];
+
+export const EMAIL_SIGNERS = [
+	{ value: "signer", label: "The person signing (started this process)" },
+	{ value: "all_signers", label: "Everyone who signed this document" },
 ];
 
 /** "html" sends the Email Body as today, "notice" the Notice layout; empty follows whether a body exists. */
@@ -35,7 +44,7 @@ export function emailLayout(values) {
 
 export const EMAIL_ERRORS = {
 	emailAccount: "Pick the account the email is sent from. Deploy rejects an Email Notification with no account.",
-	recipients: "Add at least one recipient: an address, a document field, a table field or a role.",
+	recipients: "Add at least one recipient: a signer, an address, a document field, a table field or a role.",
 	emailSubject: "Write a subject.",
 };
 
@@ -57,7 +66,7 @@ export function splitList(raw) {
 }
 
 export function hasRecipient(values) {
-	return ["emailTo", "emailToDocFields", "emailToTableField", "emailToRoles"].some((name) => filled(values[name]));
+	return ["emailSigners", "emailTo", "emailToDocFields", "emailToTableField", "emailToRoles"].some((name) => filled(values[name]));
 }
 
 /** errors keyed by field, and the failing tabs in the order Sending, Recipients, Content. */
@@ -88,6 +97,7 @@ export function emailSummary(values, fieldLabels = {}) {
 		label(Array.isArray(entry) ? entry[0] : entry)
 	);
 	const recipients = [
+		...EMAIL_SIGNERS.filter((s) => splitList(values.emailSigners).includes(s.value)).map((s) => s.label),
 		...splitList(values.emailToDocFields).map(label),
 		...(filled(values.emailToTableField) ? [label(values.emailToTableField)] : []),
 		...splitList(values.emailToRoles).map((role) => `${role} role`),
@@ -105,6 +115,7 @@ export function emailSummary(values, fieldLabels = {}) {
 			{ k: "DocType", v: useDoctype ? values.emailDoctype || "Not set" : "Not based on a record" },
 			{ k: "Recipients", v: recipients.join(", ") || "None · required", warn: !recipients.length },
 			{ k: "CC / BCC", v: copies || "None" },
+			...(filled(values.emailFileVariable) ? [{ k: "Attachment", v: values.emailFileName || values.emailFileVariable }] : []),
 			{ k: "Subject", v: values.emailSubject || "Not set · required", warn: !filled(values.emailSubject) },
 			...(emailLayout(values) === "notice" ? [{ k: "Key facts", v: facts.join(", ") || "None" }] : []),
 		],

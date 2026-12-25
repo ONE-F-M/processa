@@ -95,6 +95,15 @@ class TestEmailPreview(FrappeTestCase):
 		self.assertIn("<p>Fix the gate</p>", result["html"])
 		self.assertNotIn("Notice", result["html"])
 
+	def test_custom_wording_renders_without_a_record_type(self):
+		body = "{{ frappe.utils.get_url_to_form(doc.doctype, doc.name) }} {{ recipient_user }}"
+
+		result = self._preview({"emailSubject": "{{ doc.name }} signed", "emailBody": body}, doctype="")
+
+		self.assertEqual(result["subject"], "Preview signed")
+		self.assertIn("/app/document/Preview Administrator", result["html"])
+		self.assertEqual(result["docname"], "")
+
 	def test_nothing_is_sent_and_no_token_is_made(self):
 		queued = frappe.db.count("Email Queue")
 		with (

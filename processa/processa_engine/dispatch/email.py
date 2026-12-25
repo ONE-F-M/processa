@@ -2,17 +2,22 @@
 """Service Task serviceType="send_email": an email to the people the task names."""
 
 import frappe
+from frappe import _
 
-from processa.processa_engine.dispatch.common import split_config, template_renderer
+from processa.processa_engine.dispatch.common import cfg_truthy, split_config, template_renderer
 
 
 def dispatch_email(instance, task, task_cfg: dict, amp_html: str = None) -> None:
-	"""Email the union of emailTo, emailToDocFields, emailToTableField rows and emailToRoles members.
+	"""Email the union of emailTo, emailToDocFields, emailToTableField rows and emailToRoles members, then each signer apart.
 
-	Subject and body are Jinja over {doc, instance, frappe}; doc is loaded from emailDoctype when set, else the context doctype.
+	Subject and body are Jinja over {doc, instance, frappe, task_data, recipient_user}.
 	"""
+	data = frappe._dict(getattr(task, "data", None) or {})
 	render, jinja_ctx = template_renderer(
-		instance, "BPMN send_email: template render failed", doctype=task_cfg.get("emailDoctype")
+		instance,
+		"BPMN send_email: template render failed",
+		doctype=task_cfg.get("emailDoctype"),
+		data={"task_data": data, "recipient_user": ""},
 	)
 	doc = jinja_ctx["doc"]
 
@@ -40,8 +45,9 @@ def dispatch_email(instance, task, task_cfg: dict, amp_html: str = None) -> None
 				recipients.append(user_email)
 
 	recipients = list(dict.fromkeys(recipients))
+	signers = _signers(instance, task_cfg)
 
-	if not recipients:
+	if not recipients and not signers:
 		frappe.log_error(
 			title="BPMN send_email: No recipients resolved",
 			message=(
@@ -51,9 +57,25 @@ def dispatch_email(instance, task, task_cfg: dict, amp_html: str = None) -> None
 		)
 		return
 
-	cc = task_cfg.get("emailCc", "") or None
-	bcc = split_config(task_cfg.get("emailBcc")) or None
+	file = _attachment_file(instance, task_cfg, data)
+	if recipients:
+		_compose_and_send(instance, task_cfg, doc, render, recipients, file, amp_html)
 
+	personal = cfg_truthy(task_cfg.get("emailPersonal"))
+	for user in signers:
+		jinja_ctx["recipient_user"] = user
+		# One signer's bad address must not stop the others.
+		try:
+			_compose_and_send(
+				instance, task_cfg, doc, render, _signer_addresses(user, personal), file, amp_html
+			)
+		except Exception:
+			frappe.log_error(
+				title=f"BPMN send_email: not sent to signer {user}", message=frappe.get_traceback()
+			)
+
+
+def _compose_and_send(instance, task_cfg: dict, doc, render, recipients: list, file, amp_html) -> None:
 	from processa.processa_engine.notifications.composer import compose_notice, sends_notice
 
 	if sends_notice(task_cfg):
@@ -65,14 +87,24 @@ def dispatch_email(instance, task, task_cfg: dict, amp_html: str = None) -> None
 
 		body = render(decode_html_attr(raw_body))
 
-		if not amp_html:
+		# No AMP with a file: Gmail would show a restyled copy in place of the written wording.
+		if not amp_html and not file:
 			try:
 				from processa.processa_engine.notifications.composer import compose_and_send_info_email
 
 				amp_html = compose_and_send_info_email(instance, task_cfg, subject, body)
 			except Exception:
-				frappe.log_error(title="BPMN send_email: AMP card failed, sending plain HTML", message=frappe.get_traceback())
+				frappe.log_error(
+					title="BPMN send_email: AMP card failed, sending plain HTML",
+					message=frappe.get_traceback(),
+				)
 				amp_html = None
+
+	attachments = None
+	if file:
+		# The newline stops a one-line name like report.txt being read as a template path.
+		name = render(f"{task_cfg.get('emailFileName') or ''}\n").strip() or file.file_name
+		attachments = [{"fname": name, "fcontent": file.get_content()}]
 
 	from processa.processa_engine.notifications.composer import send_email
 
@@ -84,9 +116,62 @@ def dispatch_email(instance, task, task_cfg: dict, amp_html: str = None) -> None
 		sender_account=task_cfg.get("emailAccount", ""),
 		reference_doctype=instance.context_doctype or instance.doctype,
 		reference_name=instance.context_docname or instance.name,
-		cc=cc,
-		bcc=bcc,
+		cc=task_cfg.get("emailCc", "") or None,
+		bcc=split_config(task_cfg.get("emailBcc")) or None,
+		attachments=attachments,
 	)
+
+
+def _signers(instance, task_cfg: dict) -> list:
+	"""Users behind emailSigners: "signer" started this run, "all_signers" signed the context document."""
+	wanted = split_config(task_cfg.get("emailSigners"))
+	users = [instance.initiated_by] if "signer" in wanted else []
+	if (
+		"all_signers" in wanted
+		and instance.context_docname
+		and frappe.db.exists("DocType", "DSS Response Log")
+	):
+		users += frappe.get_all(
+			"DSS Response Log",
+			filters={
+				"reference_doctype": instance.context_doctype,
+				"reference_docname": instance.context_docname,
+				"status": "Success",
+			},
+			pluck="requester",
+		)
+	return list(dict.fromkeys(user for user in users if user))
+
+
+def _signer_addresses(user: str, personal: bool) -> list:
+	employee = (
+		frappe.db.get_value("Employee", {"user_id": user}, ["company_email", "personal_email"], as_dict=True)
+		or frappe._dict()
+	)
+	addresses = [employee.company_email or frappe.db.get_value("User", user, "email")]
+	if personal:
+		addresses.append(employee.personal_email)
+	return list(dict.fromkeys(a for a in addresses if a and "@" in a))
+
+
+def _attachment_file(instance, task_cfg: dict, data: dict):
+	"""The File named by the emailFileVariable process variable, when it belongs to this run, its document or its initiator."""
+	variable = (task_cfg.get("emailFileVariable") or "").strip()
+	if not variable:
+		return None
+	if not data.get(variable):
+		raise frappe.ValidationError(_("No file in the process variable {0}.").format(variable))
+
+	file = frappe.get_doc("File", data[variable])
+	# Process variables can be set by whoever completes a task, so other people's files stay out.
+	attached = (file.attached_to_doctype, file.attached_to_name)
+	linked = attached in (
+		(instance.doctype, instance.name),
+		(instance.context_doctype, instance.context_docname),
+	)
+	if file.owner != instance.initiated_by and not (file.attached_to_name and linked):
+		raise frappe.PermissionError(_("The file {0} does not belong to this process.").format(file.name))
+	return file
 
 
 def _emails_from_doc_field(val) -> list:

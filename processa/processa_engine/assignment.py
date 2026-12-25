@@ -110,7 +110,7 @@ def resolve_assignee(
 
 
 def resolve_assignment(instance, task) -> str:
-	"""Resolve a UserTask's assignee by ``assigneeMode``: User, DocField, Round Robin, Load Balancing or Table Field.
+	"""Resolve a UserTask's assignee by ``assigneeMode``: Initiator, User, DocField, Round Robin, Load Balancing or Table Field.
 	Table Field returns a comma-joined list; an assignee on leave today is swapped for their reliever.
 	Relief pairs are left on ``instance._relief_pairs``; returns "" when unresolvable."""
 	extensions = getattr(instance, "_user_task_extensions", {})
@@ -122,6 +122,9 @@ def resolve_assignment(instance, task) -> str:
 	instance._relief_pairs = pairs
 
 	mode = task_cfg.get("assigneeMode", "")
+
+	if mode == "Initiator":
+		return instance.initiated_by
 
 	if mode == "User":
 		return get_reliever_if_on_leave(task_cfg.get("assigneeUser", ""), pairs)

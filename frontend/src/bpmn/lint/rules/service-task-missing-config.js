@@ -20,7 +20,7 @@ function applyWorkflowProblems(node) {
 }
 
 function sendEmailProblems(node) {
-	const recipients = ["emailTo", "emailToDocFields", "emailToTableField", "emailToRoles"];
+	const recipients = ["emailSigners", "emailTo", "emailToDocFields", "emailToTableField", "emailToRoles"];
 	return hasAny(node, recipients) ? [] : ["has no recipients"];
 }
 
