@@ -554,12 +554,13 @@ def overwrite_warning(xml: str) -> str:
 	return summarize_configured_elements(configured)
 
 
-def transfer_properties(old_xml: str, new_xml: str, skip_ids: tuple = (), positions: bool = False) -> tuple:
+def transfer_properties(old_xml: str, new_xml: str, skip_ids: tuple = (), positions: bool = True) -> tuple:
 	"""Copy configuration from old_xml onto the same ids in new_xml, except skip_ids; return (merged_xml, removed).
 
-	With positions, every shape and line old_xml also draws goes back where it was."""
+	With positions, every shape and line old_xml also draws goes back where it was. A skipped id is a step being
+	redrawn, so the fresh layout is kept."""
 	merged_xml, removed = _transfer_configuration(old_xml, new_xml, skip_ids)
-	if positions and (old_xml or "").strip() and (merged_xml or "").strip():
+	if positions and not skip_ids and (old_xml or "").strip() and (merged_xml or "").strip():
 		merged_xml = keep_positions(old_xml, merged_xml) or merged_xml
 	return merged_xml, removed
 
