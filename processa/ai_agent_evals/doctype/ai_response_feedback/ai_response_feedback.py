@@ -6,6 +6,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from processa.ai_agent_evals.feedback_review import queue_review_if_negative
+
 
 class AIResponseFeedback(Document):
 	# begin: auto-generated types
@@ -78,6 +80,9 @@ class AIResponseFeedback(Document):
 				seen.add(row.reason)
 				kept.append(row)
 		self.reasons = kept
+
+	def on_change(self):
+		queue_review_if_negative(self)
 
 	def validate_snapshot(self):
 		"""A new record carries the reply text, and the question when a user turn preceded the reply."""
