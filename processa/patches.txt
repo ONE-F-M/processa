@@ -541,3 +541,5 @@ processa.patches.v1_0.prosally_keeps_the_process_id_on_edit #23-12-2026 a ProsAl
 processa.patches.v1_0.connector_handler_uses_customization_repo #23-12-2026 the Connector Agent propose-handler script imports the repo helpers from customization_repo
 processa.patches.v1_0.prosally_reads_a_brief_as_a_brief #23-12-2026 a process brief is not read as a lint fix or a links review, and a process's only map is read before it is activated
 processa.patches.v1_0.prosally_names_the_overlapping_elements #24-12-2026 an overlap question is answered from the diagram, naming both shapes and which to move
+processa.patches.v1_0.prosally_keeps_the_edits_beside_a_lint_request #25-12-2026 edits named beside a lint remark are kept, and warnings that need a person are named
+processa.patches.v1_0.prosally_plans_the_warnings_it_can_fix #25-12-2026 warnings that can be fixed are planned beside other edits, and no line fix is promised
