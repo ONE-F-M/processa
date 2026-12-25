@@ -16,7 +16,7 @@ LOG_SAVE_SECONDS = 1
 KINDS = {turn_signal.TOOL_START_EVENT: "tool_start", turn_signal.TOOL_END_EVENT: "tool_end"}
 
 
-def _record(event: dict) -> dict | None:
+def compact_record(event: dict) -> dict | None:
 	"""The compact record of a tool, reasoning or progress event; None for any other event."""
 	kind = KINDS.get(event.get("type"))
 	if kind and event.get("toolCallId"):
@@ -53,7 +53,7 @@ def delegated_events(task, owner: str, agent: str, step: dict, brief: str, conve
 			saved_at[0] = time.monotonic()
 
 	def sink(event: dict) -> None:
-		record = _record(event)
+		record = compact_record(event)
 		if record is not None:
 			push(record)
 

@@ -51,6 +51,7 @@ from frappe import _
 
 from processa.ai_agent_security.rate_limit import RateLimited
 from processa.ai_agent_guardrails.refusal import AgentRefusal
+from processa.a2a.live_events import MAX_EVENTS, compact_record
 
 # ── Extension translators (payload dict → list of CustomEvent) ──────────────
 # Registered callables receive the runner's reply dict and return an iterable
@@ -253,6 +254,9 @@ def _invoke_with_heartbeat(fn, interval: float = _HEARTBEAT_INTERVAL_SECONDS, ti
 	return outcome.get("result")
 
 
+WORK_BLOCK_AGENT = "prosally_agent"
+
+
 def agent_event_stream(
 	agent_id: str,
 	message: str,
@@ -272,6 +276,9 @@ def agent_event_stream(
 	message_id = str(uuid.uuid4())
 
 	yield encoder.encode(RunStartedEvent(run_id=run_id, thread_id=conversation))
+	# ProsAlly's chat shows its own steps as a work block, so they are kept with the reply.
+	work_log = [] if agent_id == WORK_BLOCK_AGENT else None
+	started = time.monotonic()
 	try:
 		from processa.api.a2a import invoke_agent
 
@@ -328,7 +335,7 @@ def agent_event_stream(
 		if result.get("streaming"):
 			# A handover is taken out of the relay and falls through to the
 			# buffered path, so cards and artifacts keep working.
-			handover = {}
+			handover = {"work_log": work_log}
 			if agent_id in _REPLY_SHAPERS:
 				# The reply is parsed out of the model's text after the turn, so
 				# the text itself is not what the reader should see.
@@ -414,6 +421,10 @@ def agent_event_stream(
 				yield encoder.encode(ToolCallEndEvent(tool_call_id=tool_call_id))
 			for event in extensions:
 				yield encoder.encode(event)
+			if work_log is not None and persisted_name:
+				if not result.get("tools_streamed"):
+					work_log.extend(_buffered_records(tool_calls))
+				_save_work_log(persisted_name, work_log, int((time.monotonic() - started) * 1000))
 			# The generated stream id is what every event above was keyed to;
 			# once the Chat Message is actually saved (unchanged: still
 			# wherever the runner/hook already does it) its real name is
@@ -494,9 +505,33 @@ def _same_text(streamed, final) -> bool:
 	return a == b
 
 
+def _buffered_records(tool_calls: list) -> list:
+	"""Work log records for tools that ran without live events."""
+	return [
+		{"kind": kind, "toolCallId": str(call.get("id") or index), "toolCallName": call.get("name") or ""}
+		for index, call in enumerate(tool_calls)
+		for kind in ("tool_start", "tool_end")
+	]
+
+
+def _save_work_log(message_name: str, records: list, elapsed_ms: int) -> None:
+	"""Keep the turn's steps on its reply, so a reopened chat shows the same work block."""
+	if not any(record["kind"] != "progress" for record in records):
+		return
+	metadata = frappe.parse_json(frappe.db.get_value("Chat Message", message_name, "metadata") or "{}")
+	metadata["work_log"] = {"event_log": records[:MAX_EVENTS], "elapsed_ms": elapsed_ms}
+	frappe.db.set_value(
+		"Chat Message", message_name, "metadata", json.dumps(metadata, default=str), update_modified=False
+	)
+
+
 def _take_handover(child, handover: dict):
 	"""Relay a child's events, keeping the handover event out of the stream."""
 	for event in child:
+		if handover.get("work_log") is not None and isinstance(event, dict):
+			record = compact_record(event)
+			if record:
+				handover["work_log"].append(record)
 		if isinstance(event, dict) and event.get("type") == HANDOVER_EVENT:
 			handover["result"] = event.get("result") or {}
 			return
