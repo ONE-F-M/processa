@@ -387,15 +387,19 @@ def format_removal_warning(removed_elements: list) -> str:
 	return "\n".join(lines)
 
 
-def describe_changes(previous_xml: str, xml: str, operations: list | None = None) -> str:
+def describe_changes(
+	previous_xml: str, xml: str, operations: list | None = None, skipped: list | None = None
+) -> str:
 	"""What a modify added, removed and renamed on the diagram, as plain lines; says so when nothing changed.
 
-	With operations, the lines are the operations that were applied, not a comparison of the two diagrams."""
+	With operations, the lines are the operations that were applied, not a comparison of the two diagrams,
+	and each plain line in skipped follows them."""
 	from collections import Counter
 
 	if operations:
 		lines = _operation_lines(previous_xml, operations)
-		return "\n\n" + frappe._("What changed:") + "\n" + "\n".join("- " + line for line in lines)
+		text = "\n\n" + frappe._("What changed:") + "\n" + "\n".join("- " + line for line in lines)
+		return text + ("\n\n" + "\n".join(skipped) if skipped else "")
 	before = element_names(previous_xml)
 	after = element_names(xml)
 	lines = []
@@ -508,6 +512,11 @@ def _operation_lines(previous_xml: str, operations: list) -> list[str]:
 		elif op == "move":
 			lines.append(frappe._("Moved {0} to {1}.").format(label(target), label(operation.get("lane"))))
 			lane_of[target] = operation.get("lane")
+		elif op == "remove_default" or (
+			op == "set_condition" and not operation.get("default") and not operation.get("condition")
+		):
+			lines.append(frappe._("Removed the default mark from {0}.").format(path(target)))
+			defaults.discard(target)
 		elif op == "set_condition" and operation.get("default") and target in defaults:
 			lines.append(frappe._("No change: {0} was already the default path.").format(path(target)))
 		elif op == "set_condition" and operation.get("default"):
