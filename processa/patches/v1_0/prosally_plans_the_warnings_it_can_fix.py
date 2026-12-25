@@ -60,11 +60,8 @@ PERSON_START = '    _person = ""\n    if _ctx_lib.lint_also_asked(message):\n'
 ASKED_START = '    _person = ""\n    _asked = message\n    if _ctx_lib.lint_also_asked(message):\n'
 MESSAGE = '    _parts.append("User message: " + message)\n'
 MESSAGE_WITHOUT_REMARK = '    _parts.append("User message: " + _asked)\n'
-QUESTION = '        if _person:\n            question = frappe._("I cannot do this part'
-SUMMARY_THEN_QUESTION = (
-	"        if _person:\n            summary = _ctx_lib.without_line_promises(summary)\n"
-	'            question = frappe._("I cannot do this part'
-)
+QUESTION = "        if _person:\n            question = "
+SUMMARY_THEN_QUESTION = "        if _person:\n            summary = _ctx_lib.without_line_promises(summary)\n            question = "
 
 GHOST = "if ghost:\n    initial_prompt = initial_prompt + "
 MODIFY_BESIDE = r'''_mixed = _ctx_lib.mixed_lint_request(_scope_texts)
