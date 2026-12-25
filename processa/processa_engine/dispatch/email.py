@@ -66,9 +66,13 @@ def dispatch_email(instance, task, task_cfg: dict, amp_html: str = None) -> None
 		jinja_ctx["recipient_user"] = user
 		# One signer's bad address must not stop the others.
 		try:
-			_compose_and_send(instance, task_cfg, doc, render, _signer_addresses(user, personal), file, amp_html)
+			_compose_and_send(
+				instance, task_cfg, doc, render, _signer_addresses(user, personal), file, amp_html
+			)
 		except Exception:
-			frappe.log_error(title=f"BPMN send_email: not sent to signer {user}", message=frappe.get_traceback())
+			frappe.log_error(
+				title=f"BPMN send_email: not sent to signer {user}", message=frappe.get_traceback()
+			)
 
 
 def _compose_and_send(instance, task_cfg: dict, doc, render, recipients: list, file, amp_html) -> None:
@@ -90,7 +94,10 @@ def _compose_and_send(instance, task_cfg: dict, doc, render, recipients: list, f
 
 				amp_html = compose_and_send_info_email(instance, task_cfg, subject, body)
 			except Exception:
-				frappe.log_error(title="BPMN send_email: AMP card failed, sending plain HTML", message=frappe.get_traceback())
+				frappe.log_error(
+					title="BPMN send_email: AMP card failed, sending plain HTML",
+					message=frappe.get_traceback(),
+				)
 				amp_html = None
 
 	attachments = None
@@ -119,7 +126,11 @@ def _signers(instance, task_cfg: dict) -> list:
 	"""Users behind emailSigners: "signer" started this run, "all_signers" signed the context document."""
 	wanted = split_config(task_cfg.get("emailSigners"))
 	users = [instance.initiated_by] if "signer" in wanted else []
-	if "all_signers" in wanted and instance.context_docname and frappe.db.exists("DocType", "DSS Response Log"):
+	if (
+		"all_signers" in wanted
+		and instance.context_docname
+		and frappe.db.exists("DocType", "DSS Response Log")
+	):
 		users += frappe.get_all(
 			"DSS Response Log",
 			filters={
@@ -129,7 +140,7 @@ def _signers(instance, task_cfg: dict) -> list:
 			},
 			pluck="requester",
 		)
-	return list(dict.fromkeys(filter(None, users)))
+	return list(dict.fromkeys(user for user in users if user))
 
 
 def _signer_addresses(user: str, personal: bool) -> list:
@@ -154,7 +165,10 @@ def _attachment_file(instance, task_cfg: dict, data: dict):
 	file = frappe.get_doc("File", data[variable])
 	# Process variables can be set by whoever completes a task, so other people's files stay out.
 	attached = (file.attached_to_doctype, file.attached_to_name)
-	linked = attached in ((instance.doctype, instance.name), (instance.context_doctype, instance.context_docname))
+	linked = attached in (
+		(instance.doctype, instance.name),
+		(instance.context_doctype, instance.context_docname),
+	)
 	if file.owner != instance.initiated_by and not (file.attached_to_name and linked):
 		raise frappe.PermissionError(_("The file {0} does not belong to this process.").format(file.name))
 	return file

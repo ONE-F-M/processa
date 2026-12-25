@@ -2,6 +2,7 @@
 
 Run with: bench --site SITE run-tests --app processa --module processa.tests.test_dispatch_email_signers
 """
+
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -15,7 +16,11 @@ from processa.processa_engine.dispatch.email import dispatch_email
 
 def _instance(owner):
 	return frappe._dict(
-		name="INST-SIGN", doctype="BPMN Process Instance", initiated_by=owner, context_doctype=None, context_docname=None
+		name="INST-SIGN",
+		doctype="BPMN Process Instance",
+		initiated_by=owner,
+		context_doctype=None,
+		context_docname=None,
 	)
 
 
@@ -24,15 +29,22 @@ def _cfg(**extra):
 
 
 def _file(content):
-	return frappe.get_doc({"doctype": "File", "file_name": "signed.txt", "content": content, "is_private": 1}).insert()
+	return frappe.get_doc(
+		{"doctype": "File", "file_name": "signed.txt", "content": content, "is_private": 1}
+	).insert()
 
 
 class TestDispatchEmailSigners(FrappeTestCase):
 	def _run(self, cfg, owner="Administrator", task_data=None):
-		with patch("processa.processa_engine.notifications.composer.compose_and_send_info_email", return_value="") as amp, patch(
-			"processa.processa_engine.notifications.composer.frappe.sendmail"
-		) as sendmail, patch(
-			"processa.processa_engine.dispatch.email._signer_addresses", return_value=["signer@one-fm.com"]
+		with (
+			patch(
+				"processa.processa_engine.notifications.composer.compose_and_send_info_email", return_value=""
+			) as amp,
+			patch("processa.processa_engine.notifications.composer.frappe.sendmail") as sendmail,
+			patch(
+				"processa.processa_engine.dispatch.email._signer_addresses",
+				return_value=["signer@one-fm.com"],
+			),
 		):
 			dispatch_email(_instance(owner), frappe._dict(data=task_data or {}), cfg)
 		self.amp = amp
