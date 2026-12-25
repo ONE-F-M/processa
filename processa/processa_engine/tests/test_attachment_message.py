@@ -1,5 +1,5 @@
 # Copyright (c) 2026, one-fm and contributors
-"""A file attached to a document reaches the running instance of that document, or of its open ToDo, as a message."""
+"""A file attached to a document reaches the running instance of that document as a message."""
 
 from unittest.mock import MagicMock, patch
 
@@ -15,12 +15,10 @@ def make_file(attached_to_doctype="ToDo", attached_to_name="t1"):
 	)
 
 
-def fake_get_all(instances=None, todos=None):
-	"""Answer the ToDo query with todos and the instance query with the instances of the asked context."""
+def fake_get_all(instances=None):
+	"""Answer the instance query with the instances of the asked context."""
 
 	def get_all(doctype, filters=None, pluck=None):
-		if doctype == "ToDo":
-			return todos or []
 		return (instances or {}).get((filters["context_doctype"], filters["context_docname"]), [])
 
 	return get_all
@@ -44,13 +42,21 @@ class TestAttachmentMessage(FrappeTestCase):
 		self.assertEqual(message["message_name"], triggers.ATTACHMENT_MESSAGE)
 		self.assertEqual(message["payload"]["file_name"], "report.pdf")
 
-	def test_file_on_a_document_reaches_the_instance_of_its_open_todo(self):
+	def test_file_on_any_doctype_reaches_the_instance_of_that_document(self):
 		instance = fake_instance()
-		get_all = fake_get_all(instances={("ToDo", "t9"): ["i9"]}, todos=["t9"])
+		get_all = fake_get_all(instances={("Job Offer", "HR-OFF-1"): ["i2"]})
 		with patch("frappe.get_all", get_all), patch("frappe.get_doc", return_value=instance):
 			delivered = triggers.send_attachment_message(make_file("Job Offer", "HR-OFF-1"))
 
-		self.assertEqual(delivered, ["i9"])
+		self.assertEqual(delivered, ["i2"])
+
+	def test_file_on_a_document_does_not_reach_the_instance_of_its_todo(self):
+		get_all = fake_get_all(instances={("ToDo", "t9"): ["i9"]})
+		with patch("frappe.get_all", get_all), patch("frappe.get_doc") as get_doc:
+			delivered = triggers.send_attachment_message(make_file("Job Offer", "HR-OFF-1"))
+
+		self.assertEqual(delivered, [])
+		get_doc.assert_not_called()
 
 	def test_file_on_a_document_nothing_waits_on_delivers_nothing(self):
 		with patch("frappe.get_all", fake_get_all()), patch("frappe.get_doc") as get_doc:

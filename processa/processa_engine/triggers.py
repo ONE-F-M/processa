@@ -97,24 +97,16 @@ def on_doc_event(doc, method: str):
 		send_attachment_message(doc)
 
 
-# Delivered to a running instance when a file is attached to its document or to an open ToDo on that document.
+# Delivered to a running instance when a file is attached to its document.
 ATTACHMENT_MESSAGE = "File_Attached_Action"
 
 
 def send_attachment_message(file) -> list:
-	"""Deliver ATTACHMENT_MESSAGE to the Active instances of the document a File is attached to and of its open ToDos.
+	"""Deliver ATTACHMENT_MESSAGE to the Active instances of the document a File is attached to.
 	Returns the instances that caught it; a file on a document with no waiting instance delivers nothing."""
 	attached_doctype, attached_name = file.attached_to_doctype, file.attached_to_name
 	if not (attached_doctype and attached_name) or attached_doctype in _INTERNAL_DOCTYPES:
 		return []
-
-	contexts = [(attached_doctype, attached_name)]
-	open_todos = frappe.get_all(
-		"ToDo",
-		filters={"reference_type": attached_doctype, "reference_name": attached_name, "status": "Open"},
-		pluck="name",
-	)
-	contexts.extend(("ToDo", name) for name in open_todos)
 
 	payload = {
 		"file": file.name,
@@ -122,28 +114,27 @@ def send_attachment_message(file) -> list:
 		"attached_to_doctype": attached_doctype,
 		"attached_to_name": attached_name,
 	}
+	waiting = frappe.get_all(
+		"BPMN Process Instance",
+		filters={"context_doctype": attached_doctype, "context_docname": attached_name, "status": "Active"},
+		pluck="name",
+	)
 	delivered = []
-	for context_doctype, context_docname in contexts:
-		waiting = frappe.get_all(
-			"BPMN Process Instance",
-			filters={"context_doctype": context_doctype, "context_docname": context_docname, "status": "Active"},
-			pluck="name",
-		)
-		for instance_name in waiting:
-			try:
-				instance = frappe.get_doc("BPMN Process Instance", instance_name)
-				instance.receive_message(message_name=ATTACHMENT_MESSAGE, payload=payload)
-				# receive_message does not raise on an uncaught message, so this flag is the only signal.
-				if instance.flags.get("bpmn_message_caught"):
-					delivered.append(instance_name)
-			except frappe.ValidationError:
-				# The instance finished or was cancelled between the query and the delivery.
-				pass
-			except Exception:
-				frappe.log_error(
-					title=f"BPMN message delivery failed: {ATTACHMENT_MESSAGE} to {instance_name}",
-					message=frappe.get_traceback(),
-				)
+	for instance_name in waiting:
+		try:
+			instance = frappe.get_doc("BPMN Process Instance", instance_name)
+			instance.receive_message(message_name=ATTACHMENT_MESSAGE, payload=payload)
+			# receive_message does not raise on an uncaught message, so this flag is the only signal.
+			if instance.flags.get("bpmn_message_caught"):
+				delivered.append(instance_name)
+		except frappe.ValidationError:
+			# The instance finished or was cancelled between the query and the delivery.
+			pass
+		except Exception:
+			frappe.log_error(
+				title=f"BPMN message delivery failed: {ATTACHMENT_MESSAGE} to {instance_name}",
+				message=frappe.get_traceback(),
+			)
 	return delivered
 
 
