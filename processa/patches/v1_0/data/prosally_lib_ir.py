@@ -145,24 +145,37 @@ def _history_turns():
 
 
 def apply_operations(ir: dict, operations: list) -> tuple[dict | None, str]:
-	"""(ir with every operation applied, "") or (None, which operation failed and why); ir itself never changes.
+	"""(ir with the operations that can be made applied, one plain line for each that was skipped).
 
-	A lane an operation gives by name is replaced by its id in that operation."""
+	The ir is None only when operations were given and none could be made; ir itself never changes."""
+	edited, applied, skipped = apply_operations_partial(ir, operations)
+	if operations and not applied:
+		return None, "\n".join(skipped)
+	return edited, "\n".join(skipped)
+
+
+def apply_operations_partial(ir: dict, operations: list) -> tuple[dict, list, list[str]]:
+	"""(ir with each operation that can be made applied, those operations, one plain line per skipped one).
+
+	An operation that cannot be made leaves the diagram as it was. A lane an operation gives by name is
+	replaced by its id in that operation."""
 	import copy
 
 	edited = copy.deepcopy(ir)
-	for number, operation in enumerate(operations, 1):
+	applied, skipped = [], []
+	for operation in operations:
+		trial = copy.deepcopy(edited)
 		problem = (
-			_apply(edited, operation) if isinstance(operation, dict) else frappe._("it is not an operation")
+			_apply(trial, operation) if isinstance(operation, dict) else frappe._("it is not an operation")
 		)
 		if problem:
-			return None, frappe._('Change {0} ({1} "{2}") could not be made: {3}.').format(
-				number,
-				operation.get("op", "") if isinstance(operation, dict) else "",
-				_label(operation),
-				problem,
+			skipped.append(
+				frappe._("I skipped the change to {0}: {1}.").format(_label(edited, operation), problem)
 			)
-	return edited, ""
+		else:
+			edited = trial
+			applied.append(operation)
+	return edited, applied, skipped
 
 
 def _apply(ir: dict, operation: dict) -> str:
@@ -181,6 +194,7 @@ def _operations() -> dict:
 		"retype": _retype,
 		"move": _move,
 		"set_condition": _set_condition,
+		"remove_default": _remove_default,
 	}
 
 
@@ -311,10 +325,24 @@ def _set_condition(ir: dict, operation: dict) -> str:
 		flow.pop("condition", None)
 		return ""
 	condition = str(operation.get("condition") or "").strip()
+	if not condition and flow.get("default"):
+		return _remove_default(ir, operation)
 	if not condition:
 		return frappe._("the condition is empty")
 	flow["condition"] = condition
 	flow.pop("default", None)
+	return ""
+
+
+def _remove_default(ir: dict, operation: dict) -> str:
+	flow = _by_id(ir["flows"], operation.get("id"))
+	if not flow:
+		return frappe._("there is no arrow with the id {0}").format(operation.get("id"))
+	if not flow.get("default"):
+		return frappe._("it is not the default path")
+	if not flow.get("condition"):
+		return frappe._("it needs a condition before it can stop being the default path")
+	flow.pop("default")
 	return ""
 
 
@@ -357,12 +385,32 @@ def _missing(element_id: str | None) -> str:
 	return frappe._("there is no step, arrow or lane called {0} on the diagram").format(element_id)
 
 
-def _label(operation) -> str:
-	return (
-		(operation.get("name") or operation.get("id") or "")
-		if isinstance(operation, dict)
-		else str(operation)
-	)
+def _label(ir: dict, operation) -> str:
+	"""What the operation is about, in the names the diagram shows; never an id or an operation name."""
+	if not isinstance(operation, dict):
+		return frappe._("a change")
+	flow = _by_id(ir["flows"], operation.get("id"))
+	if flow:
+		source, target = _by_id(ir["nodes"], flow["from"]), _by_id(ir["nodes"], flow["to"])
+		if not (source and target and source.get("name") and target.get("name")):
+			return frappe._("a path")
+		ends = frappe._('from "{0}" to "{1}"').format(source["name"], target["name"])
+		if flow.get("name"):
+			return frappe._('the path "{0}" {1}').format(flow["name"], ends)
+		return frappe._("the path {0}").format(ends)
+	if operation.get("op") == "add":
+		if operation.get("name"):
+			return frappe._('the new element "{0}"').format(operation["name"])
+		return frappe._("a new element")
+	node = _by_id(ir["nodes"], operation.get("id"))
+	if node:
+		if node.get("name"):
+			return frappe._('the step "{0}"').format(node["name"])
+		return frappe._("a step")
+	lane = _by_id(ir["lanes"], operation.get("id"))
+	if lane:
+		return frappe._('the lane "{0}"').format(lane["name"])
+	return frappe._("a step, path or lane")
 
 
 def ensure_default_lanes(ir: dict) -> bool:
