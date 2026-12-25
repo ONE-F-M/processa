@@ -49,7 +49,7 @@ SERVICE_TASK_KEYS: dict[str, tuple[str, ...]] = {
 		"emailToRoles", "emailCc", "emailBcc", "emailBody",
 		"emailLayout", "emailSubjectAr", "emailHeadingEn", "emailHeadingAr", "emailMessageEn",
 		"emailMessageAr", "emailShowStatus", "emailFacts", "emailDetails", "emailAttachments",
-		"emailArabicEdited",
+		"emailArabicEdited", "emailSigners", "emailPersonal", "emailFileVariable", "emailFileName",
 	),
 	"update_field": ("updateFieldDoctype", "updateFieldRows"),
 	"google_chat": (

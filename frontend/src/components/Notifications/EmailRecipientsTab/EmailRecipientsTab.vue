@@ -1,5 +1,27 @@
 <template>
 	<div class="space-y-4">
+		<div class="space-y-1.5">
+			<FormLabel label="Signers" />
+			<FormControl
+				v-for="signer in EMAIL_SIGNERS"
+				:key="signer.value"
+				type="checkbox"
+				:label="signer.label"
+				:model-value="splitList(values.emailSigners).includes(signer.value)"
+				@update:model-value="(on) => (on ? addTo : removeFrom)('emailSigners', signer.value)"
+			/>
+			<FormControl
+				v-if="values.emailSigners"
+				type="checkbox"
+				label="Also send to their personal email"
+				:model-value="values.emailPersonal === 'true'"
+				@update:model-value="(on) => emit('update', 'emailPersonal', on ? 'true' : '')"
+			/>
+			<p class="text-p-sm text-ink-gray-5">
+				Each signer gets their own copy. <span v-pre>{{ recipient_user }}</span> in the wording is that signer.
+			</p>
+		</div>
+
 		<FormControl
 			type="text"
 			label="Email Address"
@@ -88,7 +110,7 @@
 import { computed, watch } from "vue";
 import { ErrorMessage, FormControl, FormLabel } from "frappe-ui";
 import NotifyTagBox from "@/components/Notifications/NotifyTagBox/NotifyTagBox.vue";
-import { splitList } from "@/bpmn/shared/emailNotification";
+import { EMAIL_SIGNERS, splitList } from "@/bpmn/shared/emailNotification";
 import RecordPicker from "@/components/Controls/RecordPicker/RecordPicker.vue";
 
 const props = defineProps({
@@ -141,7 +163,7 @@ const tablePlaceholder = computed(() => {
 });
 
 function addTo(name, value) {
-	if (value) emit("update", name, [...splitList(props.values[name]), value].join(","));
+	if (value) emit("update", name, [...new Set([...splitList(props.values[name]), value])].join(","));
 }
 
 function removeFrom(name, value) {

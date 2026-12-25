@@ -224,6 +224,10 @@ function ServiceTypeComponent(props) {
 			"spiffworkflow:emailCc":              undefined,
 			"spiffworkflow:emailBcc":             undefined,
 			"spiffworkflow:emailBody":            undefined,
+			"spiffworkflow:emailSigners":         undefined,
+			"spiffworkflow:emailPersonal":        undefined,
+			"spiffworkflow:emailFileVariable":    undefined,
+			"spiffworkflow:emailFileName":        undefined,
 			// Clear update_field attrs
 			"spiffworkflow:updateFieldDoctype":   undefined,
 			"spiffworkflow:updateFieldRows":      undefined,
