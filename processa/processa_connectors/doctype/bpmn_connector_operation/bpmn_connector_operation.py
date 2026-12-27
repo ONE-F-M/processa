@@ -38,10 +38,12 @@ class BPMNConnectorOperation(Document):
 		headers_json: DF.Code | None
 		http_method: DF.Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 		label: DF.Data
+		max_response_mb: DF.Int
 		operation_id: DF.Data
 		output_json: DF.Code | None
 		query_params_json: DF.Code | None
 		response_map_json: DF.Code | None
+		send_once: DF.Check
 		sort_order: DF.Int
 		url_template: DF.SmallText | None
 	# end: auto-generated types
