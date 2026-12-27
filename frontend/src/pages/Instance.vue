@@ -110,7 +110,7 @@
 					/>
 					<ElementInspector
 						:selected-node="selectedNode"
-						:selected-call="selectedCall"
+						:selected-call="shownCall"
 						:process-instance-name="instanceId"
 						:task-labels="taskLabels"
 						:open-ai-run-tick="aiRunTick"
@@ -304,6 +304,8 @@ const taskList = computed(() => {
 			const aiVisitIdx = {} // bpmnId → agent-task visits emitted so far
 			// bpmnId → dedicated-run visits consumed so far, across all parent visits.
 			const toolVisitIdx = {}
+			// bpmnId → calls so far that started something, to pair each with its A2A Task.
+			const startedIdx = {}
 			for (let i = 0; i < nodes.length; i++) {
 				const n = nodes[i]
 				flat.push(n)
@@ -344,6 +346,8 @@ const taskList = computed(() => {
 						toolVisitIdx[call.tool_name] = ownVisit + 1
 						const ownRun = ownRuns[ownVisit] || {}
 						const ownRunName = ownRun.runName || null
+						const startedVisit = startedIdx[call.tool_name] || 0
+						if (call.status !== "Denied") startedIdx[call.tool_name] = startedVisit + 1
 						flat.push({
 							id: `${n.id}::aicall::${ci}`,
 							bpmnId: null,
@@ -357,6 +361,7 @@ const taskList = computed(() => {
 							argsPreview: call.args_preview,
 							resultPreview: call.result_preview,
 							result: call.result,
+							startedVisit,
 							depth: n.depth || 0,
 							stateLabel: CALL_STATE_LABELS[call.status] || "Completed",
 							// The dedicated run's own start time when one exists, else the parent's.
@@ -421,6 +426,14 @@ const selectedNode = computed(() => {
 })
 
 
+
+// A shape picked on the diagram shows its latest call that did not succeed.
+const shownCall = computed(() => {
+	if (selectedCall.value) return selectedCall.value
+	if (selectedNodeId.value || !selectedBpmnId.value) return null
+	const calls = taskList.value.filter((n) => n.toolBpmnId === selectedBpmnId.value)
+	return [...calls].reverse().find((n) => n.callStatus !== "Success") || calls.at(-1) || null
+})
 
 // ── AI Agent tool calls ──
 // Tool calls made by an AI Agent Task run inside the LLM loop, not as engine

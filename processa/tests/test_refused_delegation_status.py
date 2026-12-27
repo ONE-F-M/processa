@@ -15,6 +15,15 @@ class TestRefusedDelegationStatus(unittest.TestCase):
 		answer = "The other agent did not complete this (failed): timed out"
 		self.assertEqual(tool_call_status(answer), "Error")
 
+	def test_delegation_that_never_started_is_denied(self):
+		waiting = {"state": "not-started", "reason": "another-delegation-pending"}
+		self.assertEqual(tool_call_status(json.dumps({"dev_agent_result": waiting})), "Denied")
+
+	def test_delegation_ended_inside_the_call_is_an_error(self):
+		for state in ("failed", "canceled", "rejected", "timed-out"):
+			done = {"a2a_task": "x", "state": state}
+			self.assertEqual(tool_call_status(json.dumps({"dev_agent_result": done})), "Error", state)
+
 	def test_successful_delegation_stays_success(self):
 		done = {"dev_agent_result": {"a2a_task": "x", "state": "completed", "text": "PR opened"}}
 		self.assertEqual(tool_call_status(json.dumps(done)), "Success")

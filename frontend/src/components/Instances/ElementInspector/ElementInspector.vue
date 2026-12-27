@@ -47,8 +47,16 @@
 				<div class="mt-1 whitespace-pre-wrap break-words">{{ selectedCall.result }}</div>
 			</div>
 
+			<router-link
+				v-if="childRun"
+				:to="childRun"
+				class="mb-3 flex items-center gap-1 text-[12px] text-purple-700 hover:underline"
+			>
+				Open the delegated agent's run <Icon icon="lucide:arrow-up-right" class="w-3 h-3" />
+			</router-link>
+
 			<!-- AI Run Tab -->
-			<div v-if="activeTab === 'aiRun'" class="text-[13px]">
+			<div v-if="activeTab === 'aiRun' && !failedCall" class="text-[13px]">
 				<div v-if="aiRunLoading" class="text-sm text-gray-400 italic text-center py-6">Loading...</div>
 				<div v-else-if="aiRunError" class="text-sm text-red-500 text-center py-6">{{ aiRunError }}</div>
 				<div v-else-if="!aiRun" class="text-sm text-gray-400 italic text-center py-6">No AI Agent Run data available</div>
@@ -383,6 +391,34 @@ function toolLabel(toolName) {
 }
 
 const activeTab = ref("variables")
+
+// A call that did not succeed shows its own outcome, not the calling agent's run.
+const failedCall = computed(() => Boolean(props.selectedCall && props.selectedCall.callStatus !== "Success"))
+
+const childRun = ref(null)
+
+watch(() => props.selectedCall, async (call) => {
+	childRun.value = null
+	if (!call || call.callStatus === "Denied") return
+	try {
+		const rows = await frappeRequest({
+			url: "/api/method/frappe.client.get_list",
+			params: {
+				doctype: "A2A Task",
+				fields: JSON.stringify(["instance", "agent_run"]),
+				filters: JSON.stringify([["caller_instance", "=", props.processInstanceName], ["bpmn_id", "=", call.toolBpmnId]]),
+				order_by: "creation asc",
+				limit_page_length: 0,
+			},
+		})
+		const task = rows?.[call.startedVisit]
+		if (props.selectedCall !== call || !task) return
+		if (task.instance) childRun.value = `/processa/instances/${task.instance}`
+		else if (task.agent_run) childRun.value = `/processa/runs/${task.agent_run}`
+	} catch (e) {
+		console.warn("Failed to load the delegated run:", e)
+	}
+})
 
 watch(() => props.openAiRunTick, (tick) => {
 	if (!tick) return

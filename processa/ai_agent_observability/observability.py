@@ -1040,18 +1040,31 @@ def tool_call_status(result) -> str:
 			body = json.loads(text)
 		except ValueError:
 			return "Success"
-		if _refused_delegation(body):
-			return "Denied"
+		delegation = _delegation_status(body)
+		if delegation:
+			return delegation
 		if isinstance(body, dict) and body.get("error"):
 			return "Denied" if body.get("error") == "not_permitted" else "Error"
 	return "Success"
 
 
-def _refused_delegation(body) -> bool:
-	"""True for a refused delegation, bare or under its result variable."""
+_DELEGATION_STATUS = {
+	"refused": "Denied",
+	"not-started": "Denied",
+	"failed": "Error",
+	"canceled": "Error",
+	"rejected": "Error",
+	"timed-out": "Error",
+}
+
+
+def _delegation_status(body) -> str | None:
+	"""Status of a delegation that did not succeed, bare or under its result variable."""
 	if isinstance(body, dict) and len(body) == 1:
 		body = next(iter(body.values()))
-	return isinstance(body, dict) and body.get("state") == "refused" and "reason" in body
+	if not isinstance(body, dict) or not ("reason" in body or "a2a_task" in body):
+		return None
+	return _DELEGATION_STATUS.get(str(body.get("state")))
 
 
 def _existing_steps(run_name: str) -> list:
