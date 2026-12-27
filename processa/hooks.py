@@ -151,6 +151,10 @@ doc_events = {
 		"onload":                 "processa.processa_engine.instances.cancellation.set_pending_cancellation_onload",
 		"before_validate":        "processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move.skip_mandatory_while_migrating",
 	},
+	# A file attached to a document is sent as a message to the document's running instances.
+	"File": {
+		"after_insert": "processa.processa_engine.attachment_message.send_attachment_message",
+	},
 	# Creating a chat agent configuration kicks off the
 	# "AI Agent Creation Process" BPMN map via its conditional start event
 	# (handled by the universal _BPMN_TRIGGER above) — no dedicated hook.
