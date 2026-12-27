@@ -108,7 +108,13 @@
 						:selected-bpmn-id="selectedBpmnId"
 						@select="onHistorySelect"
 					/>
-					<ElementInspector :selected-node="selectedNode" :process-instance-name="instanceId" :task-labels="taskLabels" :open-ai-run-tick="aiRunTick" />
+					<ElementInspector
+						:selected-node="selectedNode"
+						:selected-call="selectedCall"
+						:process-instance-name="instanceId"
+						:task-labels="taskLabels"
+						:open-ai-run-tick="aiRunTick"
+					/>
 					<PendingActions
 						:active-tasks="activeTasks"
 						:completing-task="completingTask"
@@ -168,6 +174,8 @@ const TASK_STATE_LABELS = {
 	1: "Future", 2: "Likely", 4: "Maybe", 8: "Waiting",
 	16: "Ready", 32: "Started", 64: "Completed", 128: "Error", 256: "Cancelled",
 }
+
+const CALL_STATE_LABELS = { Error: "Error", Denied: "Refused" }
 
 function getStateLabel(s) {
 	return TASK_STATE_LABELS[s] || "Unknown"
@@ -348,8 +356,9 @@ const taskList = computed(() => {
 							callStatus: call.status,
 							argsPreview: call.args_preview,
 							resultPreview: call.result_preview,
+							result: call.result,
 							depth: n.depth || 0,
-							stateLabel: call.status === "Error" ? "Error" : "Completed",
+							stateLabel: CALL_STATE_LABELS[call.status] || "Completed",
 							// The dedicated run's own start time when one exists, else the parent's.
 							timestamp: (ownRun.startedAt || slot.startedAt) ? new Date(ownRun.startedAt || slot.startedAt) : (n.timestamp || null),
 							// A tool call has no workflow `data` — show what it carried instead.
@@ -491,6 +500,7 @@ async function loadAiToolCalls() {
 					status: c.status,
 					args_preview: preview(c.tool_args),
 					result_preview: preview(c.tool_result),
+					result: c.tool_result,
 				})
 			})
 		// One slot per run in start order — including empty slots for runs
@@ -545,7 +555,7 @@ const aiCalledTools = computed(() => {
 				if (shapes.size && !shapes.has(c.tool_name)) continue
 				const entry = map[c.tool_name] || (map[c.tool_name] = { status: c.status, count: 0 })
 				entry.count += 1
-				if (c.status === "Error") entry.status = "Error"
+				if (c.status === "Error" || (c.status === "Denied" && entry.status !== "Error")) entry.status = c.status
 			}
 		}
 	}
@@ -642,7 +652,11 @@ async function retryAiTasks() {
 
 // ── Selection handlers ──
 
+// The tool call picked in the history; its agent task stays the selected node.
+const selectedCall = ref(null)
+
 function onHistorySelect(node) {
+	selectedCall.value = node.isAiToolCall ? node : null
 	if (node.isAiToolCall) {
 		// An AI call row selects its agent task and opens the AI Run tab —
 		// the call's full trace lives there, not in engine task data.
@@ -656,11 +670,13 @@ function onHistorySelect(node) {
 }
 
 function onDiagramSelect(bpmnId) {
+	selectedCall.value = null
 	selectedBpmnId.value = bpmnId
 	selectedNodeId.value = null
 }
 
 function clearSelection() {
+	selectedCall.value = null
 	selectedBpmnId.value = null
 	selectedNodeId.value = null
 }

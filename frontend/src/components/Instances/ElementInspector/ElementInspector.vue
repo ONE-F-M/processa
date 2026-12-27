@@ -37,6 +37,16 @@
 			</button>
 		</div>
 		<div class="flex-1 overflow-y-auto custom-scrollbar p-4">
+			<div
+				v-if="selectedCall && selectedCall.callStatus !== 'Success'"
+				class="mb-3 rounded p-2 text-[12px]"
+				:class="selectedCall.callStatus === 'Denied' ? 'bg-orange-50 text-orange-700' : 'bg-red-50 text-red-700'"
+			>
+				<div class="font-semibold">{{ selectedCall.name }}: {{ selectedCall.stateLabel }}</div>
+				<div v-if="selectedCall.callStatus === 'Denied'">No run started.</div>
+				<div class="mt-1 whitespace-pre-wrap break-words">{{ selectedCall.result }}</div>
+			</div>
+
 			<!-- AI Run Tab -->
 			<div v-if="activeTab === 'aiRun'" class="text-[13px]">
 				<div v-if="aiRunLoading" class="text-sm text-gray-400 italic text-center py-6">Loading...</div>
@@ -357,6 +367,7 @@ import { dayjs } from "@/dayjs"
 
 const props = defineProps({
 	selectedNode: { type: Object, default: null },
+	selectedCall: { type: Object, default: null },
 	processInstanceName: { type: String, default: "" },
 	// bpmnId → shape label, from the instance's workflow state. Tool names
 	// are BPMN IDs for diagram tasks; registry tools won't be in the map
