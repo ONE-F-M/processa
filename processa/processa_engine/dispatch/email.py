@@ -104,7 +104,8 @@ def _compose_and_send(instance, task_cfg: dict, doc, render, recipients: list, f
 	if file:
 		# The newline stops a one-line name like report.txt being read as a template path.
 		name = render(f"{task_cfg.get('emailFileName') or ''}\n").strip() or file.file_name
-		attachments = [{"fname": name, "fcontent": file.get_content()}]
+		# By reference, so the queued email row does not hold the file's bytes.
+		attachments = [{"fid": _file_named(instance, file, name.replace("/", ""))}]
 
 	from processa.processa_engine.notifications.composer import send_email
 
@@ -172,6 +173,29 @@ def _attachment_file(instance, task_cfg: dict, data: dict):
 	if file.owner != instance.initiated_by and not (file.attached_to_name and linked):
 		raise frappe.PermissionError(_("The file {0} does not belong to this process.").format(file.name))
 	return file
+
+
+def _file_named(instance, file, name: str) -> str:
+	"""A File called name over the same stored content: a referenced attachment is sent under its File's name."""
+	if name == file.file_name:
+		return file.name
+	found = frappe.db.exists(
+		"File", {"file_url": file.file_url, "file_name": name, "attached_to_name": instance.name}
+	)
+	if found:
+		return found
+	copy = frappe.copy_doc(file)
+	copy.update(
+		{
+			"file_name": name,
+			"folder": None,
+			"attached_to_doctype": instance.doctype,
+			"attached_to_name": instance.name,
+			"attached_to_field": None,
+		}
+	)
+	copy.flags.copy_from_existing_file = True
+	return copy.insert().name
 
 
 def _emails_from_doc_field(val) -> list:

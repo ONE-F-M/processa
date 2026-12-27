@@ -55,12 +55,29 @@ class TestDispatchEmailSigners(FrappeTestCase):
 		self.assertEqual([c.kwargs["recipients"] for c in calls], [["to@one-fm.com"], ["signer@one-fm.com"]])
 		self.assertEqual([c.kwargs["subject"] for c in calls], ["Hello ", "Hello a@one-fm.com"])
 
-	def test_the_file_named_by_the_process_variable_is_attached(self):
+	def test_the_file_is_attached_by_reference_under_the_step_name(self):
 		file = _file("signed by a test")
 		cfg = _cfg(emailFileVariable="signed_file", emailFileName="{{ recipient_user }}.txt")
-		kwargs = self._run(cfg, owner=file.owner, task_data={"signed_file": file.name}).call_args.kwargs
-		self.assertEqual(kwargs["attachments"][0]["fname"], "Administrator.txt")
+		sent = [
+			self._run(cfg, owner=file.owner, task_data={"signed_file": file.name}).call_args.kwargs["attachments"]
+			for _ in range(2)
+		]
+		self.assertEqual(sent[0], sent[1])
+		self.assertEqual(list(sent[0][0]), ["fid"])
+		named = frappe.get_doc("File", sent[0][0]["fid"])
+		self.assertEqual(
+			(named.file_name, named.file_url, named.content_hash),
+			("Administrator.txt", file.file_url, file.content_hash),
+		)
 		self.amp.assert_not_called()
+		named.delete()
+		self.assertEqual(frappe.get_doc("File", file.name).get_content(), "signed by a test")
+
+	def test_a_file_without_a_step_name_is_attached_itself(self):
+		file = _file("signed by a second test")
+		cfg = _cfg(emailFileVariable="signed_file")
+		kwargs = self._run(cfg, owner=file.owner, task_data={"signed_file": file.name}).call_args.kwargs
+		self.assertEqual(kwargs["attachments"], [{"fid": file.name}])
 
 	def test_another_users_file_is_refused(self):
 		file = _file("someone else's file")
