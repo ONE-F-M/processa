@@ -13,7 +13,7 @@ FIELD = "docu_delete_probe"
 
 
 def run(block: str, **scope) -> dict:
-	scope = {"frappe": frappe, "doctype": "ToDo", "_lines": [], "_unsaved": [], "reply": "", **scope}
+	scope = {"frappe": frappe, "doctype": "ToDo", "_lines": [], "_unsaved": [], "_removed": [], "_retyped": [], "reply": "", **scope}
 	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 	exec(dedent(block), scope)
 	return scope
@@ -41,3 +41,12 @@ class TestDocuDeletesTheCustomFieldItRemoves(FrappeTestCase):
 		part = run(patch.REPLY, _lines=["Removed Probe"], _unsaved=["I could not remove Priority."])["reply"]
 		self.assertNotIn("Done", part)
 		self.assertEqual(run(patch.REPLY, _unsaved=["Kept."])["reply"], "Kept.")
+
+	def test_a_type_change_that_did_not_save_is_not_reported_as_changed(self):
+		scope = run(patch.VERIFY, _retyped=[("priority", "Data", "Changed Priority")])
+		self.assertEqual(scope["_lines"], [])
+		self.assertIn("was not changed", scope["_unsaved"][0])
+
+	def test_a_proposal_only_save_skips_the_delete(self):
+		self.assertIn('!= "applied"', patch.STATUS_NEW)
+		self.assertTrue(patch.SAVED_NEW.startswith(patch.VERIFY))
