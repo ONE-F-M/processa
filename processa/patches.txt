@@ -538,3 +538,4 @@ processa.patches.v1_0.prosally_lists_conditions_and_names_dropped_task_types #22
 processa.patches.v1_0.logix_writer_copies_child_tables_by_name #22-12-2026 the Logix reference tool names child DocTypes and the script writer reads child tables by their real names
 processa.patches.v1_0.logix_debugger_reads_the_real_fields #22-12-2026 the Logix debug stage sees the real fields and child tables of the DocTypes a script and request refer to
 processa.patches.v1_0.only_admins_change_process_instances #28-12-2026 only System Manager and Process Owner change process instances
+processa.patches.v1_0.store_compiled_specs_for_instances #28-12-2026 the engine reads each instance's compiled spec from its own store
