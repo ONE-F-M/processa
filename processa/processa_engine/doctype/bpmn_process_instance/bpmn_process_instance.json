@@ -24,6 +24,7 @@
   "active_tasks",
   "section_break_a38t",
   "serialized_spec",
+  "compiled_spec",
   "workflow_state",
   "buffered_messages"
  ],
@@ -145,6 +146,14 @@
    "fieldname": "serialized_spec",
    "fieldtype": "JSON",
    "label": "Serialized Spec"
+  },
+  {
+   "fieldname": "compiled_spec",
+   "fieldtype": "Data",
+   "label": "Compiled Spec",
+   "no_copy": 1,
+   "read_only": 1,
+   "set_only_once": 1
   },
   {
    "fieldname": "workflow_state",

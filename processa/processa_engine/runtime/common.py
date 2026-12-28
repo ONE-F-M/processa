@@ -1,6 +1,7 @@
 # Copyright (c) 2026, one-fm and contributors
 """State shared by every BPMN Process Instance runtime job: markers, the activity log and workflow restore."""
 
+import hashlib
 import json
 
 import frappe
@@ -135,9 +136,28 @@ def acting_user(instance) -> str:
 	return instance.initiated_by or "Administrator"
 
 
+def store_spec(spec_json: str | None) -> str:
+	"""Keep a compiled spec under the hash of its content and return that name."""
+	spec_json = spec_json or "{}"
+	name = hashlib.sha256(spec_json.encode()).hexdigest()
+	if not frappe.db.exists("BPMN Compiled Spec", name):
+		frappe.get_doc({"doctype": "BPMN Compiled Spec", "name": name, "spec": spec_json}).insert(
+			ignore_permissions=True, ignore_if_duplicate=True, set_name=name
+		)
+	return name
+
+
+def instance_spec(instance) -> dict:
+	"""The compiled spec the instance started on; rows with no stored spec read their own copy."""
+	stored = instance.get("compiled_spec")
+	if stored:
+		return load_json(frappe.db.get_value("BPMN Compiled Spec", stored, "spec")) or {}
+	return load_json(instance.get("serialized_spec") or "{}") or {}
+
+
 def restore_instance_workflow(instance, run_as: str | None = None):
 	"""Load the extension configs onto the instance and rebuild its workflow from workflow_state."""
-	spec_snap = load_json(instance.serialized_spec or "{}") or {}
+	spec_snap = instance_spec(instance)
 	script_exts = spec_snap.get("script_task_extensions", {})
 	instance._service_task_extensions = spec_snap.get("service_task_extensions", {})
 	instance._user_task_extensions = spec_snap.get("user_task_extensions", {})

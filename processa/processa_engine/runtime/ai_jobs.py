@@ -14,6 +14,7 @@ from processa.processa_engine.runtime.common import (
 	AI_SERVICE_TYPES,
 	AI_WAITING_HUMAN_KEY,
 	ai_service_type,
+	instance_spec,
 	log_task,
 	waiting_marker,
 )
@@ -118,7 +119,7 @@ def job_retry_cap(instance, kind: str, task_id: str) -> int:
 	A service_task id is a runtime UUID, so its config is known only when the model has exactly one ai_agent task.
 	"""
 	try:
-		spec = json.loads(instance.serialized_spec or "{}") or {}
+		spec = instance_spec(instance)
 		exts = spec.get("service_task_extensions", {}) or {}
 		if kind == "adhoc_decision":
 			cfg = exts.get(task_id) or {}
