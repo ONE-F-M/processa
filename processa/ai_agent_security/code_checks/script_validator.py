@@ -16,6 +16,7 @@ from processa.ai_agent_security.code_checks.script_categories import (
 	attribute_category,
 	category_for,
 	category_threshold,
+	name_category,
 	needs_approval,
 	syntax_node_category,
 )
@@ -38,6 +39,8 @@ _OBJECT_GRAPH_ATTRIBUTES = frozenset({
 })
 # Builtins with no legitimate attribute form, caught when reached as obj.exec().
 _CALL_ATTRIBUTE_BUILTINS = frozenset({"exec", "eval", "__import__"})
+# Standard modules that allowed modules expose as attributes, such as uuid.os.
+_MODULE_ATTRIBUTES = frozenset({"os", "sys", "subprocess", "builtins", "importlib"})
 _PERMISSION_KWARGS = frozenset({"ignore_permissions"})
 _PROTECTED_STATE_ATTRIBUTES = frozenset({"flags", "session"})
 _MUTATING_METHODS = frozenset({"update", "setdefault", "pop", "popitem", "clear", "__setitem__"})
@@ -69,8 +72,11 @@ def parse_allowed(text: str | None) -> frozenset:
 class _SecurityVisitor(ast.NodeVisitor):
 	"""Walk the AST once, collecting findings."""
 
-	def __init__(self, allowed: frozenset):
+	def __init__(self, allowed: frozenset, strict: bool = False):
 		self.allowed = allowed
+		self.strict = strict
+		self.imported: set[str] = set()
+		self.local_names: set[str] = set()
 		self.frappe_aliases = {"frappe": "frappe"}
 		self.findings: list[dict] = []
 		self.used: dict[str, list[str]] = {}
@@ -108,6 +114,7 @@ class _SecurityVisitor(ast.NodeVisitor):
 				self.frappe_aliases[alias.asname or "frappe"] = alias.name if alias.asname else "frappe"
 				self.report(alias.name, FUNCTION)
 			else:
+				self.imported.add((alias.asname or alias.name).split(".")[0])
 				self.report(alias.name, MODULE, unlisted=True)
 		self.generic_visit(node)
 
@@ -123,6 +130,7 @@ class _SecurityVisitor(ast.NodeVisitor):
 				self.frappe_aliases[alias.asname or alias.name] = name
 				self.report(name, FUNCTION)
 			else:
+				self.imported.add(alias.asname or alias.name)
 				self.report(name, MODULE, unlisted=True)
 		self.generic_visit(node)
 
@@ -131,6 +139,9 @@ class _SecurityVisitor(ast.NodeVisitor):
 			dotted = self._dotted(node.value)
 			if dotted:
 				self.frappe_aliases[node.targets[0].id] = dotted
+				# Naming a shortcut such as db = frappe.db uses nothing yet; each use is checked.
+				if self.strict and category_for(dotted) == UNLISTED:
+					return
 		self.generic_visit(node)
 
 	def _dotted(self, node: ast.expr) -> str | None:
@@ -145,8 +156,12 @@ class _SecurityVisitor(ast.NodeVisitor):
 	# ── calls: builtins, attribute exec, state mutation, permission kwargs ─
 	def visit_Call(self, node: ast.Call) -> None:
 		func = node.func
+		if self.strict:
+			self._check_callee(func)
 		if isinstance(func, ast.Name):
-			self.report(func.id, BUILTIN, detail=f"{func.id}()")
+			# In strict mode visit_Name reports builtins, and a script's own functions need no listing.
+			if not (self.strict and (func.id in _BUILTIN_NAMES or func.id in self.local_names)):
+				self.report(func.id, BUILTIN, detail=f"{func.id}()")
 			if func.id == "import_script" and not _script_name_argument(node):
 				self.findings.append(
 					import_error("import_script", node.lineno, "import_script needs the script name in quotes")
@@ -166,6 +181,23 @@ class _SecurityVisitor(ast.NodeVisitor):
 				self.report("permission_kwarg", SYNTAX, detail=f"{kw.arg}=...")
 		self.generic_visit(node)
 
+	def _check_callee(self, func: ast.expr) -> None:
+		"""Refuse a method that is not listed, and a callee the check cannot name."""
+		if isinstance(func, ast.Name):
+			return
+		if not isinstance(func, ast.Attribute):
+			self.report("dynamic_call", SYNTAX, category=UNLISTED, unlisted=True, detail="Calling a computed value")
+			return
+		if self._dotted(func) or attribute_category(func.attr):
+			return
+		root = func.value
+		while isinstance(root, ast.Attribute):
+			root = root.value
+		# A module call is covered by the check on its import.
+		if isinstance(root, ast.Name) and root.id in self.imported:
+			return
+		self.report(func.attr, FUNCTION, category=UNLISTED, unlisted=True, detail=f".{func.attr}()")
+
 	def _check_kwargs_unpack(self, value: ast.expr) -> None:
 		if not isinstance(value, ast.Dict):
 			return
@@ -181,7 +213,12 @@ class _SecurityVisitor(ast.NodeVisitor):
 		if attr in _OBJECT_GRAPH_ATTRIBUTES:
 			self.report("dunder_attribute", SYNTAX, detail=f".{attr}")
 		self._check_session_write(node)
+		if self.strict and attr in _MODULE_ATTRIBUTES:
+			self.report("module_attribute", SYNTAX, category=UNLISTED, unlisted=True, detail=f".{attr}")
 		dotted = self._dotted(node)
+		if self.strict and dotted and not name_category(dotted):
+			self.report(dotted, FUNCTION, category=UNLISTED, unlisted=True)
+			return
 		if dotted and category_for(dotted) != UNLISTED:
 			# The rest of the chain is frappe and its attributes, already covered by the full name.
 			self.report(dotted, FUNCTION)
@@ -194,6 +231,12 @@ class _SecurityVisitor(ast.NodeVisitor):
 	def visit_Name(self, node: ast.Name) -> None:
 		if node.id == "__builtins__":
 			self.report("dunder_attribute", SYNTAX, detail="__builtins__")
+		elif self.strict and isinstance(node.ctx, ast.Load):
+			dotted = self.frappe_aliases.get(node.id)
+			if dotted and node.id != "_":
+				self.report(dotted, FUNCTION, unlisted=True)
+			elif node.id in _BUILTIN_NAMES and node.id != "_":
+				self.report(node.id, BUILTIN, unlisted=True)
 
 	def _check_session_write(self, node: ast.Attribute | ast.Subscript) -> None:
 		if isinstance(node.ctx, (ast.Store, ast.Del)) and _node_name(node.value) == "session":
@@ -332,10 +375,10 @@ def _node_name(node: ast.expr) -> str | None:
 	return None
 
 
-def inspect_script(code: str | None, allowed: frozenset = frozenset()) -> list[dict]:
+def inspect_script(code: str | None, allowed: frozenset = frozenset(), strict: bool = False) -> list[dict]:
 	"""Each finding in code as {category, name, kind, line, message}; empty when clean.
 
-	allowed holds the names an approved script may use. A script that does not parse gives one Syntax error finding.
+	allowed holds the names an approved script may use; strict also reports every name in no category.
 	"""
 	code = code or ""
 	try:
@@ -348,7 +391,10 @@ def inspect_script(code: str | None, allowed: frozenset = frozenset()) -> list[d
 			"line": exc.lineno,
 			"message": f"Syntax error on line {exc.lineno}: {exc.msg}",
 		}]
-	visitor = _SecurityVisitor(allowed)
+	visitor = _SecurityVisitor(allowed, strict)
+	visitor.local_names = {
+		n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef))
+	} | {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
 	visitor.visit(tree)
 	if match := _DESTRUCTIVE_SQL_RE.search(code):
 		visitor.report(
