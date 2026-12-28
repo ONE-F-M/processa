@@ -35,6 +35,16 @@ SAFE_FRAPPE = (
 	"frappe.utils.get_time", "frappe.utils.time_diff_in_seconds", "frappe.utils.format_datetime",
 	"frappe.utils.get_year_start", "frappe.utils.get_url", "frappe.utils.get_url_to_form",
 	"frappe.utils.get_fullname", "frappe.utils.sbool", "frappe.utils.pdf.get_pdf",
+	"frappe.utils.add_months", "frappe.utils.add_years", "frappe.utils.date_diff", "frappe.utils.month_diff",
+	"frappe.utils.time_diff_in_hours", "frappe.utils.get_first_day", "frappe.utils.get_last_day",
+	"frappe.utils.formatdate", "frappe.utils.format_date", "frappe.utils.get_date_str",
+	"frappe.utils.get_datetime_in_timezone", "frappe.utils.convert_utc_to_system_timezone",
+	"frappe.utils.get_link_to_form", "frappe.utils.urlencode", "frappe.utils.sha256_hash",
+	"frappe.utils.validate_email_address", "frappe.utils.user.get_users_with_role", "frappe.generate_hash",
+	"frappe.format", "frappe.unscrub", "frappe.form_dict.get", "frappe.get_value", "frappe.db.get_values",
+	"frappe.db.get_list", "frappe.db.has_column", "frappe.defaults.get_user_default", "frappe.defaults.get_defaults",
+	"frappe.DoesNotExistError", "frappe.QueryDeadlockError", "frappe.query_builder.DocType",
+	"frappe.query_builder.Field", "frappe.query_builder.Case", "frappe.query_builder.functions",
 )
 # Method names of text, collections, dates, patterns, documents and queries; "set" also covers the builtin.
 SAFE_METHODS = (
@@ -47,6 +57,10 @@ SAFE_METHODS = (
 	"reload", "delete", "as_dict", "set", "add_comment", "check_permission", "has_field", "get_field",
 	"get_table_fields", "get_label", "get_content", "set_new_name", "select", "where", "groupby", "on",
 	"isin", "notin", "as_", "run",
+	"left_join", "inner_join", "orderby", "distinct", "count", "having", "limit", "columns", "between", "like",
+	"isnull", "isnotnull", "when", "weekday", "isoweekday", "isocalendar", "issubset", "isascii",
+	"most_common", "ratio", "hexdigest", "cancel", "get_url", "is_new", "has_value_changed",
+	"get_doc_before_save", "load_doc_before_save",
 )
 
 CATEGORIES = [
