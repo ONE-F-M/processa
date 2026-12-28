@@ -31,7 +31,7 @@ class TestInstanceReadAccess(FrappeTestCase):
 				"attached_to_doctype": RUN,
 				"attached_to_name": run.name,
 			}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture
 
 		self.assertTrue(_may("read", run, self.starter))
 		self.assertTrue(_may_download(file.name, self.starter))
@@ -194,7 +194,7 @@ class TestInstanceReadAccess(FrappeTestCase):
 			}
 		)
 		run.flags.ignore_links = True
-		return run.insert(ignore_permissions=True, ignore_mandatory=True)
+		return run.insert(ignore_permissions=True, ignore_mandatory=True)  # test fixture
 
 
 def _may(ptype: str, run, user: str) -> bool:
@@ -235,7 +235,7 @@ def _user(label: str, *extra_roles) -> str:
 	if not frappe.db.exists("User", email):
 		frappe.get_doc(
 			{"doctype": "User", "email": email, "first_name": label, "send_welcome_email": 0}
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True)  # test fixture
 	for role in ("Employee", *extra_roles):
 		if not frappe.db.exists("Has Role", {"parent": email, "role": role}):
 			# Inserted directly: saving the User drops Employee without an Employee record.
@@ -248,7 +248,7 @@ def _user(label: str, *extra_roles) -> str:
 def _note(owner: str) -> str:
 	"""A private Note, which only its owner can read."""
 	note = frappe.get_doc({"doctype": "Note", "title": frappe.generate_hash(length=10), "public": 0})
-	note.insert(ignore_permissions=True)
+	note.insert(ignore_permissions=True)  # test fixture
 	note.db_set("owner", owner)
 	return note.name
 

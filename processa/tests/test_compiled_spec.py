@@ -24,7 +24,7 @@ class TestCompiledSpec(FrappeTestCase):
 		run.compiled_spec = store_spec(json.dumps(EDITED))
 
 		with self.assertRaises(frappe.CannotChangeConstantError):
-			run.save(ignore_permissions=True)
+			run.save(ignore_permissions=True)  # test fixture
 
 	def test_the_patch_stores_the_spec_each_instance_holds(self):
 		run = make_run(serialized_spec=json.dumps(DEPLOYED))
@@ -39,4 +39,4 @@ class TestCompiledSpec(FrappeTestCase):
 def make_run(**values):
 	run = frappe.get_doc({"doctype": RUN, "process_model": "Spec Test", "status": "Active", **values})
 	run.flags.ignore_links = True
-	return run.insert(ignore_permissions=True, ignore_mandatory=True)
+	return run.insert(ignore_permissions=True, ignore_mandatory=True)  # test fixture
