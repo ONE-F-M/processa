@@ -142,7 +142,7 @@ def store_spec(spec_json: str | None) -> str:
 	name = hashlib.sha256(spec_json.encode()).hexdigest()
 	if not frappe.db.exists("BPMN Compiled Spec", name):
 		frappe.get_doc({"doctype": "BPMN Compiled Spec", "name": name, "spec": spec_json}).insert(
-			ignore_permissions=True, ignore_if_duplicate=True, set_name=name
+			ignore_permissions=True, ignore_if_duplicate=True, set_name=name  # engine-owned spec row
 		)
 	return name
 
