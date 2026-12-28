@@ -1,7 +1,7 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from processa.ai_agent_security.code_checks.category_seed import add_safe_names
+from processa.ai_agent_security.code_checks.category_seed import CATEGORIES, add_safe_names
 from processa.ai_agent_security.code_checks.script_categories import clear_category_cache
 from processa.ai_agent_security.code_checks.script_validator import inspect_script
 
@@ -46,6 +46,11 @@ class TestStrictScriptCheck(FrappeTestCase):
 
 	def test_an_approval_covers_an_unlisted_name(self):
 		self.assertEqual(inspect_script("print(1)", frozenset({"print"}), strict=True), [])
+
+	def test_a_fresh_site_can_seed_every_category(self):
+		names = [row["dotted_name"] for category in CATEGORIES for row in category["names"]]
+
+		self.assertEqual(len(names), len(set(names)))
 
 	def test_adding_the_safe_names_again_changes_nothing(self):
 		before = frappe.db.count("Script Import Category Name")
