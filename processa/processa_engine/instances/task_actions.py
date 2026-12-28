@@ -24,7 +24,7 @@ def complete_task(
 		frappe.throw(_("instance_name and task_id are required"))
 
 	instance = frappe.get_doc("BPMN Process Instance", instance_name)
-	instance.check_permission("write")
+	instance.check_permission("read")
 
 	# The gate is held only while an engine pass runs, so a waiting instance keeps its human tasks completable.
 	if frappe.db.get_value(
@@ -328,7 +328,7 @@ def _complete_task_job(
 def get_active_bpmn_tasks(doctype: str, docname: str) -> list:
 	"""The Waiting User Task actions on a document, for the buttons bpmn_form_actions.js adds on each form refresh.
 	Each row names the instance, task, actions, assignee and whether the current user may act."""
-	if not doctype or not docname:
+	if not doctype or not docname or not frappe.has_permission(doctype, "read", docname):
 		return []
 
 	instance_names = frappe.get_all(
@@ -398,17 +398,17 @@ def _task_authorization(instance, row, user: str) -> tuple[str | None, str | Non
 		if instance.context_doctype and instance.context_docname:
 			from frappe.query_builder import DocType
 
+			from processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance import (
+				approved_contingency,
+			)
+
 			CTC = DocType("Contingency Task Completion")
 			ctc_result = (
 				frappe.qb.from_(CTC)
 				.select(CTC.name)
 				.where(CTC.context_doctype == instance.context_doctype)
 				.where(CTC.context_docname == instance.context_docname)
-				.where(CTC.process_owner_user == user)
-				# The process sets workflow_state via apply_workflow and status via update_field.
-				.where((CTC.workflow_state == "Approved") | (CTC.status == "Approved"))
-				.where(CTC.status != "Expired")
-				.where(CTC.docstatus == 1)
+				.where(approved_contingency(CTC, user))
 				.limit(1)
 			).run()
 			approved_ctc_name = ctc_result[0][0] if ctc_result else None

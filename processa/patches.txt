@@ -547,3 +547,4 @@ processa.patches.v1_0.prosally_sets_missing_edit_roles #26-12-2026 a status step
 processa.patches.v1_0.prosally_answers_overlap_questions #26-12-2026 an overlap question gets the overlap answer
 processa.patches.v1_0.prosally_asks_to_save_for_other_maps #26-12-2026 questions about calling maps read the saved maps
 processa.patches.v1_0.docu_new_doctype_takes_only_its_own_fields #27-12-2026 a new DocType asked for while another is open takes none of its fields
+processa.patches.v1_0.only_admins_change_process_instances #28-12-2026 only System Manager and Process Owner change process instances
