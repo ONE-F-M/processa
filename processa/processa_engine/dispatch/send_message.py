@@ -5,6 +5,7 @@ import json
 
 import frappe
 
+from processa.utils.templates import render_template
 from processa.processa_engine import engine as bpmn_engine
 from processa.processa_engine.runtime.common import load_json, log_task
 
@@ -67,6 +68,4 @@ def _map_waits_for(model_name: str, message_name: str) -> bool:
 
 def _render(value: str, data: dict, instance) -> str:
 	"""A Jinja value rendered against the task data and the sending instance."""
-	# The template is the map's own attribute; task data goes in only as variables, in Frappe's sandbox.
-	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
-	return frappe.render_template(value, {**data, "instance": instance})
+	return render_template(value, {**data, "instance": instance})

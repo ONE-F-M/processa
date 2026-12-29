@@ -78,6 +78,8 @@ permission_query_conditions = {
 }
 
 has_permission = {
+	"BPMN Process Model": "processa.processa_engine.doctype.bpmn_process_model.bpmn_process_model.has_permission",
+	"DocType": "processa.install.doctype_has_permission",
 	"AI Eval Suite": "processa.ai_agent_evals.eval_permissions.eval_suite_has_permission",
 	"AI Eval Case": "processa.ai_agent_evals.eval_permissions.eval_case_has_permission",
 	"AI Eval Run": "processa.ai_agent_evals.eval_permissions.eval_run_has_permission",
