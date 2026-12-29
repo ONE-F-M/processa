@@ -213,6 +213,9 @@ doc_events = {
 
 scheduler_events = {
 	"cron": {
+		"0 8 * * 1": [
+			"processa.agents_sandbox.scoreboard.send_weekly_summary",
+		],
 		# Retention runs once a day, in the small hours: it is the only job here
 		# that DELETES anything, and a bounded nightly pass is easier to reason
 		# about (and to notice going wrong) than a trickle through the day.
