@@ -9,7 +9,7 @@ from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_dat
 
 from processa.processa_engine.agent_runtime.job_limits import AI_AGENT_JOB_TIMEOUT
 from processa.processa_engine.runtime.active_tasks import check_completion, sync_active_tasks
-from processa.processa_engine.runtime.common import log_task, refresh_user_task_extensions_from_model
+from processa.processa_engine.runtime.common import instance_spec, log_task, refresh_user_task_extensions_from_model
 from processa.processa_engine.runtime.engine_loop import run_engine
 from processa.processa_engine.runtime.failures import record_runtime_failure
 
@@ -262,7 +262,7 @@ def process_timer_catch_events():
 def _refresh_timer_tasks(instance_name: str):
 	"""Restore the live workflow_state, refresh waiting timers, and run the engine forward if any fired.
 
-	serialized_spec is the compiled snapshot and only supplies the extension dicts.
+	The compiled spec only supplies the extension dicts.
 	"""
 	from processa.processa_engine import engine as bpmn_engine
 	from processa.processa_engine.engine import TaskState
@@ -273,11 +273,7 @@ def _refresh_timer_tasks(instance_name: str):
 	if not instance.workflow_state:
 		return
 
-	spec_data = (
-		json.loads(instance.serialized_spec)
-		if isinstance(instance.serialized_spec, str)
-		else (instance.serialized_spec or {})
-	) or {}
+	spec_data = instance_spec(instance)
 
 	workflow_state = (
 		json.loads(instance.workflow_state)

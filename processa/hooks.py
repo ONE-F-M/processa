@@ -73,6 +73,8 @@ permission_query_conditions = {
 	"Chat Message": "processa.ai_agent_conversations.permissions.chat_message_query_conditions",
 	"Script Approval Request": "processa.ai_agent_security.doctype.script_approval_request.script_approval_request.get_permission_query_conditions",
 	"AI Skill": "processa.ai_agent_skills.permissions.ai_skill_query_conditions",
+	"BPMN Process Instance": "processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance.get_permission_query_conditions",
+	"BPMN Active Task": "processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance.get_active_task_query_conditions",
 }
 
 has_permission = {
@@ -83,6 +85,7 @@ has_permission = {
 	"Chat Message": "processa.ai_agent_conversations.permissions.chat_message_has_permission",
 	"Script Approval Request": "processa.ai_agent_security.doctype.script_approval_request.script_approval_request.has_permission",
 	"AI Skill": "processa.ai_agent_skills.permissions.ai_skill_has_permission",
+	"BPMN Process Instance": "processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance.has_permission",
 }
 
 # DocType Class

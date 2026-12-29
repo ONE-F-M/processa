@@ -280,7 +280,7 @@ def get_context_doctypes(query: str = None) -> list:
 	if query:
 		filters["context_doctype"] = ["like", f"%{query}%"]
 
-	results = frappe.get_all(
+	results = frappe.get_list(
 		"BPMN Process Instance",
 		filters=filters,
 		fields=["context_doctype"],

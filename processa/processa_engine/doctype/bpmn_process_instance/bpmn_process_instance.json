@@ -24,6 +24,7 @@
   "active_tasks",
   "section_break_a38t",
   "serialized_spec",
+  "compiled_spec",
   "workflow_state",
   "buffered_messages"
  ],
@@ -147,6 +148,14 @@
    "label": "Serialized Spec"
   },
   {
+   "fieldname": "compiled_spec",
+   "fieldtype": "Data",
+   "label": "Compiled Spec",
+   "no_copy": 1,
+   "read_only": 1,
+   "set_only_once": 1
+  },
+  {
    "fieldname": "workflow_state",
    "fieldtype": "JSON",
    "label": "Workflow State"
@@ -168,7 +177,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-24 10:00:00.000000",
+ "modified": "2026-12-29 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Processa Engine",
  "name": "BPMN Process Instance",
@@ -199,16 +208,11 @@
    "write": 1
   },
   {
-   "create": 1,
-   "delete": 1,
    "email": 1,
-   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Employee",
-   "share": 1,
-   "write": 1
+   "role": "Employee"
   }
  ],
  "row_format": "Dynamic",

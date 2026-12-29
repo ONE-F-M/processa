@@ -55,6 +55,26 @@ def get_reliever_if_on_leave(user: str, pairs: list = None) -> str:
 		return user
 
 
+def users_relieved_by(user: str) -> list:
+	"""The users whose approved leave covering today names *user* as reliever."""
+	today = frappe.utils.today()
+	employees = frappe.get_all(
+		"Leave Application",
+		filters={
+			"status": "Approved",
+			"from_date": ["<=", today],
+			"to_date": [">=", today],
+			"reliever_user_id": user,
+		},
+		pluck="employee",
+	)
+	if not employees:
+		return []
+	return frappe.get_all(
+		"Employee", filters={"name": ["in", employees], "user_id": ["is", "set"]}, pluck="user_id"
+	)
+
+
 def _current_reliever(user: str) -> str | None:
 	"""The reliever named on *user*'s approved leave covering today, or None."""
 	today = frappe.utils.today()
