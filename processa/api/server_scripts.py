@@ -14,7 +14,7 @@ from processa.processa_engine.agent_runtime import turn_signal
 from processa.processa_engine.agent_runtime.executor import ErrorCode
 from processa.processa_engine.dispatch.attachments import conversation_files
 from processa.ai_agent_registry.definitions.logix import helpers as logix_helpers
-from processa.ai_agent_registry.model_health import is_billing_failure
+from processa.ai_agent_registry.model_health import access_returns_sentence, is_billing_failure
 from processa.ai_agent_security.rate_limit import RateLimited
 from processa.api.common import shape_reply
 from processa.utils.session import as_user
@@ -406,9 +406,11 @@ def _turn_failure_message(run) -> str:
 def turn_failure_text(error_code: str, error_message: str | None) -> str:
 	"""The reply a chat map's Save Response posts when its agent task failed with this code."""
 	if is_billing_failure(error_message):
-		return _(
-			"The AI account is out of credit, so nothing was run. Ask an administrator to top it up, then send your request again."
+		reply = _(
+			"The AI account is out of credit or at its usage limit, so nothing was run. "
+			"Ask an administrator to raise the limit or top it up, then send your request again."
 		)
+		return f"{reply} {access_returns_sentence(error_message)}".strip()
 	if error_code in PROVIDER_ERROR_CODES:
 		reason = str(error_message or error_code).strip().rstrip(".")
 		return _("The AI provider rejected the request: {0}. Please try again in a few minutes.").format(
