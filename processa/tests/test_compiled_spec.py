@@ -1,4 +1,5 @@
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -34,6 +35,19 @@ class TestCompiledSpec(FrappeTestCase):
 		run.reload()
 		self.assertEqual(run.compiled_spec, store_spec(run.serialized_spec))
 		self.assertEqual(instance_spec(run), DEPLOYED)
+
+	def test_the_patch_handles_more_instances_than_one_transaction_allows(self):
+		runs = [make_run(serialized_spec=json.dumps(DEPLOYED)) for _ in range(5)]
+
+		with (
+			patch.object(frappe.db, "MAX_WRITES_PER_TRANSACTION", 2),
+			patch.object(frappe.db, "commit") as commit,
+		):
+			store_compiled_specs_for_instances.execute()
+
+		commit.assert_called()
+		for run in runs:
+			self.assertTrue(run.reload().compiled_spec)
 
 
 def make_run(**values):
