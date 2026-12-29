@@ -126,9 +126,40 @@ def cost_by_group(tasks: list, runs: list) -> dict:
 
 def _tasks(days: int) -> list:
 	since = frappe.utils.add_days(frappe.utils.nowdate(), -int(days))
+	return _tasks_where([["creation", ">=", since]])
+
+
+def _tasks_where(filters: list) -> list:
 	return frappe.get_all(
-		"A2A Task", filters={"agent_configuration": ["like", AGENT_LIKE], "creation": [">=", since]},
+		"A2A Task", filters=[["agent_configuration", "like", AGENT_LIKE], *filters],
 		fields=["name", "creation", "instance", "request_payload", "result"],
+	)
+
+
+def weekly_summary(rows: list, start, end) -> str:
+	"""The message for one week's scoreboard rows, warning first when too much could not be tested."""
+	passed, failed, untested = (sum(r[k] for r in rows) for k in ("pass", "fail", "could_not_test"))
+	total = passed + failed + untested
+	lines = []
+	if untested * 4 > total:
+		lines.append(f"More than 1 in 4 criteria were Could not test ({untested} of {total}).")
+	lines += [f"Testing Agent results, {start} to {end}", f"Pass: {passed}", f"Fail: {failed}", f"Could not test: {untested}"]
+	return "<br>".join(lines)
+
+
+def send_weekly_summary():
+	"""Email last week's counts, Monday to Sunday, to the addresses in Processa Settings."""
+	recipients = frappe.db.get_single_value("Processa Settings", "testing_report_recipients")
+	if not recipients:
+		return
+	today = frappe.utils.getdate()
+	monday = frappe.utils.add_days(today, -today.weekday())
+	start, end = frappe.utils.add_days(monday, -7), frappe.utils.add_days(monday, -1)
+	rows = build(_tasks_where([["creation", ">=", start], ["creation", "<", monday]]), set())["rows"]
+	frappe.sendmail(
+		recipients=frappe.utils.split_emails(recipients),
+		subject=f"Testing Agent results, {start} to {end}",
+		message=weekly_summary(rows, start, end),
 	)
 
 

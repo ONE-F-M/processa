@@ -28,13 +28,18 @@ SYNTAX_CHECKS = frozenset(
 
 def category_for(name: str) -> str:
 	"""The longest dotted prefix of name, then a Match On Any Object row for its last part, else Unlisted."""
-	by_name, by_attribute, _categories, _syntax = _category_map()
+	return name_category(name) or _category_map()[1].get(name.split(".")[-1], UNLISTED)
+
+
+def name_category(name: str) -> str | None:
+	"""The category listing the longest dotted prefix of name, or None."""
+	by_name = _category_map()[0]
 	parts = name.split(".")
 	for end in range(len(parts), 0, -1):
 		category = by_name.get(".".join(parts[:end]))
 		if category:
 			return category
-	return by_attribute.get(parts[-1], UNLISTED)
+	return None
 
 
 def attribute_category(attribute: str) -> str | None:

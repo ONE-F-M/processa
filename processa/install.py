@@ -19,6 +19,17 @@ def after_install():
 	frappe.db.commit()
 
 
+def doctype_has_permission(doc, ptype: str, user: str = None, debug: bool = False) -> bool | None:
+	"""Limit a Process Owner who is not System Manager to changing the DocTypes they own."""
+	user = user or frappe.session.user
+	if ptype not in ("write", "delete") or user == "Administrator" or doc.is_new():
+		return None
+	roles = frappe.get_roles(user)
+	if "Process Owner" in roles and "System Manager" not in roles and doc.owner != user:
+		return False
+	return None
+
+
 def grant_process_owner_doctype_access():
 	"""Give Process Owner read, write and create on DocType, in Custom DocPerm too since the Desk reads it once it has rows."""
 	role = "Process Owner"

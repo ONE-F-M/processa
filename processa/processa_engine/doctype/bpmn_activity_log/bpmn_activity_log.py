@@ -26,5 +26,6 @@ class BPMNActivityLog(Document):
 
 
 def on_doctype_update():
-	"""Index the duplicate check every engine step runs before it writes a log row."""
+	"""Index the engine's duplicate check and the lookup of the runs a user acted on."""
 	frappe.db.add_index("BPMN Activity Log", ["instance", "task_id", "action"])
+	frappe.db.add_index("BPMN Activity Log", ["user", "instance"])

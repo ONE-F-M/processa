@@ -90,6 +90,7 @@ class ProcessaSettings(Document):
 		staging_api_key: DF.Password | None
 		staging_api_secret: DF.Password | None
 		staging_site_url: DF.Data | None
+		testing_report_recipients: DF.Data | None
 		token_estimator_chars_per_token: DF.Int
 		user_story_template: DF.SmallText | None
 	# end: auto-generated types

@@ -83,6 +83,28 @@
 									link-life="expire after 30 days"
 								/>
 
+								<template v-if="tab.key === 'attachments'">
+									<FormControl
+										v-model="values.emailFileVariable"
+										type="text"
+										label="File from process variable"
+										placeholder="e.g. signed_file"
+										description="A step before this one stores the File name in this variable. Empty sends no attachment."
+									/>
+									<FormControl
+										v-if="values.emailFileVariable"
+										v-model="values.emailFileName"
+										type="text"
+										label="File name"
+										placeholder="Name of the stored file"
+										description="Supports Jinja2, like the subject."
+									/>
+									<p class="text-p-sm text-ink-gray-5">
+										The file is sent inside the email, not as a link. It must belong to this process, its record or the person
+										who started it.
+									</p>
+								</template>
+
 								<template v-if="tab.key === 'html'">
 									<FormControl
 										type="checkbox"
@@ -178,6 +200,7 @@ const TABS = [
 	{ key: "content", label: "Content" },
 	{ key: "fields", label: "Fields" },
 	{ key: "html", label: "Custom HTML" },
+	{ key: "attachments", label: "Attachments" },
 ];
 
 const options = useEmailNotificationOptions();

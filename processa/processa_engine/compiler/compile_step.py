@@ -5,7 +5,9 @@ import json
 
 import frappe
 from frappe import _
+from frappe.exceptions import QueryDeadlockError
 
+from processa.processa_engine.doctype.bpmn_process_model.bpmn_process_model import deploy_write
 from processa.processa_engine.compiler.agent_tools import resolve_ai_agent_tool_shapes
 from processa.processa_engine.compiler.ai_checks import (
 	lint_ai_provider_config,
@@ -20,6 +22,7 @@ from processa.processa_engine.compiler.checks import (
 	enforce_eval_pass_rate,
 	validate_notify_assignee_account,
 	validate_prohibited_shapes,
+	validate_template_calls,
 	validate_send_message_tasks,
 	validate_user_task_config,
 	validate_workflow_state_field,
@@ -207,6 +210,7 @@ def compile_model(model) -> dict:
 	deploy_warnings.extend(check_email_settings(service_extensions, user_extensions))
 	deploy_warnings.extend(check_notification_senders(service_extensions, user_extensions))
 	deploy_warnings.extend(check_script_tasks_have_a_script(model.bpmn_xml))
+	validate_template_calls(sanitized_xml)
 
 	model.serialized_spec = json.dumps(spec_data)
 
@@ -229,7 +233,8 @@ def compile_model(model) -> dict:
 
 	model.flags.skip_editability_check = True
 	model.flags.skip_script_security_check = True
-	model.save(ignore_permissions=True)  # the caller checked write permission
+	with deploy_write():
+		model.save(ignore_permissions=True)  # the caller checked write permission
 
 	from processa.processa_engine.triggers import send_process_model_deployed_message
 
@@ -290,6 +295,8 @@ def _recompile_callers_of(process_id: str, model_name: str, _seen: set | None = 
 			frappe.logger("processa").info(
 				f"Recompiled '{caller.name}' because it calls '{model_name}'"
 			)
+		except QueryDeadlockError:
+			raise
 		except Exception:
 			frappe.log_error(
 				title="Call Activity: caller could not be recompiled",

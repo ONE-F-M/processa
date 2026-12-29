@@ -2,8 +2,10 @@
 import { inject } from "vue";
 import { Icon } from "@iconify/vue";
 import { PROCESS_KEY } from "@/composables/Process/useProcessState";
+import { useCanEditScripts } from "@/composables/Process/useCanEditScripts";
 
 const pc = inject(PROCESS_KEY);
+const canEditScripts = useCanEditScripts();
 const {
 	createAndLinkScript,
 	creatingScript,
@@ -57,6 +59,7 @@ const hideLater = (hide) => setTimeout(hide, 200);
 						<Icon icon="lucide:search" class="w-4 h-4 inline mr-1.5" />Select Existing
 					</button>
 					<button
+						v-if="canEditScripts"
 						:class="[
 							'px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px',
 							scriptDialogMode === 'create'
@@ -68,7 +71,7 @@ const hideLater = (hide) => setTimeout(hide, 200);
 						<Icon icon="lucide:plus" class="w-4 h-4 inline mr-1.5" />Create New
 					</button>
 					<button
-						v-if="linkedScriptName"
+						v-if="linkedScriptName && canEditScripts"
 						:class="[
 							'px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px',
 							scriptDialogMode === 'edit'

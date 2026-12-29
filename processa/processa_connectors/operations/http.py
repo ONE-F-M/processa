@@ -13,6 +13,7 @@ from urllib.parse import urlencode, urljoin, urlparse
 
 import frappe
 
+from processa.utils.templates import render_template
 from processa.processa_connectors.retry import call_with_retry
 
 # A larger body is refused so a workflow variable never becomes a file store.
@@ -54,7 +55,7 @@ def execute(spec, params, ctx):
 
 
 def _request(spec, url, headers, body):
-	"""Perform the call with requests, retrying 429, 500, 502, 503 and 504."""
+	"""Perform the call with requests, retrying 429, 500, 502, 503 and 504 unless the operation sends once."""
 	import requests
 
 	method = (spec.http_method or "POST").upper()
@@ -74,7 +75,7 @@ def _request(spec, url, headers, body):
 		return resp
 
 	try:
-		resp = call_with_retry(_call)
+		resp = _call() if spec.send_once else call_with_retry(_call)
 	except requests.HTTPError as e:
 		detail = ""
 		if e.response is not None:
@@ -85,15 +86,16 @@ def _request(spec, url, headers, body):
 	except requests.RequestException as e:
 		raise ConnectorHTTPError(f"{method} {url} failed: {e}") from e
 
-	return _parse_response(resp)
+	return _parse_response(resp, spec.max_response_mb)
 
 
-def _parse_response(resp):
+def _parse_response(resp, max_response_mb=None):
 	"""Decode a response into JSON where possible, else text (size-capped)."""
 	raw = resp.content or b""
-	if len(raw) > _MAX_RESPONSE_BYTES:
+	limit = (max_response_mb or 0) * 1024 * 1024 or _MAX_RESPONSE_BYTES
+	if len(raw) > limit:
 		raise ConnectorHTTPError(
-			f"Response is {len(raw)} bytes, above the {_MAX_RESPONSE_BYTES}-byte limit "
+			f"Response is {len(raw)} bytes, above the {limit}-byte limit "
 			"for connector output. Narrow the request or use a Python handler."
 		)
 
@@ -114,7 +116,6 @@ def _render_context(params, ctx):
 		"doc": ctx.get("doc") or frappe._dict(),
 		"instance": ctx.get("instance"),
 		"task_data": ctx.get("task_data") or {},
-		"frappe": frappe,
 	}
 
 
@@ -126,7 +127,7 @@ def _render(value, render_ctx, what):
 	if not isinstance(value, str) or ("{{" not in value and "{%" not in value):
 		return value
 	try:
-		rendered = frappe.render_template(value, render_ctx)
+		rendered = render_template(value, render_ctx)
 	except Exception as e:
 		raise ConnectorHTTPError(f"{what} could not be rendered: {e}") from e
 

@@ -20,7 +20,7 @@
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="14" height="14">
 						<path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/>
 					</svg>
-					<span v-if="!isEditingName" class="lc-filename" @dblclick="!props.readonly && startEditName()" :title="props.readonly ? 'Read-only' : 'Double-click to rename'">
+					<span v-if="!isEditingName" class="lc-filename" @dblclick="canName && startEditName()" :title="canName ? 'Double-click to rename' : 'Read-only'">
 						{{ canvasScriptName || 'Untitled' }}
 					</span>
 					<input
@@ -136,7 +136,7 @@
 			<div v-if="showDoctypeDropdown || showModuleDropdown || showScriptBrowser" class="lc-dropdown-backdrop" @click="showDoctypeDropdown = false; showModuleDropdown = false; showScriptBrowser = false"></div>
 
 			<!-- Script Settings Panel -->
-			<div class="lc-settings-panel">
+			<div class="lc-settings-panel" :inert="!canEditScripts || undefined">
 					<div class="lc-settings-grid">
 						<div v-if="flagged.length" class="lc-settings-field"><label class="lc-settings-label">Approval</label><div class="lc-settings-input">{{ approvalLabel }}</div></div>
 						<div v-if="flagged.length" class="lc-settings-field"><label class="lc-settings-label">Deploy</label><div class="lc-settings-input">{{ approvalState }}</div></div>
@@ -240,7 +240,7 @@
 					v-model="canvasCode"
 					language="python"
 					placeholder="# Script will appear here after chatting with Logix or loading an existing script..."
-					:read-only="props.readonly"
+					:read-only="props.readonly || !canEditScripts"
 					@change="onCodeInput"
 				/>
 			</div>
@@ -322,6 +322,7 @@ import { ref, computed, nextTick, onMounted, watch } from "vue";
 import CodeMirrorEditor from "@/components/Editor/CodeMirrorEditor/CodeMirrorEditor.vue";
 import ScriptNamesHint from "@/components/Editor/ScriptNamesHint/ScriptNamesHint.vue";
 import { Button, frappeRequest } from "frappe-ui";
+import { useCanEditScripts } from "@/composables/Process/useCanEditScripts";
 import { useLogixTestRun } from "@/composables/Logix/useLogixTestRun.js";
 import { useLogixScriptSecurity } from "@/composables/Logix/useLogixScriptSecurity.js";
 import LogixSecurityPanel from "@/components/Logix/LogixSecurityPanel/LogixSecurityPanel.vue";
@@ -346,6 +347,9 @@ const emit = defineEmits(["close", "script-saved", "back"]);
 // ── Canvas state ──────────────────────────────────────────────────────
 const canvasScriptName = ref(props.currentScript || "");
 const savedScriptName  = ref(props.currentScript || ""); // tracks the name currently in the DB
+const canEditScripts = useCanEditScripts();
+// A script not saved yet can still be named; renaming a saved one needs a script role.
+const canName = computed(() => !props.readonly && (canEditScripts.value || !savedScriptName.value));
 const canvasCode       = ref("");
 const isEditingName    = ref(false);
 const nameInputEl      = ref(null);
@@ -735,7 +739,8 @@ function scheduleAutoSave() {
 	if (isInitializing) return;
 	// Read-only viewing (locked map): never persist edits, even if the
 	// CodeMirror's own readOnly state is briefly out of sync.
-	if (props.readonly) return;
+	// Without a script role only an applied proposal is saved.
+	if (props.readonly || !canEditScripts.value) return;
 	if (autoSaveTimer) clearTimeout(autoSaveTimer);
 	autoSaveTimer = setTimeout(() => { saveScript(); }, 1500);
 }
@@ -772,34 +777,43 @@ async function saveScript() {
 
 	isSaving.value = true;
 	try {
-		// If the script was previously saved under a different name, rename it first
-		if (savedScriptName.value && savedScriptName.value !== name) {
-			await frappeRequest({
-				url: "/api/method/frappe.client.rename_doc",
-				method: "POST",
-				params: { doctype: "Server Script", name: savedScriptName.value, new_name: name },
-			});
-			savedScriptName.value = name;
-		}
+		let data;
+		if (canEditScripts.value) {
+			// If the script was previously saved under a different name, rename it first
+			if (savedScriptName.value && savedScriptName.value !== name) {
+				await frappeRequest({
+					url: "/api/method/frappe.client.rename_doc",
+					method: "POST",
+					params: { doctype: "Server Script", name: savedScriptName.value, new_name: name },
+				});
+				savedScriptName.value = name;
+			}
 
-		// Upsert with the (possibly renamed) name
-		const meta = scriptMeta.value;
-		const data = await frappeRequest({
-			url: "/api/method/processa.api.server_scripts.create_server_script",
-			method: "POST",
-			params: {
-				script_name:       name,
-				script_type:       "API",
-				script:            canvasCode.value,
-				reference_doctype: meta.reference_doctype || undefined,
-				doctype_event:     meta.doctype_event || undefined,
-				api_method:        meta.api_method || undefined,
-				allow_guest:       meta.allow_guest ? 1 : 0,
-				event_frequency:   meta.event_frequency || undefined,
-				cron_format:       meta.cron_format || undefined,
-				module:            meta.module || undefined,
-			},
-		});
+			// Upsert with the (possibly renamed) name
+			const meta = scriptMeta.value;
+			data = await frappeRequest({
+				url: "/api/method/processa.api.server_scripts.create_server_script",
+				method: "POST",
+				params: {
+					script_name:       name,
+					script_type:       "API",
+					script:            canvasCode.value,
+					reference_doctype: meta.reference_doctype || undefined,
+					doctype_event:     meta.doctype_event || undefined,
+					api_method:        meta.api_method || undefined,
+					allow_guest:       meta.allow_guest ? 1 : 0,
+					event_frequency:   meta.event_frequency || undefined,
+					cron_format:       meta.cron_format || undefined,
+					module:            meta.module || undefined,
+				},
+			});
+		} else {
+			data = await frappeRequest({
+				url: "/api/method/processa.api.server_scripts.apply_logix_proposal",
+				method: "POST",
+				params: { script_name: savedScriptName.value || name, script: canvasCode.value },
+			});
+		}
 		const scriptName = data?.name || name;
 		canvasScriptName.value = scriptName;
 		savedScriptName.value  = scriptName;

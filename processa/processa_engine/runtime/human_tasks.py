@@ -20,6 +20,7 @@ from processa.processa_engine.runtime.ai_jobs import RUN_PARKED_AI_TASK, ai_job_
 from processa.processa_engine.runtime.common import (
 	AI_HUMAN_PREFIX,
 	AI_WAITING_HUMAN_KEY,
+	instance_spec,
 	load_json,
 	log_task,
 	refresh_user_task_extensions_from_model,
@@ -47,7 +48,7 @@ def on_ai_agent_suspended(instance, task):
 		return
 
 	if not hasattr(instance, "_user_task_extensions"):
-		spec_snap = load_json(instance.serialized_spec or "{}") or {}
+		spec_snap = instance_spec(instance)
 		instance._user_task_extensions = spec_snap.get("user_task_extensions", {})
 	refresh_user_task_extensions_from_model(instance)
 	shape_cfg = getattr(instance, "_user_task_extensions", {}).get(shape_id, {}) or {}

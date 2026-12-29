@@ -10,6 +10,7 @@ export function useProcessDeploy(pc) {
 		activeDiagramName,
 		deploying,
 		disabling,
+		mapBusy,
 		showDisableDialog,
 		disableRunningCount,
 		cancelRunning,
@@ -173,7 +174,7 @@ export function useProcessDeploy(pc) {
 
 	// Actual deployment (called after readiness check passes)
 	async function executeDeployment() {
-		if (!activeDiagramName.value || deploying.value) return;
+		if (!activeDiagramName.value || mapBusy.value) return;
 		if (activeVersionName.value) return; // Guard: previewing a read-only version
 
 		deploying.value = true;
@@ -270,7 +271,7 @@ export function useProcessDeploy(pc) {
 
 	// Actual disable execution (called from confirmation dialog)
 	async function executeDisable() {
-		if (!activeDiagramName.value || disabling.value) return;
+		if (!activeDiagramName.value || mapBusy.value) return;
 
 		disabling.value = true;
 		try {

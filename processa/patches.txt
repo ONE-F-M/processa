@@ -537,5 +537,25 @@ processa.patches.v1_0.docu_adds_a_field_from_plain_wording #22-12-2026 the Docu 
 processa.patches.v1_0.prosally_lists_conditions_and_names_dropped_task_types #22-12-2026 ProsAlly lists the conditions it saved and names the task types a redraw of a map left plain
 processa.patches.v1_0.logix_writer_copies_child_tables_by_name #22-12-2026 the Logix reference tool names child DocTypes and the script writer reads child tables by their real names
 processa.patches.v1_0.logix_debugger_reads_the_real_fields #22-12-2026 the Logix debug stage sees the real fields and child tables of the DocTypes a script and request refer to
+processa.patches.v1_0.prosally_keeps_the_process_id_on_edit #23-12-2026 a ProsAlly edit keeps the open map's process id
 processa.patches.v1_0.connector_handler_uses_customization_repo #23-12-2026 the Connector Agent propose-handler script imports the repo helpers from customization_repo
 processa.patches.v1_0.prosally_makes_a_map_executable_in_place #23-12-2026 ProsAlly makes the open map executable in place, keeping every step, arrow, lane and setting, instead of redrawing it
+processa.patches.v1_0.prosally_reads_a_brief_as_a_brief #23-12-2026 a process brief is not read as a lint fix or a links review, and a process's only map is read before it is activated
+processa.patches.v1_0.prosally_names_the_overlapping_elements #24-12-2026 an overlap question is answered from the diagram, naming both shapes and which to move
+processa.patches.v1_0.prosally_keeps_the_edits_beside_a_lint_request #25-12-2026 edits named beside a lint remark are kept, and warnings that need a person are named
+processa.patches.v1_0.prosally_plans_the_warnings_it_can_fix #25-12-2026 warnings that can be fixed are planned beside other edits, and no line fix is promised
+processa.patches.v1_0.prosally_sets_missing_edit_roles #26-12-2026 a status step with no editable role gets its lane's role
+processa.patches.v1_0.prosally_answers_overlap_questions #26-12-2026 an overlap question gets the overlap answer
+processa.patches.v1_0.prosally_asks_to_save_for_other_maps #26-12-2026 questions about calling maps read the saved maps
+processa.patches.v1_0.stage_scripts_progress_line_approval #27-12-2026 Docu and Logix stage scripts may publish their progress line
+processa.patches.v1_0.docu_deletes_the_custom_field_it_removes #27-12-2026 Docu deletes the custom field it says it removed
+processa.patches.v1_0.docu_new_doctype_takes_only_its_own_fields #27-12-2026 a new DocType asked for while another is open takes none of its fields
+processa.patches.v1_0.feedback_map_cuts_long_titles_and_retries_only_creation #29-12-2026 the feedback map cuts long Work Item titles and retries only a failed creation and reviews one at a time
+processa.patches.v1_0.only_admins_change_process_instances #28-12-2026 only System Manager and Process Owner change process instances
+processa.patches.v1_0.store_compiled_specs_for_instances #28-12-2026 the engine reads each instance's compiled spec from its own store
+processa.patches.v1_0.list_safe_script_names #29-12-2026 the everyday names scripts use are on the approved list
+processa.patches.v1_0.feedback_map_checks_the_record_when_the_review_is_due #29-12-2026 the feedback map checks the rating and earlier reviews when a review is due
+processa.patches.v1_0.process_owners_manage_their_own_agents #29-12-2026 process owners read every agent and change only their own
+processa.patches.v1_0.docu_new_doctype_names_every_setting #29-12-2026 a new DocType proposed over an open one carries none of its settings
+processa.patches.v1_0.prosally_answers_unnamed_overlap_questions #29-12-2026 an overlap question that names no shape is answered
+processa.patches.v1_0.prosally_skips_only_the_change_it_cannot_make #29-12-2026 an approved edit keeps every change that can be made

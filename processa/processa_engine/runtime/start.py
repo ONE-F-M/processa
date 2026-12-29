@@ -15,7 +15,7 @@ from processa.processa_engine.runtime.active_tasks import (
 	sync_active_tasks,
 	sync_call_activity_rows,
 )
-from processa.processa_engine.runtime.common import load_json
+from processa.processa_engine.runtime.common import load_json, store_spec
 from processa.processa_engine.runtime.engine_loop import run_engine
 from processa.processa_engine.runtime.failures import fail_runtime
 
@@ -91,6 +91,7 @@ def start(instance, initial_data: dict | None = None):
 	bpmn_engine.clean_doc_from_wf_data(wf)
 	instance.workflow_state = json.dumps(bpmn_engine.serialize_workflow(wf))
 	instance.serialized_spec = model.serialized_spec
+	instance.compiled_spec = store_spec(model.serialized_spec)
 	sync_call_activity_rows(instance, wf)
 	instance.status = "Active"
 	instance.started_at = now_datetime()

@@ -1,5 +1,6 @@
 import { computed, watch } from "vue";
 import { frappeRequest } from "frappe-ui";
+import { useCanEditScripts } from "@/composables/Process/useCanEditScripts";
 
 export function useProcessScripts(pc) {
 	const {
@@ -33,6 +34,7 @@ export function useProcessScripts(pc) {
 		doctypeSearch,
 		moduleSearch,
 	} = pc;
+	const canEditScripts = useCanEditScripts();
 
 	// Options for select fields
 	const doctypeEvents = [
@@ -371,6 +373,8 @@ export function useProcessScripts(pc) {
 
 	function onConfirmScriptDelete(payload) {
 		// payload: { elements, scriptNames, usageMap, doDelete }
+		// Without a script role the shapes go and their scripts stay.
+		if (!canEditScripts.value) return payload.doDelete(payload.elements);
 		pc.pendingDeleteElements = payload.elements;
 		pc.pendingDeleteModeling = payload.doDelete; // the original removeElements fn
 		deleteScriptConfirmData.value = {

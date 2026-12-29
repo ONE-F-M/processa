@@ -127,6 +127,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { useRoute } from "vue-router"
 import { Button, frappeRequest } from "frappe-ui"
 import { Icon } from "@iconify/vue"
+import { deskUrl } from "@/utils/deskUrl"
 
 
 import InstanceHeader from "@/components/Instances/InstanceHeader/InstanceHeader.vue"
@@ -791,10 +792,10 @@ async function completeTask(task, detail) {
 	}
 
 	const doSig = () => {
-		if (needsSignature) {
-			if (window.confirm("Digital Signature Required\n\nBy clicking OK you authorize this action.")) {
-				doComplete()
-			}
+		const { context_doctype: doctype, context_docname: docname } = details.value || {}
+		if (needsSignature && doctype && docname) {
+			// Signing runs in the document's own form, where the signing popups live.
+			window.location.href = deskUrl(doctype, docname)
 		} else {
 			doComplete()
 		}

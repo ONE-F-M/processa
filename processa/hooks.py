@@ -26,7 +26,7 @@ extend_bootinfo = "processa.boot.boot_session"
 app_include_js = [
 	"/assets/processa/js/bpmn_json_prettify.js",
 	"/assets/processa/js/one_ai_loader.js",
-	"/assets/processa/js/bpmn_form_actions.js?v=6",
+	"/assets/processa/js/bpmn_form_actions.js?v=8",
 	"/assets/processa/js/bpmn_list_indicator.js",
 	"/assets/processa/js/bpmn_list_actions.js?v=1",
 	"/assets/processa/js/bpmn_cancel_request.js?v=1",
@@ -73,9 +73,13 @@ permission_query_conditions = {
 	"Chat Message": "processa.ai_agent_conversations.permissions.chat_message_query_conditions",
 	"Script Approval Request": "processa.ai_agent_security.doctype.script_approval_request.script_approval_request.get_permission_query_conditions",
 	"AI Skill": "processa.ai_agent_skills.permissions.ai_skill_query_conditions",
+	"BPMN Process Instance": "processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance.get_permission_query_conditions",
+	"BPMN Active Task": "processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance.get_active_task_query_conditions",
 }
 
 has_permission = {
+	"BPMN Process Model": "processa.processa_engine.doctype.bpmn_process_model.bpmn_process_model.has_permission",
+	"DocType": "processa.install.doctype_has_permission",
 	"AI Eval Suite": "processa.ai_agent_evals.eval_permissions.eval_suite_has_permission",
 	"AI Eval Case": "processa.ai_agent_evals.eval_permissions.eval_case_has_permission",
 	"AI Eval Run": "processa.ai_agent_evals.eval_permissions.eval_run_has_permission",
@@ -83,6 +87,7 @@ has_permission = {
 	"Chat Message": "processa.ai_agent_conversations.permissions.chat_message_has_permission",
 	"Script Approval Request": "processa.ai_agent_security.doctype.script_approval_request.script_approval_request.has_permission",
 	"AI Skill": "processa.ai_agent_skills.permissions.ai_skill_has_permission",
+	"BPMN Process Instance": "processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance.has_permission",
 }
 
 # DocType Class
@@ -151,6 +156,10 @@ doc_events = {
 		"onload":                 "processa.processa_engine.instances.cancellation.set_pending_cancellation_onload",
 		"before_validate":        "processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_move.skip_mandatory_while_migrating",
 	},
+	# A file attached to a document is sent as a message to the document's running instances.
+	"File": {
+		"after_insert": "processa.processa_engine.attachment_message.send_attachment_message",
+	},
 	# Creating a chat agent configuration kicks off the
 	# "AI Agent Creation Process" BPMN map via its conditional start event
 	# (handled by the universal _BPMN_TRIGGER above) — no dedicated hook.
@@ -204,6 +213,9 @@ doc_events = {
 
 scheduler_events = {
 	"cron": {
+		"0 8 * * 1": [
+			"processa.agents_sandbox.scoreboard.send_weekly_summary",
+		],
 		# Retention runs once a day, in the small hours: it is the only job here
 		# that DELETES anything, and a bounded nightly pass is easier to reason
 		# about (and to notice going wrong) than a trickle through the day.
