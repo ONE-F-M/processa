@@ -554,3 +554,4 @@ processa.patches.v1_0.only_admins_change_process_instances #28-12-2026 only Syst
 processa.patches.v1_0.store_compiled_specs_for_instances #28-12-2026 the engine reads each instance's compiled spec from its own store
 processa.patches.v1_0.list_safe_script_names #29-12-2026 the everyday names scripts use are on the approved list
 processa.patches.v1_0.feedback_map_checks_the_record_when_the_review_is_due #29-12-2026 the feedback map checks the rating and earlier reviews when a review is due
+processa.patches.v1_0.process_owners_manage_their_own_agents #29-12-2026 process owners read every agent and change only their own

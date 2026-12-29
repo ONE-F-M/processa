@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from processa.ai_agent_registry.provisioning.agent_config_resolver import grantable_roles
+
 
 class AIAgentConfiguration(Document):
 	# begin: auto-generated types
@@ -115,6 +117,7 @@ class AIAgentConfiguration(Document):
 
 	def validate(self):
 		"""Derive the provider from the model, then run every save-time check on the configuration."""
+		self.validate_identity_grants()
 		self.derive_provider_from_model()
 		self.validate_required_variables()
 		self.validate_unique_chat_mode_label()
@@ -387,6 +390,27 @@ class AIAgentConfiguration(Document):
 					"Configuration may create agents — clear the checkbox on '{0}' first."
 				).format(clash),
 				title=_("Agent-creation grant already held"),
+			)
+
+	def validate_identity_grants(self):
+		"""Only a System Manager sets an agent's user or creation grant; others stay within their own roles."""
+		if "System Manager" in frappe.get_roles():
+			return
+		before = self.get_doc_before_save()
+		for field in ("agent_user", "can_create_agents"):
+			if (self.get(field) or None) != ((before.get(field) if before else None) or None):
+				frappe.throw(
+					_("Only a System Manager can change {0}.").format(_(self.meta.get_label(field))),
+					frappe.PermissionError,
+				)
+		roles = {row.role for row in self.agent_roles} | {row.role for row in (before.agent_roles if before else [])}
+		refused = sorted(roles - set(grantable_roles()))
+		if refused:
+			frappe.throw(
+				_("This agent holds roles you do not have: {0}. Ask a System Manager to change it.").format(
+					", ".join(refused)
+				),
+				frappe.PermissionError,
 			)
 
 	def derive_provider_from_model(self):
