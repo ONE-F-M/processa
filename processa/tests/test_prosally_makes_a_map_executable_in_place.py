@@ -5,6 +5,7 @@ import json
 import runpy
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from frappe.tests.utils import FrappeTestCase
@@ -18,23 +19,31 @@ SCRIPT = (
 	"if _ops_base:\n"
 	"    _ops_parts = []\n"
 	'reply = {"response": "I removed the label from " + name, "next": 1}\n'
+	"note = _replies.not_done_note(_skipped + _not_done)\n"
 )
-CRITICAL = "- CRITICAL: When a diagram is open and the person asks to make or convert the current process executable"
+CRITICAL = (
+	"- CRITICAL: When a diagram is open and the person asks to make or convert the current process executable"
+)
 REASON = "- In reason, never say the person already confirmed or approved anything unless an earlier message shows it."
 
 
-def _run_script(script, ask, xml, phased=False):
+def _run_script(script, messages, xml, phased=False, process_name="", left=()):
 	with tempfile.TemporaryDirectory() as folder:
 		path = Path(folder) / "modify.py"
 		path.write_text(script)
 		return runpy.run_path(
 			str(path),
 			init_globals={
-				"turn": {"user_text": ask},
+				"turn": {"user_text": "Yes, proceed"},
+				"_asked_messages": messages,
+				"process_name": process_name,
 				"current_xml": xml,
 				"_phased": phased,
 				"_ops_base": "base",
 				"_label_xml": None,
+				"_replies": SimpleNamespace(not_done_note=list),
+				"_skipped": list(left),
+				"_not_done": [],
 				"name": "Approved",
 			},
 		)
@@ -85,7 +94,7 @@ class TestScriptEdit(FrappeTestCase):
 	def test_script_edit_is_added_once_and_a_second_run_changes_nothing(self):
 		script = fix.patched_modify(SCRIPT)
 		self.assertNotEqual(script, SCRIPT)
-		self.assertEqual(script.count("_exec_ask = "), 1)
+		self.assertEqual(script.count("_exec_left = []"), 1)
 		self.assertIn(fix.EXEC_REPLY, script)
 		self.assertEqual(fix.patched_modify(script), script)
 
@@ -100,28 +109,66 @@ class TestBlock(FrappeTestCase):
 		self.xml = fix.configured_map()
 
 	def test_convert_changes_only_is_executable(self):
-		for ask in ("convert current process to executable", "Please make the process executable"):
-			result = _run_script(self.script, ask, self.xml)
-			self.assertEqual(result["_exec_xml"].replace('isExecutable="true"', 'isExecutable="false"'), self.xml)
-			self.assertIn('isExecutable="true"', result["_exec_xml"])
-			self.assertIn('name="formKey" value="leave_form"', result["_exec_xml"])
-			self.assertIsNone(result["_ops_base"])
-			self.assertEqual(result["_label_xml"], result["_exec_xml"])
-			self.assertEqual(result["reply"]["response"], fix.EXEC_REPLY)
+		for ask in (
+			"convert current process to executable",
+			"Please make the process executable",
+			"Can you turn this map into an executable process?",
+			"make it executable without changing the steps",
+		):
+			with self.subTest(ask=ask):
+				result = _run_script(self.script, ["add a step", ask], self.xml)
+				self.assertEqual(
+					result["_exec_xml"], self.xml.replace('isExecutable="false"', 'isExecutable="true"')
+				)
+				self.assertIsNone(result["_ops_base"])
+				self.assertEqual(result["_label_xml"], result["_exec_xml"])
+				self.assertEqual(result["reply"]["response"], fix.EXEC_REPLY)
+				self.assertEqual(result["note"], [])
+
+	def test_the_process_name_is_not_read_as_part_of_the_request(self):
+		ask = "make the Hiring and Onboarding process executable"
+		result = _run_script(self.script, [ask], self.xml, process_name="Hiring and Onboarding")
+		self.assertIn('isExecutable="true"', result["_exec_xml"])
+
+	def test_a_request_that_asks_for_more_is_not_converted_and_says_so(self):
+		for ask in (
+			"make the process executable and add an approval step after Review",
+			"Add an approval step and make it executable",
+			"make the process executable. Rename Review to Check",
+			"make the Review step executable",
+		):
+			with self.subTest(ask=ask):
+				result = _run_script(
+					self.script, [ask], self.xml, left=["Make the map executable", "Move the lane"]
+				)
+				self.assertIsNone(result["_exec_xml"])
+				self.assertEqual(result["_ops_base"], "base")
+				self.assertIsNone(result["_label_xml"])
+				self.assertEqual(result["reply"]["response"], "I removed the label from Approved")
+				self.assertEqual(result["note"], [*result["_exec_left"], "Move the lane"])
+				self.assertEqual(len(result["_exec_left"]), 1)
 
 	def test_other_requests_change_nothing(self):
-		for ask in ("add a step", "make it non-executable", "make it non executable"):
-			result = _run_script(self.script, ask, self.xml)
-			self.assertIsNone(result["_exec_xml"])
-			self.assertEqual(result["_ops_base"], "base")
-			self.assertIsNone(result["_label_xml"])
-			self.assertEqual(result["reply"]["response"], "I removed the label from Approved")
+		for ask in (
+			"add a step",
+			"make it non-executable",
+			"make it non executable",
+			"don't make it executable",
+		):
+			with self.subTest(ask=ask):
+				result = _run_script(self.script, [ask], self.xml, left=["Set the executable flag"])
+				self.assertIsNone(result["_exec_xml"])
+				self.assertEqual(result["_ops_base"], "base")
+				self.assertIsNone(result["_label_xml"])
+				self.assertEqual(result["note"], ["Set the executable flag"])
 
 	def test_a_map_already_executable_or_a_phased_turn_changes_nothing(self):
 		ask = "convert current process to executable"
 		done = self.xml.replace('isExecutable="false"', 'isExecutable="true"')
-		self.assertIsNone(_run_script(self.script, ask, done)["_exec_xml"])
-		self.assertIsNone(_run_script(self.script, ask, self.xml, phased=True)["_exec_xml"])
+		for xml, phased in ((done, False), (self.xml, True), ("", False)):
+			result = _run_script(self.script, [ask], xml, phased=phased)
+			self.assertIsNone(result["_exec_xml"])
+			self.assertEqual(result["_exec_left"], [])
 
 
 class TestEvalCase(FrappeTestCase):
