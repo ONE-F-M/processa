@@ -59,6 +59,41 @@ function localName(tag) {
 	return tag.includes(":") ? tag.split(":")[1] : tag;
 }
 
+/** Every shape and line of the drawing with its coordinates, keyed by the element it draws. */
+function drawing(xml) {
+	const items = /<(?:\w+:)?BPMN(?:Shape|Edge)\b[^>]*?\bbpmnElement="([^"]+)"[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?BPMN(?:Shape|Edge)>)/g;
+	const points = /<(?:\w+:)?(?:Bounds|waypoint)\b([^>]*)>/g;
+	const drawn = new Map();
+	for (const [, id, body = ""] of xml.matchAll(items)) {
+		const own = body.replace(/<(?:\w+:)?BPMNLabel\b[\s\S]*?<\/(?:\w+:)?BPMNLabel>/g, "");
+		const numbers = [...own.matchAll(points)].map(([, attrs]) =>
+			["x", "y", "width", "height"].map((name) =>
+				Math.round(Number(attrs.match(new RegExp(`\\b${name}="([^"]+)"`))?.[1] || 0))
+			)
+		);
+		drawn.set(id, JSON.stringify(numbers));
+	}
+	return drawn;
+}
+
+/** The "outgoing:flow" and "incoming:flow" references the steps already list. */
+export function listedReferences(xml) {
+	const tags = /<(?:\w+:)?(incoming|outgoing)\b[^>]*>\s*([^<\s]+)\s*</g;
+	return new Set([...xml.matchAll(tags)].map(([, direction, id]) => `${direction}:${id}`));
+}
+
+/** Whether xml is fully drawn and connected, with everything currentXml draws still in its place. */
+export function keepsDrawing(currentXml, xml) {
+	const before = drawing(currentXml || "");
+	const after = drawing(xml);
+	if (!before.size || [...before].some(([id, place]) => after.get(id) !== place)) return false;
+	const listed = listedReferences(xml);
+	const flows = [...xml.matchAll(/<(?:\w+:)?sequenceFlow\b[^>]*?\sid="([^"]+)"/g)].map(([, id]) => id);
+	return flows.every(
+		(id) => after.has(id) && listed.has(`incoming:${id}`) && listed.has(`outgoing:${id}`)
+	);
+}
+
 export function layoutBpmnXml(xmlString) {
 	// ── 1. Parse (read + write for semantic section) ──────────────────────────
 	const parser = new DOMParser();
@@ -100,13 +135,14 @@ export function layoutBpmnXml(xmlString) {
 	// bpmn-moddle populates FlowNode.incoming/.outgoing from these child
 	// elements, not from sequenceFlow sourceRef/targetRef. Without them,
 	// no-disconnected / no-implicit-start / no-implicit-end all fire.
+	const listed = listedReferences(xmlString);
 	for (const [flowId, { source, target }] of Object.entries(flows)) {
-		if (nodeElements[source]) {
+		if (nodeElements[source] && !listed.has(`outgoing:${flowId}`)) {
 			const el = doc.createElementNS(BPMN_NS, "bpmn:outgoing");
 			el.textContent = flowId;
 			nodeElements[source].appendChild(el);
 		}
-		if (nodeElements[target]) {
+		if (nodeElements[target] && !listed.has(`incoming:${flowId}`)) {
 			const el = doc.createElementNS(BPMN_NS, "bpmn:incoming");
 			el.textContent = flowId;
 			nodeElements[target].appendChild(el);
