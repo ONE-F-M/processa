@@ -557,3 +557,4 @@ processa.patches.v1_0.feedback_map_checks_the_record_when_the_review_is_due #29-
 processa.patches.v1_0.process_owners_manage_their_own_agents #29-12-2026 process owners read every agent and change only their own
 processa.patches.v1_0.docu_new_doctype_names_every_setting #29-12-2026 a new DocType proposed over an open one carries none of its settings
 processa.patches.v1_0.prosally_answers_unnamed_overlap_questions #29-12-2026 an overlap question that names no shape is answered
+processa.patches.v1_0.prosally_skips_only_the_change_it_cannot_make #29-12-2026 an approved edit keeps every change that can be made
