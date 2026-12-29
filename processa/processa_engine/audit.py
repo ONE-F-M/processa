@@ -52,17 +52,13 @@ def _apply_docstatus_directly(doc, target_state: str, doc_status_hint: str, acto
 	ds = str(doc_status_hint).strip()
 
 	original_modified = doc.modified
-	if ds == "1":
-		if doc.docstatus == 0:
-			doc.submit()
+	if ds == "1" and doc.docstatus == 0:
+		doc.submit()
 	elif ds == "2":
 		if doc.docstatus == 1:
 			doc.cancel()
-	else:
-		if doc.docstatus == 0:
-			doc.save(ignore_permissions=True)  # the BPMN service task acts for the process
-		elif doc.docstatus == 1:
-			doc.save(ignore_permissions=True)  # the BPMN service task acts for the process
+	elif doc.docstatus in (0, 1):
+		doc.save(ignore_permissions=True)  # the BPMN service task acts for the process
 
 	_audit_and_notify(doc, actor or frappe.session.user, original_modified)
 
