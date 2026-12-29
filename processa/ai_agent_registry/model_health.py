@@ -40,6 +40,7 @@ more.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 
 import frappe
 from frappe import _
@@ -75,9 +76,11 @@ _AUTH_MESSAGE = re.compile(
 
 # The provider says the account has no credit left.
 _BILLING_MESSAGE = re.compile(
-	r"credit balance is too low|insufficient[_ ]quota|exceeded your current quota|billing[_ ]hard[_ ]limit",
+	r"credit balance is too low|insufficient[_ ]quota|exceeded your current quota|billing[_ ]hard[_ ]limit"
+	r"|reached your specified [\w ]*usage limits|run out of credit",
 	re.IGNORECASE,
 )
+_ACCESS_RETURNS = re.compile(r"regain access on (\d{4}-\d{2}-\d{2}) at (\d{2}:\d{2}) UTC", re.IGNORECASE)
 
 # The kinds of problem a person can be told about. One alert per kind per
 # model: a run and a probe describe the same missing key in different words,
@@ -116,6 +119,22 @@ def is_credential_failure(error_code: str | None, error_message: str | None) -> 
 def is_billing_failure(error_message: str | None) -> bool:
 	"""Did the provider refuse the call because the account has no credit left?"""
 	return bool(_BILLING_MESSAGE.search(error_message or ""))
+
+
+def access_returns_on(error_message: str | None) -> datetime | None:
+	"""When the provider said access comes back, or None."""
+	found = _ACCESS_RETURNS.search(error_message or "")
+	if not found:
+		return None
+	return datetime.strptime(" ".join(found.groups()), "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+
+
+def access_returns_sentence(error_message: str | None) -> str:
+	"""The return date in plain words, or an empty string."""
+	when = access_returns_on(error_message)
+	if not when:
+		return ""
+	return _("Access returns on {0} at {1} UTC.").format(f"{when.day} {when:%B %Y}", f"{when:%H:%M}")
 
 
 def failure_kind(code: str | None, message: str | None) -> str:
@@ -318,6 +337,8 @@ def record_success(model: str | None, source: str = "Run") -> None:
 		return
 	if source == "Run" and existing.health_status == "Healthy":
 		return
+	if source == "Probe" and _waiting_for_access(existing):
+		return
 	now = now_datetime()
 	values = {
 		"health_status": "Healthy",
@@ -337,6 +358,14 @@ def record_success(model: str | None, source: str = "Run") -> None:
 		return
 	if was_alerted:
 		_notify_recovery(model, existing)
+
+
+def _waiting_for_access(row) -> bool:
+	"""Listing models still works at a usage limit, so a probe cannot clear it before the stated date."""
+	if row.health_problem != _KIND_NO_CREDIT:
+		return False
+	when = access_returns_on(row.health_error_message)
+	return bool(when) and when > datetime.now(timezone.utc)
 
 
 def record_transient(model: str | None, code: str, detail: str | None, source: str = "Probe") -> None:
@@ -382,12 +411,21 @@ def note_run_outcome(model: str | None, error_code: str | None, error_message: s
 		if (error_code or "") == "SUCCESS":
 			record_success(model, source="Run")
 		elif is_credential_failure(error_code, error_message):
-			detail = _("the AI account has run out of credit") if is_billing_failure(error_message) else error_message
+			detail = _billing_detail(error_message) if is_billing_failure(error_message) else error_message
 			record_failure(model, error_code or "", detail, source="Run")
 	except Exception:
 		frappe.log_error(
 			title="AI Model Health: could not record run outcome", message=frappe.get_traceback()
 		)
+
+
+def _billing_detail(error_message: str) -> str:
+	"""The stored problem text; it keeps the provider's return date so later checks can read it."""
+	detail = _("the AI account has run out of credit or reached its usage limit")
+	when = access_returns_on(error_message)
+	if not when:
+		return detail
+	return "{0}; regain access on {1} UTC.".format(detail, when.strftime("%Y-%m-%d at %H:%M"))
 
 
 # ---------------------------------------------------------------------------
@@ -422,10 +460,12 @@ def blocked_reason(model: str | None) -> str | None:
 	if row.health_status != "Unhealthy":
 		return None
 	if row.health_problem == _KIND_NO_CREDIT:
-		return _(
-			"The AI account behind '{0}' is out of credit, so this request was not run. "
-			"Ask an administrator to top it up, then send it again."
+		reason = _(
+			"The AI account behind '{0}' is out of credit or at its usage limit, so this request was not run. "
+			"Ask an administrator to raise the limit or top it up, then send it again."
 		).format(model)
+		returns = access_returns_sentence(getattr(row, "health_error_message", ""))
+		return f"{reason} {returns}".strip()
 	if row.health_alerted_at:
 		told = _("An administrator was alerted at {0}.").format(
 			frappe.utils.format_datetime(row.health_alerted_at)
@@ -578,6 +618,16 @@ def _model_link(model: str) -> str:
 
 
 def _alert_body(row) -> str:
+	if row.health_problem == _KIND_NO_CREDIT:
+		action = _(
+			"Raise the limit or top up the account with the provider. To use {0} again before the date above, "
+			"untick and tick Enable Model on that record."
+		).format(_model_link(row.name))
+	else:
+		action = _(
+			"Open the AI Model record {0}, enter or replace its API key, and save. The save "
+			"checks the key with the provider; once it passes, runs resume on their own."
+		).format(_model_link(row.name))
 	lines = [
 		_("Every run on <b>{0}</b> is failing for a credential reason.").format(_model_link(row.name)),
 		"",
@@ -586,10 +636,7 @@ def _alert_body(row) -> str:
 			row.health_check_source or "Run", cint(row.health_failures), cint(row.health_refused_runs)
 		),
 		"",
-		_(
-			"Open the AI Model record {0}, enter or replace its API key, and save. The save "
-			"checks the key with the provider; once it passes, runs resume on their own."
-		).format(_model_link(row.name)),
+		action,
 	]
 	return "<br>".join(lines)
 
