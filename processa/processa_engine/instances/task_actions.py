@@ -24,7 +24,7 @@ def complete_task(
 		frappe.throw(_("instance_name and task_id are required"))
 
 	instance = frappe.get_doc("BPMN Process Instance", instance_name)
-	instance.check_permission("write")
+	instance.check_permission("read")
 
 	# The gate is held only while an engine pass runs, so a waiting instance keeps its human tasks completable.
 	if frappe.db.get_value(
@@ -53,7 +53,7 @@ def complete_task(
 
 	current_user = frappe.session.user
 
-	refusal, approved_ctc_name = _task_authorization(instance, active_row, current_user)
+	refusal, approved_ctc_name = task_authorization(instance, active_row, current_user)
 	if refusal:
 		frappe.throw(refusal, frappe.PermissionError)
 
@@ -103,6 +103,8 @@ def complete_task(
 				),
 				frappe.PermissionError,
 			)
+
+	require_signature_given(instance, active_row, submitted_action)
 
 	# Rows for a question a remote A2A agent asked: the answer goes back over A2A, no engine pass here.
 	if task_id.startswith(runtime_common.A2A_HUMAN_PREFIX):
@@ -154,6 +156,26 @@ def complete_task(
 		"waiting_for_ai": instance.waiting_for_ai,
 		"active_tasks": instance.get_active_tasks_summary(),
 	}
+
+
+def require_signature_given(instance, row, action: str) -> None:
+	"""Refuses a flagged action unless the signing map is completing this task."""
+	if not (instance.context_doctype and instance.context_docname):
+		return
+
+	actions = runtime_tasks.parse_task_actions_json(row.task_actions or "")
+	detail = next((a for a in actions if a.get("action") == action), {})
+	if str(detail.get("requireDigitalSignature", "")).lower() != "true":
+		return
+	if "bumblebee" not in frappe.get_installed_apps():
+		return
+
+	if frappe.flags.bpmn_signed_task != row.task_id:
+		frappe.throw(
+			_(
+				"{0} needs your digital signature. Sign it from the document form, and reload the page if the signing window does not open."
+			).format(action)
+		)
 
 
 def get_parked_ai_tasks(instance_name: str) -> list:
@@ -328,7 +350,7 @@ def _complete_task_job(
 def get_active_bpmn_tasks(doctype: str, docname: str) -> list:
 	"""The Waiting User Task actions on a document, for the buttons bpmn_form_actions.js adds on each form refresh.
 	Each row names the instance, task, actions, assignee and whether the current user may act."""
-	if not doctype or not docname:
+	if not doctype or not docname or not frappe.has_permission(doctype, "read", docname):
 		return []
 
 	instance_names = frappe.get_all(
@@ -371,7 +393,7 @@ def get_active_bpmn_tasks(doctype: str, docname: str) -> list:
 						"assigned_user": row.assigned_user or "",
 						"assigned_role": row.assigned_role or "",
 						"other_allowed_users": row.other_allowed_users or "",
-						"can_action": not _task_authorization(instance, row, frappe.session.user)[0],
+						"can_action": not task_authorization(instance, row, frappe.session.user)[0],
 					}
 				)
 
@@ -384,7 +406,7 @@ def get_active_bpmn_tasks(doctype: str, docname: str) -> list:
 	return result
 
 
-def _task_authorization(instance, row, user: str) -> tuple[str | None, str | None]:
+def task_authorization(instance, row, user: str) -> tuple[str | None, str | None]:
 	"""Why ``user`` may not complete this Waiting task, or None; and the approved CTC that lets them.
 	Assignees and their relievers may act, and so may a super user or the holder of an approved Contingency Task Completion."""
 	# Imported lazily: assignment.py pulls in the processa_engine.engine package, which is fragile across SpiffWorkflow versions.
@@ -398,17 +420,17 @@ def _task_authorization(instance, row, user: str) -> tuple[str | None, str | Non
 		if instance.context_doctype and instance.context_docname:
 			from frappe.query_builder import DocType
 
+			from processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance import (
+				approved_contingency,
+			)
+
 			CTC = DocType("Contingency Task Completion")
 			ctc_result = (
 				frappe.qb.from_(CTC)
 				.select(CTC.name)
 				.where(CTC.context_doctype == instance.context_doctype)
 				.where(CTC.context_docname == instance.context_docname)
-				.where(CTC.process_owner_user == user)
-				# The process sets workflow_state via apply_workflow and status via update_field.
-				.where((CTC.workflow_state == "Approved") | (CTC.status == "Approved"))
-				.where(CTC.status != "Expired")
-				.where(CTC.docstatus == 1)
+				.where(approved_contingency(CTC, user))
 				.limit(1)
 			).run()
 			approved_ctc_name = ctc_result[0][0] if ctc_result else None

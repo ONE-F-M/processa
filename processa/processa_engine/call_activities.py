@@ -136,6 +136,7 @@ def sync_call_activity_instances(instance, wf) -> None:
 			row.workflow_state = state_json
 			# The caller's spec snapshot already includes the called process.
 			row.serialized_spec = instance.serialized_spec
+			row.compiled_spec = instance.compiled_spec
 			if done:
 				row.completed_at = now_datetime()
 			row.flags.ignore_permissions = True  # engine-owned child instance row

@@ -3,8 +3,125 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.query_builder import Criterion, DocType
+from frappe.query_builder.functions import Coalesce, Concat, Locate, Replace
+from pypika.terms import Tuple
 
 from processa.processa_engine import runtime
+from processa.processa_engine.audit import is_bpmn_super_user
+
+ADMIN_ROLES = frozenset({"System Manager", "Process Owner"})
+READ_PTYPES = frozenset({"read", "select", "print", "email", "export", "report"})
+
+
+def has_permission(doc, ptype: str = "read", user: str | None = None, debug: bool = False) -> bool:
+	"""Admins may do anything; others may only read a run they took part in."""
+	user = user or frappe.session.user
+	if user == "Administrator" or ADMIN_ROLES & set(frappe.get_roles(user)):
+		return True
+	if ptype not in READ_PTYPES:
+		return False
+	return is_bpmn_super_user(user) or _took_part(doc.name, user) or _may_act_on_open_step(doc, user)
+
+
+def get_permission_query_conditions(user: str | None = None) -> str:
+	"""Limit lists and reports to the runs the user took part in."""
+	user = user or frappe.session.user
+	if ADMIN_ROLES & set(frappe.get_roles(user)) or is_bpmn_super_user(user):
+		return ""
+	criterion = _took_part_criterion(DocType("BPMN Process Instance"), user)
+	return criterion.get_sql(quote_char="`", with_namespace=True)
+
+
+def get_active_task_query_conditions(user: str | None = None) -> str:
+	"""Limit lists of task rows to the runs the user took part in."""
+	user = user or frappe.session.user
+	if not get_permission_query_conditions(user):
+		return ""
+	instance = DocType("BPMN Process Instance")
+	visible = frappe.qb.from_(instance).select(instance.name).where(_took_part_criterion(instance, user))
+	return DocType("BPMN Active Task").parent.isin(visible).get_sql(quote_char="`", with_namespace=True)
+
+
+def approved_contingency(ctc, user: str) -> Criterion:
+	"""The condition for an approved Contingency Task Completion that lets ``user`` act."""
+	# The process sets workflow_state via apply_workflow and status via update_field.
+	return (
+		(ctc.process_owner_user == user)
+		& ((ctc.workflow_state == "Approved") | (ctc.status == "Approved"))
+		& (ctc.status != "Expired")
+		& (ctc.docstatus == 1)
+	)
+
+
+def _took_part(instance_name: str, user: str) -> bool:
+	return bool(_runs_taken_part_in(user, instance_name).run())
+
+
+def _took_part_criterion(instance, user: str) -> Criterion:
+	# A derived table lets MariaDB build the list once instead of testing every run.
+	runs = _runs_taken_part_in(user).as_("taken_part")
+	return instance.name.isin(frappe.qb.from_(runs).select(runs.name))
+
+
+def _runs_taken_part_in(user: str, run: str | None = None):
+	"""Runs the user started, was assigned a step of, may take by role, acted on or covers."""
+	# Imported lazily: assignment.py pulls in the processa_engine.engine package, which is fragile across SpiffWorkflow versions.
+	from processa.processa_engine.assignment import users_relieved_by
+
+	instance = DocType("BPMN Process Instance")
+	task = DocType("BPMN Active Task")
+	log = DocType("BPMN Activity Log")
+	ctc = DocType("Contingency Task Completion")
+	covered = [user, *users_relieved_by(user)]
+	assigned = (
+		_lists_any(task.assigned_user, covered)
+		| _lists_any(task.relieved_user, covered)
+		| _lists_any(task.reliever_user, [user])
+		| _lists_any(task.other_allowed_users, [user])
+	)
+	by_role = (Coalesce(task.assigned_user, "") == "") & task.assigned_role.isin(frappe.get_roles(user))
+	contingency = (
+		frappe.qb.from_(ctc)
+		.select(ctc.context_doctype, ctc.context_docname)
+		.where(approved_contingency(ctc, user))
+	)
+
+	started = frappe.qb.from_(instance).select(instance.name.as_("name")).where(instance.initiated_by == user)
+	tasks = (
+		frappe.qb.from_(task)
+		.select(task.parent)
+		.where((task.parenttype == "BPMN Process Instance") & (assigned | by_role))
+	)
+	acted = frappe.qb.from_(log).select(log.instance).where(log.user == user)
+	covering = (
+		frappe.qb.from_(instance)
+		.select(instance.name)
+		.where(Tuple(instance.context_doctype, instance.context_docname).isin(contingency))
+	)
+	if run:
+		started = started.where(instance.name == run)
+		tasks = tasks.where(task.parent == run)
+		acted = acted.where(log.instance == run)
+		covering = covering.where(instance.name == run)
+	return started.union(tasks).union(acted).union(covering)
+
+
+def _lists_any(field, users: list) -> Criterion:
+	"""Whether a comma-separated user field names one of ``users``."""
+	joined = Concat(",", Replace(Coalesce(field, ""), " ", ""), ",")
+	return Criterion.any([Locate(f",{user},", joined) > 0 for user in users])
+
+
+def _may_act_on_open_step(doc, user: str) -> bool:
+	"""A waiting step with no assignee or role is open to readers of the linked record."""
+	if not (doc.context_doctype and doc.context_docname):
+		return False
+	if not any(
+		row.status == "Waiting" and not row.assigned_user and not row.assigned_role for row in doc.active_tasks
+	):
+		return False
+	return frappe.has_permission(doc.context_doctype, "read", doc.context_docname, user=user)
 
 
 class BPMNProcessInstance(Document):

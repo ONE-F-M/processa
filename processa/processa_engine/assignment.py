@@ -55,6 +55,26 @@ def get_reliever_if_on_leave(user: str, pairs: list = None) -> str:
 		return user
 
 
+def users_relieved_by(user: str) -> list:
+	"""The users whose approved leave covering today names *user* as reliever."""
+	today = frappe.utils.today()
+	employees = frappe.get_all(
+		"Leave Application",
+		filters={
+			"status": "Approved",
+			"from_date": ["<=", today],
+			"to_date": [">=", today],
+			"reliever_user_id": user,
+		},
+		pluck="employee",
+	)
+	if not employees:
+		return []
+	return frappe.get_all(
+		"Employee", filters={"name": ["in", employees], "user_id": ["is", "set"]}, pluck="user_id"
+	)
+
+
 def _current_reliever(user: str) -> str | None:
 	"""The reliever named on *user*'s approved leave covering today, or None."""
 	today = frappe.utils.today()
@@ -110,7 +130,7 @@ def resolve_assignee(
 
 
 def resolve_assignment(instance, task) -> str:
-	"""Resolve a UserTask's assignee by ``assigneeMode``: User, DocField, Round Robin, Load Balancing or Table Field.
+	"""Resolve a UserTask's assignee by ``assigneeMode``: Initiator, User, DocField, Round Robin, Load Balancing or Table Field.
 	Table Field returns a comma-joined list; an assignee on leave today is swapped for their reliever.
 	Relief pairs are left on ``instance._relief_pairs``; returns "" when unresolvable."""
 	extensions = getattr(instance, "_user_task_extensions", {})
@@ -122,6 +142,9 @@ def resolve_assignment(instance, task) -> str:
 	instance._relief_pairs = pairs
 
 	mode = task_cfg.get("assigneeMode", "")
+
+	if mode == "Initiator":
+		return instance.initiated_by
 
 	if mode == "User":
 		return get_reliever_if_on_leave(task_cfg.get("assigneeUser", ""), pairs)

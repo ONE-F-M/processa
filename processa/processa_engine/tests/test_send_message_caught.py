@@ -32,7 +32,7 @@ class TestSendMessageCaught(FrappeTestCase):
 			frappe, "publish_realtime"
 		):
 			result = send_message(message_name="GitHub: PR Merged", instance_name="INST-1")
-		instance.check_permission.assert_called_once_with("write")
+		instance.check_permission.assert_called_once_with("read")
 		instance.receive_message.assert_called_once()
 		return result
 

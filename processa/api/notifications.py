@@ -223,7 +223,7 @@ def _render_email_preview(doc, doctype: str, cfg: dict) -> dict:
 		context_doctype=doctype,
 		context_docname=doc.get("name"),
 	)
-	jinja_ctx = {"doc": doc, "instance": instance, "frappe": frappe}
+	jinja_ctx = {"doc": doc, "instance": instance, "frappe": frappe, "task_data": frappe._dict(), "recipient_user": frappe.session.user}
 
 	def render(text):
 		return frappe.render_template(text, jinja_ctx) if text else ""
@@ -246,6 +246,8 @@ def _render_email_preview(doc, doctype: str, cfg: dict) -> dict:
 			ctx["preview_state"] = _preview_state(doc)
 		return _layout_preview(ctx, doc, cfg.get("emailAccount"))
 
+	# A step with no record type still has wording that reads doc.doctype and doc.name
+	jinja_ctx["doc"] = doc or frappe._dict(doctype=_("Document"), name=_("Preview"))
 	subject = render(cfg.get("emailSubject", "")) or _("Notification from {0}").format(instance.name)
 	body = render(decode_html_attr(cfg.get("emailBody", "")))
 	return _framed_preview(subject, body, doc, cfg.get("emailAccount"))

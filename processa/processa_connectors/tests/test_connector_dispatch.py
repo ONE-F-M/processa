@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests.utils import FrappeTestCase
 
 from processa.processa_connectors.manifest import get_operation_spec, load_manifests
@@ -312,6 +313,62 @@ class TestManifestValidator(FrappeTestCase):
         from processa.processa_connectors.validator import validate_manifests
         issues = validate_manifests()
         self.assertEqual(issues, [], "manifest issues: " + "; ".join(issues))
+
+
+class TestLargeRepliesAndSendOnce(FrappeTestCase):
+	"""An operation may raise the reply size limit and refuse to be retried."""
+
+	def _spec(self, **http):
+		from processa.processa_connectors.manifest import get_execution_spec
+		from processa.processa_connectors.seed import import_manifest
+
+		import_manifest(
+			{
+				"connectorId": "test_limits",
+				"label": "Test Limits",
+				"execution": {"type": "HTTP Request", "baseUrl": "http://127.0.0.1:1", "allowInternalHosts": True},
+				"operations": [{"value": "fetch", "label": "Fetch", "http": {"method": "POST", "url": "/x", **http}}],
+			},
+			overwrite=True,
+		)
+		return get_execution_spec("test_limits", "fetch")
+
+	def _calls_for(self, spec, status=200, body=b"{}"):
+		"""Run the operation against a canned reply; returns how many requests went out and the error."""
+		from processa.processa_connectors.operations import http as http_ops
+
+		reply = requests.Response()
+		reply.status_code, reply._content = status, body
+		reply.headers["Content-Type"] = "application/json"
+		with patch("requests.request", return_value=reply) as sent, patch("time.sleep"):
+			try:
+				http_ops.execute(spec, {}, {})
+			except http_ops.ConnectorHTTPError as exc:
+				return sent.call_count, str(exc)
+		return sent.call_count, ""
+
+	def test_a_failed_call_is_retried_unless_the_operation_sends_once(self):
+		self.assertEqual(self._calls_for(self._spec(), status=500)[0], 3)
+		calls, error = self._calls_for(self._spec(sendOnce=True), status=500)
+		self.assertEqual(calls, 1)
+		self.assertIn("HTTP 500", error)
+
+	def test_a_reply_over_2mb_needs_a_larger_limit(self):
+		body = json.dumps({"pdf": "0" * (3 * 1024 * 1024)}).encode()
+		self.assertIn("byte limit", self._calls_for(self._spec(), body=body)[1])
+		self.assertEqual(self._calls_for(self._spec(maxResponseMb=4), body=body)[1], "")
+		self.assertIn("byte limit", self._calls_for(self._spec(maxResponseMb=1), body=body)[1])
+
+	def test_both_settings_survive_export_and_are_absent_by_default(self):
+		from processa.processa_connectors.seed import export_manifest
+
+		def exported():
+			return export_manifest("test_limits")["operations"][0]["http"]
+
+		self._spec(maxResponseMb=25, sendOnce=True)
+		self.assertEqual((exported()["maxResponseMb"], exported()["sendOnce"]), (25, True))
+		self._spec()
+		self.assertFalse({"maxResponseMb", "sendOnce"} & set(exported()))
 
 
 class TestRetryAndChoices(FrappeTestCase):
