@@ -188,7 +188,7 @@ class TestProcessMapsApi(FrappeTestCase):
 		mock_frappe.new_doc.return_value = doc
 
 		result = process_maps.import_bpmn(VALID_BPMN_XML, "Imported")
-		assert set(result.keys()) == {"name", "model_name", "process_id", "action", "compiled", "warnings"}
+		assert set(result.keys()) == {"name", "model_name", "process_id", "action", "compiled", "warnings", "compile_error"}
 
 	# ===========================================================================
 	# get / list / delete (guarded by hasattr - kept as-is)

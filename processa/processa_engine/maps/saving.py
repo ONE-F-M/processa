@@ -6,6 +6,12 @@ import json
 from lxml import etree as ET
 import frappe
 from frappe import _
+from frappe.exceptions import QueryDeadlockError, TimestampMismatchError
+from frappe.utils import cstr, strip_html
+
+from processa.processa_engine.compiler.map_lock import map_lock
+
+_WRITE_CONFLICTS = (QueryDeadlockError, TimestampMismatchError)
 
 
 def save_model(
@@ -132,6 +138,26 @@ def import_model(
 
 	effective_title = title or process_el.get("name") or extracted_process_id
 
+	with map_lock(extracted_process_id):
+		try:
+			return _import_once(xml_content, extracted_process_id, effective_title, process)
+		except _WRITE_CONFLICTS:
+			frappe.db.rollback()
+			frappe.clear_messages()
+
+		try:
+			return _import_once(xml_content, extracted_process_id, effective_title, process)
+		except _WRITE_CONFLICTS as exc:
+			frappe.db.rollback()
+			frappe.throw(
+				_("Could not import '{0}': the map was changed by another process during the import and a second attempt failed too ({1}). Nothing was saved.").format(
+					effective_title, cstr(exc) or type(exc).__name__
+				)
+			)
+
+
+def _import_once(xml_content: str, extracted_process_id: str, effective_title: str, process: str | None) -> dict:
+	"""Save the map from the XML and compile it; a write conflict propagates so the caller can retry."""
 	existing_name = frappe.db.get_value("BPMN Process Model", {"process_id": extracted_process_id}, "name")
 
 	if existing_name:
@@ -156,6 +182,8 @@ def import_model(
 					merge=False,
 				)
 				doc = frappe.get_doc("BPMN Process Model", effective_title)
+			except QueryDeadlockError:
+				raise
 			except Exception:
 				pass  # a duplicate title keeps the existing name
 
@@ -175,15 +203,19 @@ def import_model(
 
 	# Recompile so the spec matches the running code; a failed compile still keeps the import.
 	compile_result = {}
+	compile_error = None
 	try:
-		from processa.api.deploy import compile_process_model
+		from processa.api.deploy import compile_by_name
 
-		compile_result = compile_process_model(doc.name) or {}
-	except Exception:
+		compile_result = compile_by_name(doc.name) or {}
+	except _WRITE_CONFLICTS:
+		raise
+	except Exception as exc:
 		frappe.log_error(
 			title=f"BPMN import: could not compile {doc.name}",
 			message=frappe.get_traceback(),
 		)
+		compile_error = strip_html(cstr(exc))
 
 	return {
 		"name": doc.name,
@@ -192,6 +224,7 @@ def import_model(
 		"action": action,
 		"compiled": bool(compile_result.get("success")),
 		"warnings": compile_result.get("warnings") or [],
+		"compile_error": compile_error,
 	}
 
 
