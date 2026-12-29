@@ -1,6 +1,7 @@
 """The feedback map cuts a long Work Item title, retries only a failed creation and reviews one at a time."""
 
 import json
+import re
 
 import frappe
 from lxml import etree
@@ -30,6 +31,10 @@ TITLE = "{{ (" + FULL_TITLE + ")[:140] }}"
 LONG_TITLE = (
 	"{% set full = " + FULL_TITLE + " %}{% if full|length > 140 %}<p><strong>Title:</strong><br>{{ full | e }}</p>{% endif %}"
 )
+
+# Templates may not call get_url, so the record links use get_url_to_form.
+LINK = re.compile(r"frappe\.utils\.get_url\('/app/(ai-response-feedback|ai-agent-run)/' ~ (doc\.\w+)\)")
+FORMS = {"ai-response-feedback": "AI Response Feedback", "ai-agent-run": "AI Agent Run"}
 
 BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 SPIFF = "http://spiffworkflow.org/bpmn/schema/1.0/core"
@@ -86,7 +91,15 @@ def rewrite(xml: str) -> str | None:
 	_cut_title(by_id["create_work_item"])
 	_add_creation_retry(by_id)
 	_draw_creation_retry(root)
+	_allow_links(root)
 	return etree.tostring(root, encoding="unicode")
+
+
+def _allow_links(root) -> None:
+	for node in root.iter():
+		for key, value in node.attrib.items():
+			if LINK.search(value):
+				node.set(key, LINK.sub(lambda m: f"frappe.utils.get_url_to_form('{FORMS[m[1]]}', {m[2]})", value))
 
 
 def _cut_title(step) -> None:

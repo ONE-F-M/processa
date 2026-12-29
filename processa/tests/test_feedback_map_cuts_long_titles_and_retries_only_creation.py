@@ -11,6 +11,7 @@ from lxml import etree
 
 from processa.ai_agent_security.code_checks.script_validator import deep_inspect_script
 from processa.patches.v1_0 import feedback_map_cuts_long_titles_and_retries_only_creation as patch
+from processa.processa_engine.compiler.checks import validate_template_calls
 
 PARAMS = escape(json.dumps({"title": "old", "description": "<p>body</p>"}), quote=True)
 XML = f"""<bpmn:definitions xmlns:bpmn="{patch.BPMN}" xmlns:spiffworkflow="{patch.SPIFF}"
@@ -53,6 +54,13 @@ class TestFeedbackMapCutsLongTitlesAndRetriesOnlyCreation(FrappeTestCase):
 		self.assertEqual(flows["f_retry_create"].findtext(f"{{{patch.BPMN}}}conditionExpression"), "link_only == True")
 		self.assertEqual(flows["f_retry_link"].get("targetRef"), "find_duplicate")
 		self.assertEqual(flows["f_retry_review"].get("targetRef"), "wait_review")
+
+	def test_record_links_use_a_call_the_map_may_save(self):
+		link = "{{ frappe.utils.get_url('/app/ai-agent-run/' ~ doc.agent_run) }}"
+		xml = XML.replace('id="find_duplicate"', f'id="find_duplicate" name="{link}"')
+		with self.assertRaises(frappe.ValidationError):
+			validate_template_calls(xml)
+		validate_template_calls(patch.rewrite(xml))
 
 	def test_reviews_of_one_morning_start_ten_minutes_apart(self):
 		slots = []
