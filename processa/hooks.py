@@ -26,7 +26,7 @@ extend_bootinfo = "processa.boot.boot_session"
 app_include_js = [
 	"/assets/processa/js/bpmn_json_prettify.js",
 	"/assets/processa/js/one_ai_loader.js",
-	"/assets/processa/js/bpmn_form_actions.js?v=6",
+	"/assets/processa/js/bpmn_form_actions.js?v=8",
 	"/assets/processa/js/bpmn_list_indicator.js",
 	"/assets/processa/js/bpmn_list_actions.js?v=1",
 	"/assets/processa/js/bpmn_cancel_request.js?v=1",
