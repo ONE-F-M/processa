@@ -6,6 +6,7 @@ import json
 
 import frappe
 
+from processa.utils.templates import render_template
 from processa.processa_engine.dispatch.common import cfg_truthy, merge_task_data
 
 # Where dispatch_connector records what happened; the tool loop reads it and hides it from the model.
@@ -81,7 +82,7 @@ def dispatch_connector(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 	# A tool call's task data is only what the model passed. The calling task's variables fill in the rest, so
 	# {{ task_data.target_app }} reads the same for a tool as for a step. What the model passed wins, unless it was empty.
 	task_data = merge_task_data(getattr(task, "process_data", None), task.data)
-	render_ctx = {"doc": doc, "instance": instance, "frappe": frappe, "task_data": task_data}
+	render_ctx = {"doc": doc, "instance": instance, "task_data": task_data}
 	specs = _manifest.field_specs(connector_id, operation)
 	transforms = _manifest.field_transforms(connector_id, operation)
 
@@ -95,7 +96,7 @@ def dispatch_connector(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 			val = html.unescape(val)
 		if isinstance(val, str) and expression and ("{{" in val or "{%" in val):
 			try:
-				val = frappe.render_template(val, render_ctx)
+				val = render_template(val, render_ctx)
 			except Exception:
 				frappe.log_error(
 					title=f"BPMN ServiceTask: connector Jinja render failed ({bpmn_id})",

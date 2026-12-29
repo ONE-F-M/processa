@@ -4,6 +4,8 @@
 import frappe
 from frappe.utils import cstr
 
+from processa.utils.templates import render_template
+
 
 def cfg_truthy(value) -> bool:
 	"""Read a BPMN config value as a boolean: True, 1, "yes", "on" and "enabled" are true."""
@@ -36,15 +38,15 @@ def template_renderer(
 				doc = frappe.get_doc(doctype, instance.context_docname)
 			except Exception:
 				doc = frappe._dict()
-	jinja_ctx = {"doc": doc, "instance": instance, "frappe": frappe, **(data or {})}
+	jinja_ctx = {"doc": doc, "instance": instance, **(data or {})}
 
 	def render(text):
 		if not text:
 			return ""
 		if strict:
-			return frappe.render_template(text, jinja_ctx)
+			return render_template(text, jinja_ctx)
 		try:
-			return frappe.render_template(text, jinja_ctx)
+			return render_template(text, jinja_ctx)
 		except Exception:
 			frappe.log_error(title=error_title, message=frappe.get_traceback())
 			return text

@@ -1,6 +1,7 @@
 # Copyright (c) 2026, kartiksharma9319@gmail.com and contributors
 # For license information, please see license.txt
 
+import hashlib
 import json
 import re
 
@@ -11,6 +12,7 @@ from frappe import _
 from frappe.utils import cint, escape_html, now_datetime
 
 from processa.processa_engine.agent_runtime import turn_signal
+from processa.processa_engine.doctype.bpmn_process_model.bpmn_process_model import owns_map
 from processa.processa_engine.agent_runtime.executor import ErrorCode
 from processa.processa_engine.dispatch.attachments import conversation_files
 from processa.ai_agent_registry.definitions.logix import helpers as logix_helpers
@@ -501,6 +503,91 @@ def delegate_chat_turn(conversation_name: str, message: str, context: dict = Non
 	return _delegate_to_bpmn_instance(conversation_name, message, context or {}, wait=wait)
 
 
+_SCRIPT_ROLES = {"Script Manager", "System Manager"}
+_PROPOSAL_TTL = 7 * 24 * 60 * 60
+
+
+@frappe.whitelist()
+def can_edit_scripts() -> bool:
+	"""Whether the user may type, rename and delete Server Scripts, not only apply Logix proposals."""
+	return bool(_SCRIPT_ROLES & set(frappe.get_roles()))
+
+
+def _require_script_role() -> None:
+	if not can_edit_scripts():
+		frappe.throw(
+			_("You need the Script Manager or System Manager role to edit Server Scripts directly."),
+			frappe.PermissionError,
+		)
+
+
+def remember_proposals(events: list) -> None:
+	"""Record the scripts Logix proposed to this user; only these can be applied without a script role."""
+	for event in events:
+		if getattr(event, "name", "") == "onefm.script_diff":
+			key = _proposal_key(event.value["modified_script"])
+			frappe.cache.set_value(key, 1, expires_in_sec=_PROPOSAL_TTL)
+
+
+def _proposal_key(script: str) -> str:
+	digest = hashlib.sha256(script.strip().encode()).hexdigest()
+	return f"logix_proposal:{frappe.session.user}:{digest}"
+
+
+def _is_own_script(script_name: str) -> bool:
+	"""True when every map running the script is the user's, or no map runs it and the user created it."""
+	needles = (f'serverScript="{script_name}"', f'"serverScript": "{script_name}"')
+	models = [
+		row
+		for row in frappe.get_all(
+			"BPMN Process Model",
+			or_filters=[
+				["bpmn_xml", "like", f"%{needles[0]}%"],
+				["serialized_spec", "like", f"%{needles[1]}%"],
+			],
+			fields=["name", "bpmn_xml", "serialized_spec"],
+		)
+		if needles[0] in (row.bpmn_xml or "") or needles[1] in (row.serialized_spec or "")
+	]
+	if not models:
+		return frappe.db.get_value("Server Script", script_name, "owner") == frappe.session.user
+	return all(owns_map(frappe.get_doc("BPMN Process Model", m.name), frappe.session.user) for m in models)
+
+
+@frappe.whitelist(methods=["POST"])
+def apply_logix_proposal(script_name: str, script: str) -> dict:
+	"""Create or update an API Server Script from a proposal Logix made to this user."""
+	if "Process Owner" not in frappe.get_roles() and not can_edit_scripts():
+		frappe.throw(_("Not permitted to apply scripts"), frappe.PermissionError)
+	if not frappe.cache.get_value(_proposal_key(script)):
+		frappe.throw(
+			_("This is not a script Logix proposed to you. Ask Logix for the change again."),
+			frappe.PermissionError,
+		)
+
+	exists = frappe.db.exists("Server Script", script_name)
+	if exists:
+		doc = frappe.get_doc("Server Script", script_name)
+		if doc.script_type != "API" or doc.allow_guest or not _is_own_script(script_name):
+			frappe.throw(
+				_("Server Script {0} is not one of yours to change.").format(script_name),
+				frappe.PermissionError,
+			)
+	else:
+		doc = frappe.new_doc("Server Script")
+		doc.__newname = script_name
+		doc.script_type = "API"
+		doc.api_method = _derive_api_method(script_name)
+	doc.script = script
+
+	# Server Script validation only admits a Script Manager.
+	with as_user("Administrator"):
+		doc.save(ignore_permissions=True)
+	if not exists:
+		doc.db_set("owner", frappe.session.user, update_modified=False)
+	return {"name": doc.name, "script_type": doc.script_type, "api_method": doc.api_method}
+
+
 @frappe.whitelist()
 def create_server_script(
 	script_name: str,
@@ -517,11 +604,7 @@ def create_server_script(
 	if not script_name or not script_type or not script:
 		frappe.throw(_("Script name, type, and content are required"))
 
-	if not frappe.has_permission("Server Script", "create") and "System Manager" not in frappe.get_roles():
-		frappe.throw(
-			_("You need the Script Manager or System Manager role to create Server Scripts."),
-			frappe.PermissionError,
-		)
+	_require_script_role()
 
 	doc = frappe.new_doc("Server Script")
 	doc.__newname = script_name
@@ -596,14 +679,7 @@ def update_server_script(
 	module: str = None,
 ) -> dict:
 	"""Replace the script body (and optionally metadata) of an existing Server Script."""
-	if frappe.session.user == "Guest":
-		frappe.throw(_("Authentication required"))
-
-	if not frappe.has_permission("Server Script", "write") and "System Manager" not in frappe.get_roles():
-		frappe.throw(
-			_("You need the Script Manager or System Manager role to update Server Scripts."),
-			frappe.PermissionError,
-		)
+	_require_script_role()
 
 	try:
 		doc = frappe.get_doc("Server Script", script_name)
@@ -781,7 +857,7 @@ def toggle_server_script(script_name: str, disabled: int) -> dict:
 	if not script_name:
 		frappe.throw(_("Script name is required"))
 
-	can_disable = cint(disabled) and frappe.has_permission("Server Script", "write")
+	can_disable = cint(disabled) and (can_edit_scripts() or _is_own_script(script_name))
 	if not can_disable and "System Manager" not in frappe.get_roles():
 		frappe.throw(
 			_("You need the System Manager role to enable a Server Script, or Script Manager to disable one."),

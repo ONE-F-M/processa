@@ -393,6 +393,18 @@ def _apply_ir_now(ir_dict: dict, warnings: list, confirm=0) -> dict:
 				title=_("Confirm data loss"),
 			)
 
+	# Permission rules change only on a DocType Docu created; an unchanged echo of the rules is ignored.
+	# A child table holds no rules, so whatever is sent for one is dropped further down.
+	if frappe.db.get_value("DocType", name, "istable"):
+		permissions = None
+	if permissions is not None and frappe.db.exists("DocType", name) and not _docu_created(name):
+		if _rules(permissions) != _rules((_read_doctype_ir(name) or {}).get("permissions")):
+			frappe.throw(
+				_("Permissions on {0} cannot be changed here because Docu did not create it.").format(name),
+				frappe.PermissionError,
+			)
+		permissions = None
+
 	# 4) Type changes Customize Form refuses: a Docu-owned empty field is recreated, the rest are refused here.
 	customizes = (
 		frappe.db.exists("DocType", name)
@@ -589,6 +601,24 @@ def _extract_permissions(ir_dict: dict):
 	"""
 	perms = ir_dict.get("permissions")
 	return perms if isinstance(perms, list) else None
+
+
+def _docu_created(name: str) -> bool:
+	"""True for a custom DocType the Docu Agent's own user created."""
+	from processa.ai_agent_security.identity import user_for
+
+	agent = user_for(DOCU_AGENT)
+	custom, owner = frappe.db.get_value("DocType", name, ["custom", "owner"]) or (0, None)
+	return bool(agent and custom and owner == agent)
+
+
+def _rules(permissions) -> set:
+	"""Permission rules as a comparable set."""
+	return {
+		(rule.get("role"), cint(rule.get("permlevel")), tuple(cint(rule.get(f)) for f in DOCTYPE_PERMISSION_FLAGS))
+		for rule in permissions or []
+		if isinstance(rule, dict) and rule.get("role")
+	}
 
 
 def _apply_standard_doctype_permissions(name: str, permissions) -> None:

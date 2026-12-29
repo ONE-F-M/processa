@@ -96,6 +96,11 @@ def seed_records(ir: dict) -> int:
 	if not records:
 		return 0
 	name, key = ir["doctype_name"].strip(), seed_key_field(ir)
+	if not docu._docu_created(name):
+		frappe.throw(
+			_("Seed records can only be added to a DocType Docu created, not {0}.").format(name),
+			frappe.PermissionError,
+		)
 	present = existing_seed_keys(ir)
 	added = 0
 	with as_user(user_for(docu.DOCU_AGENT) or "Administrator"):

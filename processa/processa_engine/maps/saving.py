@@ -271,6 +271,8 @@ def delete_model(name: str) -> dict:
 	if not name:
 		frappe.throw(_("Process Map name is required"))
 
+	frappe.has_permission("BPMN Process Model", "delete", name, throw=True)
+
 	from processa.api.canvas_comments import cleanup_process_model_assets
 	cleanup_process_model_assets(name)
 

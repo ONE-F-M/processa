@@ -7,6 +7,7 @@ import xml.etree.ElementTree as _ET
 import frappe
 from frappe import _
 
+from processa.processa_engine.doctype.bpmn_process_model.bpmn_process_model import deploy_write
 from processa.processa_engine.doctype.processa_legacy_migration.legacy_migration_replay import (
 	OPEN_INSTANCE_STATUSES,
 )
@@ -97,7 +98,8 @@ def disable_model(model, cancel_running: bool = False) -> dict:
 	running_count = _count_active_instances(model_name)
 
 	model.flags.skip_editability_check = True
-	model.save(ignore_permissions=True)  # the caller checked write permission
+	with deploy_write():
+		model.save(ignore_permissions=True)  # the caller checked write permission
 
 	result = {
 		"success": True,
@@ -155,7 +157,8 @@ def activate_non_executable(model) -> dict:
 
 	model.is_active = 1
 	model.flags.skip_editability_check = True
-	model.save()
+	with deploy_write():
+		model.save()
 
 	return {"success": True, "model": model.name}
 
@@ -168,7 +171,8 @@ def deactivate_non_executable(model) -> dict:
 
 	model.is_active = 0
 	model.flags.skip_editability_check = True
-	model.save()
+	with deploy_write():
+		model.save()
 
 	return {"success": True, "model": model.name}
 

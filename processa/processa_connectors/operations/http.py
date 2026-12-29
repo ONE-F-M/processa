@@ -13,6 +13,7 @@ from urllib.parse import urlencode, urljoin, urlparse
 
 import frappe
 
+from processa.utils.templates import render_template
 from processa.processa_connectors.retry import call_with_retry
 
 # A larger body is refused so a workflow variable never becomes a file store.
@@ -115,7 +116,6 @@ def _render_context(params, ctx):
 		"doc": ctx.get("doc") or frappe._dict(),
 		"instance": ctx.get("instance"),
 		"task_data": ctx.get("task_data") or {},
-		"frappe": frappe,
 	}
 
 
@@ -127,7 +127,7 @@ def _render(value, render_ctx, what):
 	if not isinstance(value, str) or ("{{" not in value and "{%" not in value):
 		return value
 	try:
-		rendered = frappe.render_template(value, render_ctx)
+		rendered = render_template(value, render_ctx)
 	except Exception as e:
 		raise ConnectorHTTPError(f"{what} could not be rendered: {e}") from e
 
