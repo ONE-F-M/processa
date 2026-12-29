@@ -177,7 +177,7 @@ class TestApplyOperations(FrappeTestCase):
 		self.assertIn({"id": "f_t7_t8", "from": "t7", "to": "t9"}, edited["flows"])
 		self.assertNotIn("f_t8_t9", [f["id"] for f in edited["flows"]])
 
-	def test_a_failed_operation_names_itself_and_changes_nothing(self):
+	def test_a_failed_operation_is_skipped_and_the_others_are_kept(self):
 		ir = nine_task_map()
 		before = copy.deepcopy(ir)
 
@@ -185,9 +185,10 @@ class TestApplyOperations(FrappeTestCase):
 			ir, [{"op": "rename", "id": "t1", "name": "Fill the form"}, {"op": "remove", "id": "t99"}]
 		)
 
-		self.assertIsNone(edited)
-		self.assertIn("Change 2 (remove", problem)
+		self.assertEqual(edited["nodes"][1]["name"], "Fill the form")
+		self.assertIn("I skipped", problem)
 		self.assertIn("t99", problem)
+		self.assertNotIn("Change 2 (", problem)
 		self.assertEqual(ir, before)
 
 	def test_rename_and_reconnect_touch_only_what_they_name(self):
@@ -235,6 +236,127 @@ class TestApplyOperations(FrappeTestCase):
 			apply_operations(ir, [{"op": "add", "type": "task", "id": "t", "lane": "x"}])[1],
 		)
 		self.assertEqual(edited["nodes"][-1], {"id": "t", "name": "Check", "type": "task"})
+
+
+def default_path_with_a_condition_map() -> dict:
+	"""nine_task_map where the default path f_g_t5 also holds a condition."""
+	ir = nine_task_map()
+	next(f for f in ir["flows"] if f["id"] == "f_g_t5")["condition"] = "approved == False"
+	return ir
+
+
+class TestAChangeThatCannotBeMadeDoesNotCostTheRest(FrappeTestCase):
+	def test_taking_the_default_mark_off_a_path_with_a_condition_keeps_the_condition(self):
+		for operation in (
+			{"op": "set_condition", "id": "f_g_t5", "condition": "", "default": False},
+			{"op": "remove_default", "id": "f_g_t5"},
+		):
+			with self.subTest(operation=operation):
+				edited, problem = apply_operations(default_path_with_a_condition_map(), [operation])
+
+				self.assertEqual(problem, "")
+				flow = next(f for f in edited["flows"] if f["id"] == "f_g_t5")
+				self.assertNotIn("default", flow)
+				self.assertEqual(flow["condition"], "approved == False")
+
+	def test_a_default_path_without_a_condition_stays_default_and_says_it_needs_one(self):
+		ir = nine_task_map()
+		plan = [
+			{"op": "rename", "id": "t1", "name": "First"},
+			{"op": "set_condition", "id": "f_g_t5", "condition": "", "default": False},
+			{"op": "rename", "id": "t2", "name": "Second"},
+		]
+
+		edited, problem = apply_operations(ir, plan)
+
+		names = {n["id"]: n["name"] for n in edited["nodes"]}
+		self.assertEqual((names["t1"], names["t2"]), ("First", "Second"))
+		flow = next(f for f in edited["flows"] if f["id"] == "f_g_t5")
+		self.assertTrue(flow["default"])
+		self.assertIn("needs a condition", problem)
+
+	def test_one_change_in_seven_that_cannot_be_made_is_the_only_one_skipped(self):
+		plan = [
+			{"op": "rename", "id": "t1", "name": "One"},
+			{"op": "rename", "id": "t2", "name": "Two"},
+			{"op": "rename", "id": "t3", "name": "Three"},
+			{"op": "retype", "id": "t6", "type": "serviceTask"},
+			{"op": "move", "id": "t7", "lane": "staff"},
+			{"op": "set_condition", "id": "f_g_t5", "condition": "", "default": False},
+			{"op": "set_condition", "id": "f_g_t4", "condition": "action == 'Approve'"},
+		]
+
+		edited, applied, skipped = library("prosally_lib_ir.py").apply_operations_partial(
+			nine_task_map(), plan
+		)
+
+		self.assertEqual(applied, plan[:5] + plan[6:])
+		self.assertEqual(len(skipped), 1)
+		flows = {f["id"]: f for f in edited["flows"]}
+		self.assertEqual(flows["f_g_t4"]["condition"], "action == 'Approve'")
+		self.assertTrue(flows["f_g_t5"]["default"])
+		self.assertEqual({n["id"]: n for n in edited["nodes"]}["t6"]["type"], "serviceTask")
+
+	def test_nothing_is_returned_when_no_change_can_be_made(self):
+		edited, problem = apply_operations(
+			nine_task_map(), [{"op": "set_condition", "id": "f_g_t5", "condition": "", "default": False}]
+		)
+
+		self.assertIsNone(edited)
+		self.assertIn("needs a condition", problem)
+
+	def test_a_skipped_change_is_named_as_the_diagram_shows_it(self):
+		plan = [
+			{"op": "set_condition", "id": "f_g_t5", "condition": "", "default": False},
+			{"op": "move", "id": "t2", "lane": "Finance"},
+			{"op": "remove", "id": "t99"},
+			{"op": "rename", "id": "t1", "name": "First"},
+		]
+
+		_edited, _applied, skipped = library("prosally_lib_ir.py").apply_operations_partial(
+			nine_task_map(), plan
+		)
+
+		self.assertIn('the path "No" from "Approved?" to "Step 5"', skipped[0])
+		self.assertIn('the step "Step 2"', skipped[1])
+		text = " ".join(skipped)
+		for inside in ("set_condition", "change 1 (", "f_g_t5", "which arrow", "onefm.", "lucrusher"):
+			self.assertNotIn(inside, text.lower())
+
+	def test_a_path_that_is_not_default_cannot_lose_a_default_mark(self):
+		edited, problem = apply_operations(nine_task_map(), [{"op": "remove_default", "id": "f_g_t4"}])
+
+		self.assertIsNone(edited)
+		self.assertIn("is not the default path", problem)
+
+
+class TestTheReplyNamesWhatItSkipped(FrappeTestCase):
+	XML = (
+		'<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+		'<bpmn:process id="p"><bpmn:exclusiveGateway id="g" name="Approved?" default="f" />'
+		'<bpmn:task id="a" name="Step 5" /><bpmn:sequenceFlow id="f" sourceRef="g" targetRef="a" />'
+		"</bpmn:process></bpmn:definitions>"
+	)
+
+	def test_a_removed_default_mark_gets_its_own_line(self):
+		text = describe_changes(
+			self.XML,
+			self.XML,
+			[{"op": "set_condition", "id": "f", "condition": "", "default": False}],
+		)
+
+		self.assertIn('- Removed the default mark from the path from "Approved?" to "Step 5".', text)
+		self.assertNotIn("Set the condition", text)
+
+	def test_the_skipped_lines_follow_what_changed(self):
+		skipped = ['I skipped the change to the step "Step 2": it needs a lane.']
+
+		text = describe_changes(
+			self.XML, self.XML, [{"op": "rename", "id": "a", "name": "Pay"}], skipped
+		)
+
+		self.assertIn('- Renamed the step "Step 5" to "Pay".', text)
+		self.assertTrue(text.endswith(skipped[0]))
 
 
 class TestOperationsThroughThePipeline(FrappeTestCase):
