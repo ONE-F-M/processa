@@ -280,7 +280,13 @@ def send_message(
 		instance_name = instances[0]
 
 	instance = frappe.get_doc("BPMN Process Instance", instance_name)
-	instance.check_permission("write")
+	# Readers of the linked record may message its run without having taken part in it.
+	if not (
+		instance.context_doctype
+		and instance.context_docname
+		and frappe.has_permission(instance.context_doctype, "read", instance.context_docname)
+	):
+		instance.check_permission("read")
 
 	parsed_payload = {}
 	if payload:

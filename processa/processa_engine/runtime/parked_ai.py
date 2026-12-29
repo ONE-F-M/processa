@@ -15,6 +15,7 @@ from processa.processa_engine.runtime.common import (
 	AI_SERVICE_TYPES,
 	AI_WAITING_HUMAN_KEY,
 	ai_service_type,
+	instance_spec,
 	load_json,
 	restore_instance_workflow,
 	task_bpmn_id,
@@ -138,7 +139,7 @@ def get_parked_ai_units(instance) -> list:
 	if not instance.workflow_state:
 		return []
 
-	spec_snap = load_json(instance.serialized_spec or "{}") or {}
+	spec_snap = instance_spec(instance)
 	instance._service_task_extensions = spec_snap.get("service_task_extensions", {})
 
 	wf = bpmn_engine.restore_workflow(

@@ -12,6 +12,58 @@ def _rows(kind, *names, any_object=0):
 	return [{"dotted_name": name, "kind": kind, "match_on_any_object": any_object} for name in names]
 
 
+# Names in everyday use that change nothing outside the script's own data and documents.
+SAFE_BUILTINS = (
+	"str", "len", "isinstance", "bool", "dict", "list", "int", "float", "tuple", "frozenset", "bytes",
+	"range", "any", "all", "enumerate", "next", "iter", "map", "filter", "zip", "sorted", "reversed", "sum",
+	"max", "min", "abs", "round", "repr", "chr", "super", "Exception", "ValueError", "TypeError", "NameError",
+	"KeyError", "IndexError", "OSError", "ImportError", "SyntaxError",
+)
+SAFE_FRAPPE = (
+	"frappe.get_all", "frappe.get_cached_doc", "frappe.get_cached_value", "frappe.get_single",
+	"frappe.db.get_single_value", "frappe.db.count", "frappe.get_meta", "frappe.get_roles",
+	"frappe.has_permission", "frappe.msgprint", "frappe.bold", "frappe.log_error", "frappe.get_traceback",
+	"frappe.get_message_log", "frappe.get_installed_apps", "frappe.defaults.get_global_default", "frappe._dict",
+	"frappe.PermissionError", "frappe.ValidationError", "frappe.exceptions.DoesNotExistError",
+	"frappe.model.default_fields", "frappe.model.table_fields", "frappe.model.child_table_fields",
+	"frappe.model.optional_fields", "frappe.model.display_fieldtypes", "frappe.model.document.Document",
+	"frappe.model.workflow.apply_workflow", "frappe.desk.form.assign_to.get", "frappe.desk.form.assign_to.add",
+	"frappe.desk.form.assign_to.remove",
+	"frappe.desk.doctype.notification_log.notification_log.enqueue_create_notification",
+	"frappe.utils.strip_html", "frappe.utils.escape_html", "frappe.utils.to_markdown", "frappe.utils.md_to_html",
+	"frappe.utils.today", "frappe.utils.now", "frappe.utils.add_to_date", "frappe.utils.get_datetime",
+	"frappe.utils.get_time", "frappe.utils.time_diff_in_seconds", "frappe.utils.format_datetime",
+	"frappe.utils.get_year_start", "frappe.utils.get_url", "frappe.utils.get_url_to_form",
+	"frappe.utils.get_fullname", "frappe.utils.sbool", "frappe.utils.pdf.get_pdf",
+	"frappe.utils.add_months", "frappe.utils.add_years", "frappe.utils.date_diff", "frappe.utils.month_diff",
+	"frappe.utils.time_diff_in_hours", "frappe.utils.get_first_day", "frappe.utils.get_last_day",
+	"frappe.utils.formatdate", "frappe.utils.format_date", "frappe.utils.get_date_str",
+	"frappe.utils.get_datetime_in_timezone", "frappe.utils.convert_utc_to_system_timezone",
+	"frappe.utils.get_link_to_form", "frappe.utils.urlencode", "frappe.utils.sha256_hash",
+	"frappe.utils.validate_email_address", "frappe.utils.fmt_money",
+	"frappe.utils.html_utils.unescape_html", "frappe.utils.user.get_users_with_role", "frappe.generate_hash",
+	"frappe.format", "frappe.unscrub", "frappe.form_dict.get", "frappe.get_value", "frappe.db.get_values",
+	"frappe.db.get_list", "frappe.db.has_column", "frappe.defaults.get_user_default", "frappe.defaults.get_defaults",
+	"frappe.DoesNotExistError", "frappe.QueryDeadlockError", "frappe.query_builder.DocType",
+	"frappe.query_builder.Field", "frappe.query_builder.Case", "frappe.query_builder.functions",
+)
+# Method names of text, collections, dates, patterns, documents and queries; "set" also covers the builtin.
+SAFE_METHODS = (
+	"get", "strip", "lstrip", "rstrip", "split", "rsplit", "splitlines", "partition", "rpartition", "join",
+	"format", "lower", "upper", "title", "startswith", "endswith", "removeprefix", "removesuffix", "replace",
+	"find", "rfind", "index", "encode", "decode", "zfill", "isdigit", "isupper", "append", "extend", "add",
+	"update", "pop", "remove", "discard", "clear", "setdefault", "items", "keys", "values", "fromkeys", "sort",
+	"reverse", "search", "match", "sub", "findall", "finditer", "group", "groups", "start", "end",
+	"date", "isoformat", "strftime", "total_seconds", "astimezone", "utcnow", "insert", "save", "submit",
+	"reload", "delete", "as_dict", "set", "add_comment", "check_permission", "has_field", "get_field",
+	"get_table_fields", "get_label", "get_content", "set_new_name", "select", "where", "groupby", "on",
+	"isin", "notin", "as_", "run",
+	"left_join", "inner_join", "orderby", "distinct", "count", "having", "limit", "columns", "between", "like",
+	"isnull", "isnotnull", "when", "weekday", "isoweekday", "isocalendar", "issubset", "isascii",
+	"most_common", "ratio", "hexdigest", "cancel", "get_url", "is_new", "has_value_changed",
+	"get_doc_before_save", "load_doc_before_save",
+)
+
 CATEGORIES = [
 	{
 		"category_name": "Python basics",
@@ -59,6 +111,7 @@ CATEGORIES = [
 			"frappe.throw",
 			"frappe._",
 			"frappe.session.user",
+			*SAFE_FRAPPE,
 		),
 	},
 	{
@@ -84,7 +137,13 @@ CATEGORIES = [
 		"allowed_by_default": 1,
 		"description": "Python constructs and builtins that ordinary scripts use.",
 		"names": _rows(SYNTAX, "def", "lambda", "while", "class")
-		+ _rows(BUILTIN, "hasattr", "type", "id", "classmethod", "staticmethod"),
+		+ _rows(BUILTIN, "hasattr", "type", "id", "classmethod", "staticmethod", *SAFE_BUILTINS),
+	},
+	{
+		"category_name": "Object methods",
+		"allowed_by_default": 1,
+		"description": "Method names scripts may call on text, collections, dates, documents and queries.",
+		"names": _rows(FUNCTION, *SAFE_METHODS, any_object=1),
 	},
 	{
 		"category_name": "Scripts on this map",
@@ -272,6 +331,22 @@ CATEGORIES = [
 		"names": _rows(SYNTAX, "large_multiplication"),
 	},
 ]
+
+
+def add_safe_names():
+	"""Add each safe name that no category lists yet to its starting category."""
+	listed = set(frappe.get_all("Script Import Category Name", pluck="dotted_name"))
+	safe = {*SAFE_BUILTINS, *SAFE_FRAPPE, *SAFE_METHODS}
+	for category in CATEGORIES:
+		new = [row for row in category["names"] if row["dotted_name"] in safe - listed]
+		if not new:
+			continue
+		if not frappe.db.exists("Script Import Category", category["category_name"]):
+			frappe.get_doc({"doctype": "Script Import Category", **category, "names": new}).insert()
+			continue
+		doc = frappe.get_doc("Script Import Category", category["category_name"])
+		doc.extend("names", new)
+		doc.save()
 
 
 def seed_script_import_categories():
