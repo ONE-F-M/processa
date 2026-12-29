@@ -1,5 +1,7 @@
 """ProsAlly skips only the change it cannot make, and can take the default mark off a path."""
 
+import frappe
+
 from processa.patches.v1_0.prosally_scope_modify_to_subprocess import apply_edits
 
 LIBRARY_EDITS = (
@@ -45,6 +47,44 @@ TOOL_EDITS = (
 	),
 )
 
+# Skip reasons that showed an id, a type code or an operation name. Several occur more than once.
+REASONS = (
+	('frappe._("it is not one of {0}").format(", ".join(_operations()))', 'frappe._("it is not a change I can make")'),
+	('frappe._("it is not an operation")', 'frappe._("it is not a change I can make")'),
+	(
+		'frappe._("the new element needs an id that is not used yet")',
+		'frappe._("it clashes with something already on the diagram")',
+	),
+	(
+		'frappe._("{0} is not a kind of element the diagram can hold").format(kind)',
+		'frappe._("the diagram cannot hold that kind of element")',
+	),
+	(
+		'frappe._("{0} is not a kind of step the diagram can hold").format(kind)',
+		'frappe._("the diagram cannot hold that kind of step")',
+	),
+	(
+		'frappe._("there is no arrow with the id {0}").format(operation.get("id"))',
+		'frappe._("that arrow is not on the diagram")',
+	),
+	(
+		'frappe._("there is no step with the id {0}").format(operation.get("id"))',
+		'frappe._("that step is not on the diagram")',
+	),
+	(
+		'frappe._("an arrow can only join steps on the diagram, and {0} is not one").format(end)',
+		'frappe._("an arrow can only join steps that are on the diagram")',
+	),
+	(
+		'frappe._("there is no step, arrow or lane called {0} on the diagram").format(element_id)',
+		'frappe._("it is not on the diagram")',
+	),
+	(
+		'frappe._("{0} is not one of the diagram\'s lanes: {1}").format(\n\t\t\toperation.get("lane"), ',
+		'frappe._("that lane is not on the diagram, whose lanes are {0}").format(\n\t\t\t',
+	),
+)
+
 # The tool calls what the library adds, so the library is edited first and checked.
 EDITS = (
 	("ProsAlly: Lib IR", LIBRARY_EDITS, "def apply_operations_partial"),
@@ -56,3 +96,14 @@ EDITS = (
 def execute():
 	for script, edits, marker in EDITS:
 		apply_edits("Server Script", script, "script", edits, marker)
+	_plain_reasons()
+
+
+def _plain_reasons() -> None:
+	doc = frappe.get_doc("Server Script", "ProsAlly: Lib IR")
+	text = doc.script
+	for old, new in REASONS:
+		text = text.replace(old, new)
+	if text != doc.script:
+		doc.script = text
+		doc.save(ignore_permissions=True)

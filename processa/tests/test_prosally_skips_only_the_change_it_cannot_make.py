@@ -57,6 +57,31 @@ class TestProsallySkipsOnlyTheChangeItCannotMake(FrappeTestCase):
 		self.assertNotIn("f_g_t5", problem)
 		self.assertNotIn("set_condition", problem)
 
+	def test_no_skip_reason_shows_an_id_a_type_code_or_an_operation_name(self):
+		plan = [
+			{"op": "zz_op", "id": "t1"},
+			"zz_text",
+			{"op": "add", "id": "t1", "type": "userTask"},
+			{"op": "add", "id": "zz_new", "type": "zz_kind"},
+			{"op": "add", "id": "zz_flow", "type": "sequenceFlow", "from": "t1", "to": "zz_end"},
+			{"op": "remove", "id": "zz_gone"},
+			{"op": "rename", "id": "zz_gone", "name": "A"},
+			{"op": "reconnect", "id": "zz_arrow", "to": "t1"},
+			{"op": "reconnect", "id": "f_g_t5", "to": "zz_end"},
+			{"op": "retype", "id": "zz_step", "type": "userTask"},
+			{"op": "retype", "id": "t1", "type": "zz_kind"},
+			{"op": "move", "id": "zz_step", "lane": "staff"},
+			{"op": "move", "id": "t1", "lane": "zz_lane"},
+			{"op": "set_condition", "id": "zz_arrow", "condition": "a == 1"},
+			{"op": "remove_default", "id": "zz_arrow"},
+			{"op": "set_documentation", "id": "zz_step", "text": "A"},
+		]
+		edited, problem = self.apply(nine_task_map(), plan)
+		self.assertIsNone(edited)
+		self.assertEqual(len(problem.splitlines()), len(plan))
+		for inside in ("zz_", "f_g_t5", "with the id", "needs an id", "set_condition", "remove_default", "userTask"):
+			self.assertNotIn(inside, problem)
+
 	def reply(self, operations: list) -> dict:
 		xml = site_library("ProsAlly: Lib Layout").compile_ir(nine_task_map())["xml"]
 		request = "Rename Step 1 to Raise Claim and take the default mark off the No path"
