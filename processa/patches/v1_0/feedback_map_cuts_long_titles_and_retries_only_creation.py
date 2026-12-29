@@ -1,4 +1,4 @@
-"""The feedback map cuts a long Work Item title and retries a failed creation without a second review."""
+"""The feedback map cuts a long Work Item title, retries only a failed creation and reviews one at a time."""
 
 import json
 
@@ -11,6 +11,18 @@ MAP_PATTERN = "AI Response Feedback Handling%"
 SCRIPT = "AI Feedback Review - Record Review Failure"
 RETRY_LINE = 'result["retry"] = attempts < MAX_REVIEW_ATTEMPTS'
 LINK_ONLY_LINE = 'result["link_only"] = task_data.get("review_result") not in (None, "")'
+OWNER_SCRIPT = "AI Feedback — Resolve Process Owner"
+OWNER_LINE = 'result["assigned_user"] = owner'
+# Reviews start ten minutes apart, so each one's work item search sees what the ones before it made.
+SLOT_LINES = """created = frappe.utils.get_datetime(doc.creation)
+wake = frappe.utils.convert_utc_to_system_timezone(created.replace(hour=5, minute=0, second=0, microsecond=0)).replace(tzinfo=None)
+since = wake if created >= wake else frappe.utils.add_days(wake, -1)
+ahead = frappe.db.count(
+	"AI Response Feedback", [["rating", "=", "Negative"], ["creation", ">=", since], ["creation", "<", created]]
+)
+result["review_offset"] = 10 * min(ahead, 100)"""
+WAKE_TIME = '"T05:00:00+00:00"'
+SLOT_TIME = '"T%02d:%02d:00+00:00" % divmod(300 + review_offset, 60)'
 
 NAME = "(frappe.db.get_value('User', doc.rated_by, 'first_name') or doc.rated_by)"
 FULL_TITLE = "'[' ~ " + NAME + " ~ '] ' ~ task_data.review_result.new_work_item.title"
@@ -27,12 +39,13 @@ WAYPOINT = "http://www.omg.org/spec/DD/20100524/DI"
 
 
 def execute():
-	if not frappe.db.exists("Server Script", SCRIPT):
-		return
-	apply_edits("Server Script", SCRIPT, "script", ((RETRY_LINE, RETRY_LINE + "\n" + LINK_ONLY_LINE),), LINK_ONLY_LINE)
-	# The new gateway reads link_only, so the map is left alone unless the script sets it.
-	if LINK_ONLY_LINE not in frappe.db.get_value("Server Script", SCRIPT, "script"):
-		return
+	# The map reads what each added line sets, so it is left alone unless both scripts carry theirs.
+	for script, anchor, added in ((SCRIPT, RETRY_LINE, LINK_ONLY_LINE), (OWNER_SCRIPT, OWNER_LINE, SLOT_LINES)):
+		if not frappe.db.exists("Server Script", script):
+			return
+		apply_edits("Server Script", script, "script", ((anchor, anchor + "\n" + added),), added)
+		if added not in frappe.db.get_value("Server Script", script, "script"):
+			return
 	for name in frappe.get_all(
 		"BPMN Process Model", filters={"name": ["like", MAP_PATTERN], "is_active": 1}, pluck="name"
 	):
@@ -66,6 +79,10 @@ def rewrite(xml: str) -> str | None:
 	needed = ("create_work_item", "gw_retry", "wait_review", "find_duplicate", "f19")
 	if any(key not in by_id for key in needed) or by_id["f19"].get("targetRef") != "wait_review":
 		return None
+	wake = by_id["wait_review"].find(f".//{{{BPMN}}}timeDate")
+	if wake is None or WAKE_TIME not in wake.text:
+		return None
+	wake.text = wake.text.replace(WAKE_TIME, SLOT_TIME)
 	_cut_title(by_id["create_work_item"])
 	_add_creation_retry(by_id)
 	_draw_creation_retry(root)
