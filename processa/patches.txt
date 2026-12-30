@@ -560,3 +560,4 @@ processa.patches.v1_0.docu_new_doctype_names_every_setting #29-12-2026 a new Doc
 processa.patches.v1_0.prosally_answers_unnamed_overlap_questions #29-12-2026 an overlap question that names no shape is answered
 processa.patches.v1_0.prosally_skips_only_the_change_it_cannot_make #29-12-2026 an approved edit keeps every change that can be made
 processa.patches.v1_0.prosally_keeps_configured_steps_on_a_plain_map #29-12-2026 a small edit on a non-executable map keeps configured steps and their settings
+processa.patches.v1_0.prosally_changes_task_actions #30-12-2026 ProsAlly changes a user task's action buttons with its gateway conditions
