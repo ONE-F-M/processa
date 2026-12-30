@@ -50,7 +50,7 @@ For `src/bpmn/` (including `renderers/`, `rules/`, `resize/`, `moddle/` and `lin
 
 - The panel is a flex sibling of the canvas, so the canvas shrinks while it is open.
 - Every turn sends the live canvas as `current_xml`, plus `scope_id` and `lint_issues` (`withCanvasXml`). Choosing an option that starts with "Yes" sets `confirmed_action` to that option's action intent; any other choice clears it.
-- A generated or modified diagram arrives as an `onefm.bpmn_preview` card. It reaches the canvas only when the user applies it: the panel emits `bpmn-generated`, and `BpmnProsAlly.vue` passes it to `onProsAllyBpmnGenerated(xml)` in `composables/Editor/useEditorXml.js`, which runs `layoutBpmnXml(xml)` and loads the result. A diagram that is fully drawn and leaves everything on the canvas in place (`keepsDrawing`) is loaded as it is.
+- A generated or modified diagram arrives as an `onefm.bpmn_preview` card. It reaches the canvas only when the user applies it: the panel emits `bpmn-generated`, and `BpmnProsAlly.vue` passes it to `onProsAllyBpmnGenerated(xml)` in `composables/Editor/useEditorXml.js`, which runs `layoutBpmnXml(xml)` and loads the result.
 
 `layoutBpmnXml` (`src/utils/bpmnLayout.js`) has two paths:
 

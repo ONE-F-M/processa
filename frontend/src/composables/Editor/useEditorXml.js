@@ -1,4 +1,4 @@
-import { keepsDrawing, layoutBpmnXml } from "@/utils/bpmnLayout.js";
+import { layoutBpmnXml } from "@/utils/bpmnLayout.js";
 
 export function useEditorXml(ed) {
 	const {
@@ -201,7 +201,7 @@ export function useEditorXml(ed) {
 
 	async function onProsAllyBpmnGenerated(xml) {
 		if (!xml) return;
-		await loadXML(keepsDrawing(await getXML(), xml) ? xml : layoutBpmnXml(xml));
+		await loadXML(layoutBpmnXml(xml));
 		emit("changed");
 	}
 
