@@ -11,6 +11,58 @@ def _ns():
 	}
 
 
+def script_step_output(conversation, process_model, message, asked):
+	"""The reply to a script request for one named step; a script task is handed to Logix."""
+	import difflib
+	from xml.etree import ElementTree as ET
+
+	from frappe import _
+
+	from processa.a2a import step_jobs
+
+	asked = (asked or "").strip()
+	xml = frappe.db.get_value("BPMN Process Model", process_model, "bpmn_xml") if process_model else ""
+	if not (xml or "").strip():
+		return _script_reply(_("Save the map first. Then I can send {0} to Logix.").format(asked or _("the step")))
+	tasks = {
+		e.get("name"): e.get("id")
+		for e in ET.fromstring(xml.strip().encode()).iter()
+		if e.tag.startswith(_ns()["bpmn"]) and e.tag.lower().endswith("task") and e.get("name")
+	}
+	name = next((n for n in tasks if n.lower() == asked.lower()), None)
+	if not name:
+		close = difflib.get_close_matches(asked, list(tasks))
+		lines = "".join("\n- " + n for n in close)
+		return _script_reply(
+			_('I can\'t find a step called "{0}" on the saved map.').format(asked)
+			+ (_(" These are the closest:") + lines + "\n\n" if close else " ")
+			+ _("Which step do you mean?"),
+			[message.replace(asked, n, 1) for n in close],
+		)
+	context = build_step_context(process_model, tasks[name])
+	if context["element_type"] != "ScriptTask":
+		return _script_reply(_("{0} is a {1} and cannot hold a script.").format(name, context["element_type"]))
+	brief = message
+	script = context["current_script"]
+	if script and frappe.db.exists("Server Script", script):
+		if not frappe.has_permission("Server Script", "read", script, user=frappe.flags.get("requesting_user")):
+			return _script_reply(
+				_("You cannot read the script {0} on {1}, so I did not send it to Logix.").format(script, name)
+			)
+		code = frappe.db.get_value("Server Script", script, "script") or ""
+		brief += "\n\nCurrent script " + script + ":\n" + code
+	sender = frappe.db.get_value("AI Agent Configuration", {"agent_id": "prosally_agent"}, "name")
+	try:
+		step_jobs.delegate_step(conversation, "logix_agent", context, brief, None, sender)
+	except frappe.ValidationError as e:
+		return _script_reply(str(e))
+	return _script_reply(_("Sending {0} to Logix").format(name))
+
+
+def _script_reply(text, options=None):
+	return {"intent": "CLARIFY", "action_intent": "SCRIPT_FOR_STEP", "response": text, "options": options or []}
+
+
 def build_step_context(process_model, element_id):
 	"""The delegation context for one step: the editor's process_context plus its script or form."""
 	from xml.etree import ElementTree as ET
