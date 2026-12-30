@@ -73,7 +73,17 @@
 				readonly
 			></textarea>
 			<div v-else-if="previewKind(fld.df.fieldtype) === 'table'" class="fb-table-preview">
-				▦ {{ fld.df.options || "child table" }}
+				▦
+				<button
+					v-if="childTable && !childTable.new"
+					type="button"
+					class="fb-table-open"
+					:title="__('Open this DocType')"
+					@click.stop="openDoctype(childTable.table)"
+				>
+					{{ childTable.table }}
+				</button>
+				<span v-else>{{ fld.df.options || "child table" }}</span>
 				<button
 					v-if="childTable"
 					type="button"
@@ -164,7 +174,10 @@ const {
 	addFieldAfter,
 	moveFieldsToNewColumn,
 	childTables,
+	openDoctype,
 } = useDocu();
+
+const __ = (s) => globalThis.__?.(s) ?? s;
 
 const props = defineProps({
 	fld: { type: Object, required: true },
