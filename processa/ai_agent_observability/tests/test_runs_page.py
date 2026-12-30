@@ -272,6 +272,27 @@ class TestRunDetail(RunsPageFixture):
 		self.assertEqual([s.name for s in detail["siblings"]], [first.name, second.name])
 		self.assertEqual(detail["siblings"][0]["final_output"], "first answer")
 
+	def test_detail_returns_the_model_time_effort_queue_wait_and_cost_split(self):
+		run = self._run(effort="high", queue_wait_ms=1200)
+		obs.record_ai_step(run, 1, "assistant", "done", latency_ms=900, model_latency_ms=700)
+		frappe.db.set_value("AI Agent Step", {"run": run.name}, {"input_cost": 0.002, "effort": "high"})
+
+		detail = get_run_detail(run.name)
+		self.assertEqual(detail["run"].effort, "high")
+		self.assertEqual(detail["run"].queue_wait_ms, 1200)
+		step = detail["tree"]["steps"][0]
+		self.assertEqual(step.model_latency_ms, 700)
+		self.assertEqual(step.effort, "high")
+		self.assertAlmostEqual(step.input_cost, 0.002, places=6)
+		self.assertIsNone(detail["parent"])
+
+	def test_a_child_run_names_the_run_that_started_it(self):
+		parent = self._run(bpmn_label="Route the incident")
+		child = self._run(parent_run=parent.name)
+		caller = get_run_detail(child.name)["parent"]
+		self.assertEqual(caller.name, parent.name)
+		self.assertEqual(caller.bpmn_label, "Route the incident")
+
 	def test_a_child_run_reads_as_one_turn_and_names_its_caller(self):
 		parent = self._run(final_output="the turn")
 		child = self._run(parent_run=parent.name, bpmn_id="classify_intent", final_output="the tool's answer")

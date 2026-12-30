@@ -25,7 +25,15 @@ _RUN_FIELDS = [
 _STEP_FIELDS = [
 	"name", "step_index", "role", "step_kind", "content", "latency_ms", "started_at", "ended_at",
 	"prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_write_tokens", "cost",
-	"error_code", "error_message",
+	"error_code", "error_message", "model_latency_ms", "effort",
+	"input_cost", "output_cost", "cache_read_cost", "cache_write_cost",
+]
+
+# Saved only once the recording stories are released; read when the site has the field.
+_RECORDED_STEP_FIELDS = ("response_id", "stop_reason", "provider_stop_reason", "thinking", "thinking_tokens")
+_TOOL_CALL_FIELDS = [
+	"parent", "tool_name", "tool_source", "tool_args", "tool_result", "status",
+	"outcome", "tool_artifact", "artifact_file",
 ]
 
 TREE_MAX_DEPTH = 4
@@ -42,10 +50,12 @@ def _step_rows(run_name: str) -> list:
 	"""
 	from processa.ai_agent_observability.observability import parse_sub_call
 
+	step_meta = frappe.get_meta("AI Agent Step")
+	call_meta = frappe.get_meta("AI Agent Tool Call")
 	steps = frappe.get_list(
 		"AI Agent Step",
 		filters={"run": run_name},
-		fields=_STEP_FIELDS,
+		fields=_STEP_FIELDS + [f for f in _RECORDED_STEP_FIELDS if step_meta.has_field(f)],
 		order_by="step_index asc, creation asc",
 		limit_page_length=200,
 	)
@@ -56,10 +66,7 @@ def _step_rows(run_name: str) -> list:
 		for call in frappe.get_all(
 			"AI Agent Tool Call",
 			filters={"parent": ["in", step_names], "parenttype": "AI Agent Step"},
-			fields=[
-				"parent", "tool_name", "tool_source", "tool_args", "tool_result", "status",
-				"outcome", "tool_artifact", "artifact_file",
-			],
+			fields=_TOOL_CALL_FIELDS + (["tool_call_id"] if call_meta.has_field("tool_call_id") else []),
 			order_by="idx asc",
 		):
 			calls_by_step.setdefault(call.pop("parent"), []).append(call)
@@ -277,6 +284,7 @@ _DETAIL_RUN_FIELDS = _LIST_RUN_FIELDS + (
 	"total_cache_write_tokens", "total_input_cost", "total_output_cost", "total_cache_read_cost",
 	"total_cache_write_cost", "completion_basis", "final_output", "no_terminal_tool",
 	"correlation_id", "recall_query", "memory_injected_tokens", "pending_human_task",
+	"effort", "queue_wait_ms",
 )
 
 _RUN_ORDERS = {
@@ -506,6 +514,12 @@ def get_run_detail(run_name: str) -> dict:
 		for sibling in siblings:
 			sibling["final_output"] = cstr(sibling.get("final_output"))[:600]
 
+	parent = None
+	if run.parent_run:
+		parent = frappe.db.get_value(
+			"AI Agent Run", run.parent_run, ["name", "agent_configuration", "bpmn_label"], as_dict=True
+		)
+
 	agent_model = None
 	if run.agent_configuration:
 		agent_model = frappe.db.get_value("AI Agent Configuration", run.agent_configuration, "ai_model")
@@ -515,6 +529,7 @@ def get_run_detail(run_name: str) -> dict:
 		"agent_model": agent_model,
 		"instance": instance,
 		"conversation": conversation,
+		"parent": parent,
 		"tree": tree,
 		"system_prompt": system_prompt,
 		"siblings": siblings,
