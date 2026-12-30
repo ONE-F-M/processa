@@ -8,7 +8,7 @@ function newClientId() {
 }
 
 // The SPA polyfills on/off/emit; the Desk's own realtime has doc_subscribe and doc_unsubscribe.
-function frappeRealtime() {
+export function frappeRealtime() {
 	const realtime = window.frappe.realtime
 	const room = (event, doctype, name) =>
 		realtime[event] ? realtime[event](doctype, name) : realtime.emit(event, doctype, name)

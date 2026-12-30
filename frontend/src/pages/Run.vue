@@ -218,6 +218,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router"
 import { dayjs } from "@/dayjs"
 import RunTree from "@/components/Insights/RunTree/RunTree.vue"
 import TurnDetail from "@/components/Insights/TurnDetail/TurnDetail.vue"
+import { frappeRealtime } from "@/composables/useDiagramCollaboration"
 import { fmtCost, fmtMs, fmtNum } from "@/utils/runFormat"
 
 const STATUS_THEMES = { Success: "green", Error: "red", Running: "blue", Suspended: "orange" }
@@ -398,18 +399,17 @@ async function createEvalCase() {
 }
 
 const RUN_STEP_EVENT = "ai_agent_run_step"
+const realtime = frappeRealtime()
 let watchedRun = ""
 
 function watchRun(name) {
-	const realtime = window.frappe?.realtime
-	if (!realtime) return
-	if (watchedRun) realtime.emit("doc_unsubscribe", "AI Agent Run", watchedRun)
+	if (watchedRun) realtime.unsubscribe("AI Agent Run", watchedRun)
 	watchedRun = name || ""
-	if (watchedRun) realtime.emit("doc_subscribe", "AI Agent Run", watchedRun)
+	if (watchedRun) realtime.subscribe("AI Agent Run", watchedRun)
 }
 
 function onRunStep(message) {
-	if (message?.run === route.params.run) load(true)
+	if (message.run === route.params.run) load(true)
 }
 
 watch(
@@ -420,11 +420,11 @@ watch(
 	},
 )
 onBeforeUnmount(() => {
-	window.frappe?.realtime?.off(RUN_STEP_EVENT, onRunStep)
+	realtime.off(RUN_STEP_EVENT, onRunStep)
 	watchRun("")
 })
 onMounted(async () => {
-	window.frappe?.realtime?.on(RUN_STEP_EVENT, onRunStep)
+	realtime.on(RUN_STEP_EVENT, onRunStep)
 	watchRun(route.params.run)
 	await load()
 	// The run you arrived on is the turn you came to read, so it starts open.

@@ -165,3 +165,20 @@ class TestAgentShapeRecording(FrappeTestCase):
 
 		self.assertEqual(seen, [["system", "user"]])
 		self.assertEqual([s.role for s in self._steps()], ["system", "user", "tool", "assistant"])
+
+	def test_a_live_save_that_fails_after_writing_the_step_does_not_write_it_twice(self):
+		from dataclasses import asdict
+
+		from processa.ai_agent_observability import observability
+
+		def fake_run(_self, config, context):
+			with patch.object(observability, "update_selector_run_rollups", side_effect=RuntimeError("lock wait")):
+				config.on_turn(TOOL_TURN)
+			config.on_turn(ANSWER_TURN)
+			return ExecutorResult(
+				output="done", error_code=ErrorCode.SUCCESS, trace=[asdict(TOOL_TURN), asdict(ANSWER_TURN)]
+			)
+
+		self._dispatch(fake_run)
+
+		self.assertEqual([s.role for s in self._steps()], ["system", "user", "tool", "assistant"])
