@@ -95,6 +95,7 @@ class ToolCallRecord:
 	name: str
 	arguments: dict = field(default_factory=dict)
 	result: str = ""
+	id: str = ""
 
 
 @dataclass
@@ -119,6 +120,7 @@ class StepResult:
 	cache_read_tokens: int = 0
 	cache_write_tokens: int = 0
 	thinking: list = field(default_factory=list)
+	response_id: str = ""
 
 
 @dataclass
@@ -138,6 +140,7 @@ class TurnRecord:
 	turn_no: int = 0
 	started_at: str = ""
 	ended_at: str = ""
+	response_id: str = ""
 
 
 @dataclass
