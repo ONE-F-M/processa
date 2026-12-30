@@ -22,6 +22,7 @@ export function useProcessConfig(pc) {
 		openTabs,
 		activeDiagramName,
 		importing,
+		mapBusy,
 		showReadinessDialog,
 		readinessMode,
 		showExportConfigDialog,
@@ -201,7 +202,7 @@ export function useProcessConfig(pc) {
 
 	async function handleImportFile(event) {
 		const file = event.target.files && event.target.files[0];
-		if (!file) return;
+		if (!file || mapBusy.value) return;
 
 		importing.value = true;
 		try {
@@ -276,6 +277,19 @@ export function useProcessConfig(pc) {
 				await pc.loadDiagramContent(result.name);
 			}
 
+			// A map that is not marked executable is never deployed.
+			if (!result.compiled && pc.extractIsExecutable(xmlContent)) {
+				pc.showNotification(
+					"Imported, not deployed",
+					result.compile_error ||
+						`Diagram "${result.model_name}" could not be deployed.`,
+					"yellow",
+					true,
+				);
+				// The readiness dialog would hide this message; Deploy runs the same check.
+				return;
+			}
+
 			pc.showNotification(
 				"Import Successful",
 				`Diagram "${result.model_name}" ${action} successfully.`,
@@ -286,11 +300,11 @@ export function useProcessConfig(pc) {
 			await pc.runReadinessCheck(xmlContent, "import");
 		} catch (error) {
 			console.error("Import failed:", error);
-			pc.showNotification(
-				"Import Failed",
-				error.message || "An unexpected error occurred while importing.",
-				"red",
-			);
+			const serverMessage =
+				error.messages && error.messages.length > 0
+					? error.messages.join("\n")
+					: error.message || "An unexpected error occurred while importing.";
+			pc.showNotification("Import Failed", serverMessage, "red", true);
 		} finally {
 			importing.value = false;
 		}

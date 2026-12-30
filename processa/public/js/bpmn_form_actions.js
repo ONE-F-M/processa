@@ -445,11 +445,8 @@ frappe.provide('processa');
 				doApply();
 				return;
 			}
-			states.startBpmnSigning(action).then(function (signing) {
-				if (!signing) {
-					doApply();
-				}
-			});
+			// The signing map completes the task itself, with or without a signature.
+			states.startBpmnSigning(task, action);
 		};
 
 		// Confirmation dialog

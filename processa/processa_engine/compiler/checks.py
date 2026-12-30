@@ -259,3 +259,25 @@ def enforce_eval_pass_rate(model_name: str) -> None:
 			+ "\n".join(f"• {r}" for r in refusals),
 			title=_("Eval Gate"),
 		)
+
+
+def validate_template_calls(bpmn_xml: str) -> None:
+	"""Refuse a map whose templates call something outside the approved list, naming the element."""
+	import xml.etree.ElementTree as _ET
+
+	from processa.utils.templates import APPROVED, refused_calls
+
+	problems = []
+	for element in _ET.fromstring(bpmn_xml.strip().encode("utf-8")).iter():
+		values = [*element.attrib.values(), element.text or ""]
+		calls = sorted({call for v in values if "{{" in v or "{%" in v for call in refused_calls(v)})
+		if calls:
+			task = element.get("name") or element.get("id") or element.tag.rsplit("}")[-1]
+			problems.append(f"{task}: {', '.join(calls)}")
+	if problems:
+		frappe.throw(
+			_("These templates call something that is not allowed:<br>{0}<br>Allowed: {1}").format(
+				"<br>".join(frappe.utils.escape_html(p) for p in problems), ", ".join(APPROVED)
+			),
+			title=_("Template call not allowed"),
+		)

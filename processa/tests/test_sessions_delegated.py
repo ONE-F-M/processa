@@ -63,3 +63,15 @@ class TestSessionsDelegated(FrappeTestCase):
 		rows = self.rows(search="Chat")
 		self.assertIn(self.run_one, rows)
 		self.assertEqual(rows[self.run_one]["delegated"], [])
+
+	def test_active_and_idle_filters_follow_the_newest_message_of_a_chat_or_its_run(self):
+		self.assertIn(self.parent, self.rows(status="Idle", search="Chat"))
+		self.assertNotIn(self.parent, self.rows(status="Active", search="Chat"))
+
+		frappe.get_doc(
+			{"doctype": "Chat Message", "conversation": self.run_one, "role": "user", "content": "hi"}
+		).insert(ignore_permissions=True)
+
+		self.assertIn(self.parent, self.rows(status="Active", search="Chat"))
+		self.assertNotIn(self.direct, self.rows(status="Active", search="Chat"))
+		self.assertIn(self.direct, self.rows(status="Idle", search="Chat"))

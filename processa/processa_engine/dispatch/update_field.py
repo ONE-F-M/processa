@@ -4,6 +4,8 @@
 import json
 
 import frappe
+
+from processa.utils.templates import render_template
 import frappe.utils
 
 
@@ -76,10 +78,7 @@ def dispatch_update_field(instance, task, task_cfg: dict, bpmn_id: str) -> None:
 			raw_value = frappe.utils.now()
 		elif "{{" in str(raw_value) or "{%" in str(raw_value):
 			try:
-				raw_value = frappe.render_template(
-					raw_value,
-					{"doc": doc, "instance": instance, "frappe": frappe},
-				)
+				raw_value = render_template(raw_value, {"doc": doc, "instance": instance})
 			except Exception:
 				frappe.log_error(
 					title=f"BPMN ServiceTask: update_field Jinja render failed ({bpmn_id})",

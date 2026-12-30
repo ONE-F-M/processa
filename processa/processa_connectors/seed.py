@@ -137,6 +137,8 @@ def import_operation(connector_id, op, idx, overwrite=False):
 			http["body"] if isinstance(http.get("body"), str) else _dump_json(http.get("body"))
 		)
 		doc.response_map_json = _dump_json(http.get("responseMap"))
+		doc.max_response_mb = http.get("maxResponseMb") or 0
+		doc.send_once = 1 if http.get("sendOnce") else 0
 
 	doc.set("fields", [])
 	for field in op.get("fields") or []:
@@ -292,6 +294,8 @@ def _export_operation(name):
 			("contentType", op.body_content_type),
 			("body", op.body_template),
 			("responseMap", _load_json(op.response_map_json)),
+			("maxResponseMb", op.max_response_mb),
+			("sendOnce", bool(op.send_once)),
 		)
 		if v
 	}
