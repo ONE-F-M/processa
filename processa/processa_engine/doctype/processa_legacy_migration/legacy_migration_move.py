@@ -34,7 +34,7 @@ from processa.processa_engine.doctype.processa_legacy_migration.legacy_migration
 	state_field,
 )
 from processa.processa_engine.runtime.active_tasks import save_without_version_check, sync_active_tasks
-from processa.processa_engine.runtime.common import A2A_HUMAN_PREFIX, AI_HUMAN_PREFIX, log_task, task_bpmn_id
+from processa.processa_engine.runtime.common import A2A_HUMAN_PREFIX, AI_HUMAN_PREFIX, instance_spec, log_task, store_spec, task_bpmn_id
 
 if TYPE_CHECKING:
 	from processa.processa_engine.doctype.bpmn_process_instance.bpmn_process_instance import (
@@ -204,6 +204,7 @@ def _insert_new_instance(
 			"initiated_by": old.initiated_by,
 			"started_at": old.started_at,
 			"serialized_spec": json.dumps(ctx.to_spec),
+			"compiled_spec": store_spec(json.dumps(ctx.to_spec)),
 		}
 	)
 	extensions = ctx.to_spec.get("user_task_extensions", {})
@@ -476,7 +477,7 @@ def _migration_of(data: str | None) -> str:
 def _repair_instance(name: str, migration: str, apply: bool) -> list[list]:
 	"""One report row per waiting step of the instance; with apply, writes only the steps it fills, and their ToDos."""
 	instance = frappe.get_doc("BPMN Process Instance", name)
-	spec = json.loads(instance.serialized_spec or "{}")
+	spec = instance_spec(instance)
 	instance._user_task_extensions = spec.get("user_task_extensions", {})
 	wf = bpmn_engine.restore_workflow(
 		json.loads(instance.workflow_state), instance.context_doctype, instance.context_docname
