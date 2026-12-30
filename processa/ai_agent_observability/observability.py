@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -1108,12 +1109,20 @@ def record_selector_turns(
 	# on the run, and each sub-call step is moved to sit right after the turn
 	# that made it, so the run reads in the order it happened.
 	existing = _existing_steps(run.name)
-	sub_calls = [s for s in existing if s.sub_call]
-	ordinary = [s for s in existing if not s.sub_call]
-	next_index = (max((s.step_index for s in ordinary), default=0) or 0) + 1
-	next_index = max(next_index, len(ordinary) + 1)
-	# Sub-call steps at or below this index were placed by an earlier segment.
-	segment_start_max = next_index - 1
+	ordinary_max = max((s.step_index or 0 for s in existing if not s.sub_call), default=0)
+	new_turn_nos = {cint(t.get("turn_no")) for t in new_turns} - {0}
+	# Sub-calls of the turns being written, and untagged ones after the last ordinary step, are placed below.
+	this_segment_sub_calls = [
+		s
+		for s in existing
+		if s.sub_call
+		and (
+			s.sub_call.get("turn_no") in new_turn_nos
+			or (not s.sub_call.get("turn_no") and s.step_index > ordinary_max)
+		)
+	]
+	settled = [s for s in existing if s not in this_segment_sub_calls]
+	next_index = max(max((s.step_index or 0 for s in settled), default=0), len(settled)) + 1
 	placed: set = set()
 
 	def _place(step_name: str) -> None:
@@ -1123,8 +1132,6 @@ def record_selector_turns(
 		)
 		placed.add(step_name)
 		next_index += 1
-
-	this_segment_sub_calls = [s for s in sub_calls if s.step_index > segment_start_max]
 
 	recorded = 0
 	for turn in new_turns:
@@ -1183,6 +1190,44 @@ def record_selector_turns(
 	if recorded:
 		update_selector_run_rollups(run)
 	return recorded
+
+
+RUN_STEP_EVENT = "ai_agent_run_step"
+
+
+def live_turn_writer(run, source_map: dict):
+	"""A step-loop callback that saves each turn as a Step when it ends; .saved counts the turns it wrote."""
+
+	def write(turn) -> None:
+		if write.stopped:
+			return
+		try:
+			recorded = record_selector_turns(run, [asdict(turn)], source_map)
+		except Exception:
+			frappe.log_error(
+				title=f"AI Observability: live step save failed (run={run.name})",
+				message=frappe.get_traceback(),
+			)
+			recorded = 0
+		if not recorded:
+			# The turns still to come are written after the loop, so the order holds.
+			write.stopped = True
+			return
+		write.saved += 1
+		share_run_progress(run)
+
+	write.saved = 0
+	write.stopped = False
+	return write
+
+
+def share_run_progress(run) -> None:
+	"""Commit the steps saved so far and tell the open Run page; a test keeps its rollback."""
+	frappe.publish_realtime(
+		RUN_STEP_EVENT, {"run": run.name}, doctype="AI Agent Run", docname=run.name, after_commit=True
+	)
+	if not frappe.flags.in_test:
+		frappe.db.commit()
 
 
 def record_activation_outcome(instance_name: str, task_bpmn_id: str, outcome: str) -> bool:

@@ -213,7 +213,7 @@
 <script setup>
 import { Badge, Button, ErrorMessage, frappeRequest } from "frappe-ui"
 import { Icon } from "@iconify/vue"
-import { computed, onMounted, reactive, ref, watch } from "vue"
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { RouterLink, useRoute, useRouter } from "vue-router"
 import { dayjs } from "@/dayjs"
 import RunTree from "@/components/Insights/RunTree/RunTree.vue"
@@ -349,8 +349,8 @@ function fmtDateTime(v) {
 	return v ? dayjs(v).format("DD MMM YYYY HH:mm:ss") : ""
 }
 
-async function load() {
-	loading.value = true
+async function load(quiet = false) {
+	loading.value = !quiet
 	error.value = ""
 	try {
 		detail.value = await frappeRequest({
@@ -397,8 +397,35 @@ async function createEvalCase() {
 	}
 }
 
-watch(() => route.params.run, () => route.params.run && load())
+const RUN_STEP_EVENT = "ai_agent_run_step"
+let watchedRun = ""
+
+function watchRun(name) {
+	const realtime = window.frappe?.realtime
+	if (!realtime) return
+	if (watchedRun) realtime.emit("doc_unsubscribe", "AI Agent Run", watchedRun)
+	watchedRun = name || ""
+	if (watchedRun) realtime.emit("doc_subscribe", "AI Agent Run", watchedRun)
+}
+
+function onRunStep(message) {
+	if (message?.run === route.params.run) load(true)
+}
+
+watch(
+	() => route.params.run,
+	(name) => {
+		watchRun(name)
+		if (name) load()
+	},
+)
+onBeforeUnmount(() => {
+	window.frappe?.realtime?.off(RUN_STEP_EVENT, onRunStep)
+	watchRun("")
+})
 onMounted(async () => {
+	window.frappe?.realtime?.on(RUN_STEP_EVENT, onRunStep)
+	watchRun(route.params.run)
 	await load()
 	// The run you arrived on is the turn you came to read, so it starts open.
 	if (run.value) openTurns.value = new Set([run.value.name])

@@ -397,6 +397,7 @@ class DirectApiExecutor(Executor):
 					response_schema=native_schema,
 					check_reply=self._json_reply_check(schema) if config.response_format == "json" else None,
 					budget_check=self._budget_check(config),
+					on_turn=config.on_turn,
 					**(
 						{"temperature": config.temperature, "top_p": config.top_p}
 						if supports_temperature(config.model)

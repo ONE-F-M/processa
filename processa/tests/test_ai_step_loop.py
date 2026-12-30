@@ -65,6 +65,23 @@ def _run(adapter, tools, max_turns=10, resume=None, user="do the thing"):
 
 
 class TestStepLoopAutomatic(FrappeTestCase):
+	def test_on_turn_gets_each_turn_before_the_next_model_call(self):
+		adapter = FakeStepAdapter(
+			[
+				StepResult(content="", tool_calls=[StepToolCall(id="c1", name="lookup", arguments={})]),
+				StepResult(content="done"),
+			]
+		)
+		seen = []
+
+		def on_turn(turn):
+			seen.append((turn.role, len(adapter.seen_transcripts)))
+
+		asyncio.run(
+			run_agent_loop(adapter, system="sys", user="go", tools=[_auto_tool()], max_tokens=100, on_turn=on_turn)
+		)
+		self.assertEqual(seen, [("tool", 1), ("assistant", 2)])
+
 	def test_final_answer_no_tools_called(self):
 		adapter = FakeStepAdapter([StepResult(content="done", prompt_tokens=10, completion_tokens=2)])
 		completion, suspension = _run(adapter, [_auto_tool()])

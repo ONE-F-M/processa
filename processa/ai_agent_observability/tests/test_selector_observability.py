@@ -213,6 +213,33 @@ class TestSelectorObservability(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("AI Agent Step", sub.name, "step_index"), sub_index)
 		self.assertEqual([s.step_index for s in steps], list(range(1, 9)))
 
+	def test_turns_written_one_at_a_time_keep_each_sub_call_after_its_turn(self):
+		from processa.ai_agent_observability.observability import (
+			SUB_CALL_TURN_FLAG,
+			record_sub_call,
+			sub_call_scope,
+		)
+
+		run = get_or_create_selector_run(_instance("INST-OBS-LIVE"), "AdhocSub_1", _config())
+		subs = []
+		for turn_no in (1, 2, 3):
+			with sub_call_scope(run, "some_tool"):
+				frappe.flags[SUB_CALL_TURN_FLAG] = turn_no
+				reply = SimpleNamespace(text=f"sub {turn_no}", prompt_tokens=1, completion_tokens=1)
+				subs.append(record_sub_call("obs-model", reply).name)
+				frappe.flags[SUB_CALL_TURN_FLAG] = None
+			turn = {"role": "tool", "content": f"turn {turn_no}", "turn_no": turn_no}
+			self.assertEqual(record_selector_turns(run, [turn], SOURCE_MAP), 1)
+
+		steps = frappe.get_all(
+			"AI Agent Step", filters={"run": run.name}, fields=["name", "step_index", "content"], order_by="step_index asc"
+		)
+		self.assertEqual([s.step_index for s in steps], [1, 2, 3, 4, 5, 6])
+		self.assertEqual(
+			[s.name if s.name in subs else s.content for s in steps],
+			["turn 1", subs[0], "turn 2", subs[1], "turn 3", subs[2]],
+		)
+
 	# ── Scenario 6: finalized exactly once, final_output = last assistant ──
 
 	def test_finalize_sets_rollups_and_final_output(self):

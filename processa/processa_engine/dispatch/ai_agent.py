@@ -434,14 +434,21 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 	if run and not getattr(run, "stub", False) and tool_specs and not resume_payload:
 		try:
 			from processa.ai_agent_observability.observability import record_ai_step as _record_prompt_step
+			from processa.ai_agent_observability.observability import share_run_progress
 
 			_record_prompt_step(run, 1, "system", system_prompt)
 			_record_prompt_step(run, 2, "user", user_prompt)
+			share_run_progress(run)
 		except Exception:
 			frappe.log_error(
 				title=f"AI Observability: prompt step recording failed ({bpmn_id})",
 				message=frappe.get_traceback(),
 			)
+	source_map = {t.name: "diagram_task" for t in tool_specs or []}
+	if run and not getattr(run, "stub", False) and tool_specs:
+		from processa.ai_agent_observability.observability import live_turn_writer
+
+		config.on_turn = live_turn_writer(run, source_map)
 	try:
 		from processa.processa_engine.agent_runtime import turn_signal
 
@@ -488,13 +495,12 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 
 		if run and not getattr(run, "stub", False):
 			if tool_specs:
-				# One Step per turn; the system and user steps were written before the loop.
+				# Only the turns the loop could not save as they ended are left to write.
 				from processa.ai_agent_observability.observability import record_selector_turns
 
-				source_map = {t.name: "diagram_task" for t in tool_specs}
 				record_selector_turns(
 					run, result.trace or [], source_map,
-					already_recorded=already_recorded_turns,
+					already_recorded=already_recorded_turns + config.on_turn.saved,
 				)
 			else:
 				record_ai_step(run, 1, "system", system_prompt)
@@ -525,7 +531,11 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 			)
 
 		# Observability survives an aiStopOnError rollback; never inside tests, where it would defeat the rollback.
-		if not frappe.flags.in_test:
+		if run and not getattr(run, "stub", False):
+			from processa.ai_agent_observability.observability import share_run_progress
+
+			share_run_progress(run)
+		elif not frappe.flags.in_test:
 			frappe.db.commit()
 	except Exception:
 		frappe.log_error(
