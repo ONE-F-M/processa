@@ -29,7 +29,7 @@ _STEP_FIELDS = [
 	"input_cost", "output_cost", "cache_read_cost", "cache_write_cost",
 ]
 
-# Saved only once the recording stories are released; read when the site has the field.
+# Read only when the DocType has the field.
 _RECORDED_STEP_FIELDS = ("response_id", "stop_reason", "provider_stop_reason", "thinking", "thinking_tokens")
 _TOOL_CALL_FIELDS = [
 	"parent", "tool_name", "tool_source", "tool_args", "tool_result", "status",

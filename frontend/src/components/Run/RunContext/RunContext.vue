@@ -121,10 +121,10 @@
 <script setup>
 import { Icon } from "@iconify/vue";
 import { Badge, Button } from "frappe-ui";
+import { SEGMENT_TONES } from "@/utils/runDetail";
 
 const GRID =
 	"grid-cols-[minmax(0,1fr)_4rem_3.5rem] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_4.5rem_4rem]";
-const SEGMENT_TONES = { system: "bg-blue-300", rest: "bg-violet-300", output: "bg-amber-400" };
 
 defineProps({
 	view: { type: Object, default: null },

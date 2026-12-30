@@ -105,6 +105,7 @@
 						<RunStepDetail
 							v-if="showDetail"
 							:detail="selected"
+							@copy="actions.copyText"
 							@back="showOverview()"
 							@step="stepBy"
 							@select="select"
@@ -131,7 +132,7 @@
 <script setup>
 import { Icon } from "@iconify/vue";
 import { Button, ErrorMessage, TabButtons } from "frappe-ui";
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import RunContext from "@/components/Run/RunContext/RunContext.vue";
 import RunHeader from "@/components/Run/RunHeader/RunHeader.vue";
 import RunOverview from "@/components/Run/RunOverview/RunOverview.vue";
@@ -176,7 +177,7 @@ const overviewTab = ref("Overview");
 const chart = ref("context");
 const cumulative = ref(false);
 const show = reactive({ user: true, agent: true, tools: true });
-const collapsed = reactive({});
+const collapsed = ref({});
 const searching = ref(false);
 const query = ref("");
 const contextFocus = ref(0);
@@ -191,7 +192,9 @@ const timeline = computed(() =>
 		cumulative: cumulative.value,
 	}),
 );
-const rows = computed(() => waterfallRows(model.value, { collapsed, query: query.value, show }));
+const rows = computed(() =>
+	waterfallRows(model.value, { collapsed: collapsed.value, query: query.value, show }),
+);
 const axis = computed(() => waterfallAxis(model.value));
 const legend = computed(() => waterfallLegend(model.value));
 const context = computed(() =>
@@ -200,6 +203,19 @@ const context = computed(() =>
 		contextFocus.value || selectedStepNumber(model.value, selection.value),
 		(detail.value.system_prompt || "").length,
 	),
+);
+
+watch(selection, () => {
+	contextFocus.value = 0;
+});
+watch(
+	() => detail.value && detail.value.run.name,
+	() => {
+		collapsed.value = {};
+		query.value = "";
+		searching.value = false;
+		overviewTab.value = "Overview";
+	},
 );
 
 function stepBy(delta) {

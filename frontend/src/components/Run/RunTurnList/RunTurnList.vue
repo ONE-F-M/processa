@@ -61,9 +61,7 @@ import { Badge, Button, ErrorMessage } from "frappe-ui";
 import { computed, ref } from "vue";
 import { dayjs } from "@/dayjs";
 import { fmtCurrency, fmtDuration } from "@/utils/formatters";
-import { fmtK } from "@/utils/runDetail";
-
-const STATUS_THEMES = { Success: "green", Error: "red", Running: "blue", Suspended: "orange" };
+import { fmtK, STATUS_THEMES } from "@/utils/runDetail";
 
 const props = defineProps({
 	siblings: { type: Array, required: true },

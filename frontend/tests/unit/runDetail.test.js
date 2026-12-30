@@ -185,8 +185,8 @@ describe("buildRunModel", () => {
 	});
 
 	it("puts a linked run under the tool call that started it", () => {
-		expect(model.children.map((c) => [c.id, c.agent, c.via, c.target])).toEqual([
-			["RUN-CHILD", "Classifier", "classify_intent, step 3", "t3_0"],
+		expect(model.children.map((c) => [c.id, c.agent, c.via])).toEqual([
+			["RUN-CHILD", "Classifier", "classify_intent, step 3"],
 		]);
 		expect(selectedStepNumber(model, "cRUN-CHILD")).toBe(3);
 	});

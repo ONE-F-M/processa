@@ -45,18 +45,15 @@
 						{{ section.text }}
 					</p>
 					<div v-if="section.key === 'tools'" class="flex flex-wrap gap-1.5">
-						<span
+						<Badge
 							v-for="tool in request.toolsSeen"
 							:key="tool.name"
-							class="inline-flex h-7 items-center rounded-lg border px-2.5 font-mono text-xs"
-							:class="
-								tool.called
-									? 'border-blue-400 bg-blue-50'
-									: 'border-gray-300 bg-white'
-							"
+							:theme="tool.called ? 'blue' : 'gray'"
+							variant="outline"
+							size="lg"
 						>
-							{{ tool.name }}
-						</span>
+							<span class="font-mono text-xs">{{ tool.name }}</span>
+						</Badge>
 					</div>
 					<div v-if="section.key === 'history'">
 						<div
@@ -79,10 +76,9 @@
 
 <script setup>
 import { Icon } from "@iconify/vue";
+import { Badge } from "frappe-ui";
 import { computed, reactive } from "vue";
-import { plural } from "@/utils/runDetail";
-
-const SEGMENT_TONES = { system: "bg-blue-300", rest: "bg-violet-300", output: "bg-amber-400" };
+import { plural, SEGMENT_TONES } from "@/utils/runDetail";
 
 const props = defineProps({
 	request: { type: Object, required: true },

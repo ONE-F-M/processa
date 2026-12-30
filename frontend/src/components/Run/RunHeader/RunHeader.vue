@@ -139,8 +139,7 @@ import { Icon } from "@iconify/vue";
 import { Badge, Button, Dropdown } from "frappe-ui";
 import { computed } from "vue";
 import { dayjs } from "@/dayjs";
-
-const STATUS_THEMES = { Success: "green", Error: "red", Running: "blue", Suspended: "orange" };
+import { STATUS_THEMES } from "@/utils/runDetail";
 
 const props = defineProps({
 	detail: { type: Object, required: true },

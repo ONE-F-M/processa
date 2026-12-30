@@ -9,7 +9,20 @@ export const fmtK = (value) => fmtCompact(value).replace("K", "k");
 export const plural = (count, word) => `${fmtInt(count)} ${word}${count === 1 ? "" : "s"}`;
 export const firstLine = (text) => (text || "").split("\n")[0];
 const toMs = (value) => (value ? dayjs(value).valueOf() : null);
-const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
+export const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
+export const clock = (ms) => (ms === null ? "" : dayjs(ms).format("HH:mm:ss"));
+export const STATUS_THEMES = {
+	Success: "green",
+	Error: "red",
+	Running: "blue",
+	Suspended: "orange",
+};
+export const SEGMENT_TONES = {
+	system: "bg-blue-300",
+	rest: "bg-violet-300",
+	output: "bg-amber-400",
+};
+const sentence = (...parts) => parts.filter(Boolean).join(". ");
 
 function prettyArgs(value) {
 	if (!value || value === "{}") return "";
@@ -20,7 +33,7 @@ function prettyArgs(value) {
 	}
 }
 
-function toChild(node, tool, placed) {
+function toChild(node, tool) {
 	const { run, rollup } = node;
 	return {
 		id: run.name,
@@ -32,8 +45,6 @@ function toChild(node, tool, placed) {
 		durMs: run.duration_ms || 0,
 		reason: "Sub-agent",
 		via: tool ? `${tool.name}, step ${tool.n}` : "",
-		target: tool ? tool.id : "",
-		placed,
 	};
 }
 
@@ -66,11 +77,11 @@ function stepKind(raw) {
 
 function toStep(raw, n) {
 	const kind = stepKind(raw);
-	const tools = (raw.tool_calls || []).map((call, index) => toTool(call, n, index));
-	(raw.child_runs || []).forEach((node, index) => {
+	const tools = raw.tool_calls.map((call, index) => toTool(call, n, index));
+	raw.child_runs.forEach((node, index) => {
 		const tool =
 			tools.length === raw.child_runs.length ? tools[index] : tools.find((t) => !t.child);
-		if (tool) tool.child = toChild(node, tool, true);
+		if (tool) tool.child = toChild(node, tool);
 	});
 	const start = toMs(raw.started_at);
 	const durMs = raw.latency_ms || 0;
@@ -164,19 +175,14 @@ function toProblems(run, steps, toolErrors, toolCalls) {
 			add(
 				"error",
 				`Step ${step.n} failed`,
-				`${step.errorCode}. ${step.errorMessage}`.trim(),
+				sentence(step.errorCode, step.errorMessage),
 				step.id,
 			);
 		}
 	}
 	const last = steps.length ? steps[steps.length - 1].id : "";
 	if (run.status === "Error")
-		add(
-			"error",
-			"Run failed",
-			`${run.error_code || ""}. ${run.error_message || ""}`.trim(),
-			last,
-		);
+		add("error", "Run failed", sentence(run.error_code, run.error_message), last);
 	if (run.status === "Success" && toolErrors) {
 		add(
 			"warning",
@@ -339,7 +345,6 @@ function placeOnAxis(steps, wait, startMs, totalMs) {
 	for (const step of steps) {
 		step.left = step.timeKnown ? at(step.start) : 0;
 		step.width = step.timeKnown ? (step.durMs / totalMs) * 100 : 0;
-		step.offsetMs = step.timeKnown ? step.start - startMs : null;
 		for (const tool of step.tools) {
 			if (tool.child) tool.child.width = (tool.child.durMs / totalMs) * 100;
 		}
@@ -353,7 +358,7 @@ function placeOnAxis(steps, wait, startMs, totalMs) {
 // Everything the Run page draws, worked out once from the get_run_detail answer.
 export function buildRunModel(detail) {
 	const { run, tree } = detail;
-	const steps = (tree.steps || []).map((raw, index) => toStep(raw, index + 1));
+	const steps = tree.steps.map((raw, index) => toStep(raw, index + 1));
 	const models = steps.filter((s) => s.kind === "model");
 	const calls = steps.filter((s) => s.kind !== "prompt");
 	const tools = steps.flatMap((s) => s.tools);
@@ -367,6 +372,7 @@ export function buildRunModel(detail) {
 	const toolErrors = tools.filter((t) => t.failed).length;
 	const problems = toProblems(run, steps, toolErrors, tools.length);
 	const peakStep = models.reduce((best, s) => (s.inp > (best ? best.inp : 0) ? s : best), null);
+	const peak = { tokens: peakStep ? peakStep.inp : 0, n: peakStep ? peakStep.n : 0 };
 	const counts = {
 		steps: steps.length,
 		turns: turns.length,
@@ -382,7 +388,7 @@ export function buildRunModel(detail) {
 		stepTokens: calls.reduce((sum, s) => sum + s.inp + s.outp, 0),
 	};
 	const placed = tools.filter((t) => t.child).map((t) => t.child);
-	const unplaced = (tree.unplaced_children || []).map((node) => toChild(node, null, false));
+	const unplaced = tree.unplaced_children.map((node) => toChild(node, null));
 	const marks = calls
 		.filter((s) => s.compaction)
 		.map((s) => ({
@@ -411,14 +417,11 @@ export function buildRunModel(detail) {
 		marks,
 		problems,
 		counts,
-		peak: { tokens: peakStep ? peakStep.inp : 0, n: peakStep ? peakStep.n : 0 },
+		peak,
 		maxCall: Math.max(0, ...calls.map((s) => s.inp + s.outp)),
 		cumTotal: counts.stepTokens,
 		banner: toBanner(run, toolErrors, tools.length),
-		cards: toCards(run, counts, tree.rollup || { runs: 1 }, {
-			tokens: peakStep ? peakStep.inp : 0,
-			n: peakStep ? peakStep.n : 0,
-		}),
+		cards: toCards(run, counts, tree.rollup, peak),
 		facts: toFacts(detail, counts, wait, models[models.length - 1]),
 		toolSummary: toToolSummary(steps),
 		children: [...placed, ...unplaced],

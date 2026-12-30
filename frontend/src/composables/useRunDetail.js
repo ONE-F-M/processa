@@ -6,7 +6,7 @@ import { buildRunModel } from "@/utils/runDetail";
 import { firstSelection } from "@/utils/runDetailViews";
 import { selectionDetail } from "@/utils/runStepDetail";
 
-const API = "/api/method/processa.api.insights.get_run_detail";
+const METHOD = "processa.api.insights.get_run_detail";
 const RUN_STEP_EVENT = "ai_agent_run_step";
 const RUNNING_POLL_MS = 5000;
 
@@ -27,23 +27,21 @@ export function useRunDetail() {
 	let runningPoll = null;
 
 	const model = computed(() => (detail.value ? buildRunModel(detail.value) : null));
-	const selection = computed(() => route.query.step || "");
+	const selection = computed(
+		() => route.query.step || (model.value ? firstSelection(model.value) : ""),
+	);
 	const selected = computed(() =>
 		model.value ? selectionDetail(model.value, selection.value, detail.value) : null,
 	);
 
 	function fetchDetail(name) {
-		return frappeRequest({ url: API, method: "POST", params: { run_name: name } });
-	}
-
-	function highlight(id) {
-		return router.replace({ query: { ...route.query, step: id || undefined } });
+		return frappeRequest({ url: METHOD, method: "POST", params: { run_name: name } });
 	}
 
 	function select(id) {
 		pane.value = "detail";
 		rightOpen.value = true;
-		return highlight(id);
+		return router.replace({ query: { ...route.query, step: id } });
 	}
 
 	function showOverview(narrow = false) {
@@ -51,20 +49,15 @@ export function useRunDetail() {
 		rightOpen.value = narrow;
 	}
 
-	function selectDefault() {
-		if (!model.value || selected.value) return;
-		pane.value = "overview";
-		highlight(firstSelection(model.value));
-	}
-
 	async function load(quiet = false) {
+		const name = route.params.run;
 		loading.value = !quiet;
 		error.value = "";
 		try {
-			detail.value = await fetchDetail(route.params.run);
-			selectDefault();
+			const answer = await fetchDetail(name);
+			if (route.params.run === name) detail.value = answer;
 		} catch (e) {
-			error.value = e.message || String(e);
+			if (route.params.run === name) error.value = e.message || String(e);
 		} finally {
 			loading.value = false;
 		}
@@ -130,13 +123,9 @@ export function useRunDetail() {
 			watchRun(name);
 			problemIndex.value = -1;
 			showOverview();
-			if (preloaded && preloaded.name === name) {
-				detail.value = preloaded.detail;
-				preloaded = null;
-				selectDefault();
-			} else {
-				load();
-			}
+			detail.value = preloaded && preloaded.name === name ? preloaded.detail : null;
+			preloaded = null;
+			if (!detail.value) load();
 		},
 	);
 

@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import { useCurrentUser } from "@/composables/useCurrentUser";
 import { atifFile } from "@/utils/runAtif";
 
-const FACTORY = "/api/method/processa.ai_agent_evals.eval_case_factory.";
+const FACTORY = "processa.ai_agent_evals.eval_case_factory";
 
 // The header actions of the Run page; a failed action reports beside its button and leaves the run on screen.
 export function useRunActions(detail, model) {
@@ -14,10 +14,11 @@ export function useRunActions(detail, model) {
 	const run = computed(() => (detail.value ? detail.value.run : null));
 	const isSystemManager = computed(() => currentRoles.value.includes("System Manager"));
 	const canCreateCase = computed(
-		() => Boolean(run.value) && ["Success", "Error"].includes(run.value.status),
+		() => !busy.value && Boolean(run.value) && ["Success", "Error"].includes(run.value.status),
 	);
 	const canCreateExample = computed(
 		() =>
+			!busy.value &&
 			Boolean(run.value) &&
 			run.value.status === "Success" &&
 			Boolean(run.value.agent_configuration),
@@ -28,7 +29,7 @@ export function useRunActions(detail, model) {
 		actionError.value = "";
 		try {
 			return await frappeRequest({
-				url: FACTORY + method,
+				url: `${FACTORY}.${method}`,
 				method: "POST",
 				params: { run_name: run.value.name },
 			});
@@ -61,12 +62,20 @@ export function useRunActions(detail, model) {
 		URL.revokeObjectURL(url);
 	}
 
+	async function copyText(text) {
+		actionError.value = "";
+		try {
+			await navigator.clipboard.writeText(text);
+		} catch (e) {
+			actionError.value = `Could not copy: ${e.message || e}`;
+		}
+	}
+
 	function copyRunId() {
-		return navigator.clipboard.writeText(run.value.name);
+		return copyText(run.value.name);
 	}
 
 	return {
-		busy,
 		actionError,
 		createdExampleFor,
 		isSystemManager,
@@ -76,5 +85,6 @@ export function useRunActions(detail, model) {
 		createExample,
 		downloadAtif,
 		copyRunId,
+		copyText,
 	};
 }

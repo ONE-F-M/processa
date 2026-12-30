@@ -135,17 +135,3 @@ export function atifFile(model) {
 		.map((record) => JSON.stringify(record))
 		.join("\n");
 }
-
-export function flattenFields(record, prefix = "") {
-	return Object.entries(record).flatMap(([key, value]) => {
-		if (value === undefined || key === "schema_version" || key === "trajectory_id") return [];
-		if (value && typeof value === "object" && !Array.isArray(value))
-			return flattenFields(value, `${prefix}${key}.`);
-		return [
-			{
-				key: `${prefix}${key}`,
-				value: Array.isArray(value) ? value.join(", ") : String(value),
-			},
-		];
-	});
-}

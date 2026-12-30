@@ -1,18 +1,6 @@
 <template>
 	<div class="flex flex-col gap-3.5 p-4">
-		<div
-			v-if="detail.error"
-			role="alert"
-			class="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2.5 text-[13px] text-red-800"
-		>
-			<Icon icon="lucide:circle-x" class="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
-			<span class="min-w-0">
-				<span class="block font-mono text-xs font-semibold">{{ detail.error.code }}</span>
-				<span class="mt-0.5 block break-words leading-[19px]">{{
-					detail.error.message
-				}}</span>
-			</span>
-		</div>
+		<RunErrorAlert v-if="detail.error" :error="detail.error" />
 		<div v-if="detail.thinking">
 			<div class="mb-1.5 text-xs text-gray-500">Thinking, the model's own summary</div>
 			<p
@@ -75,9 +63,9 @@
 </template>
 
 <script setup>
-import { Icon } from "@iconify/vue";
 import { Badge, Button, TabButtons } from "frappe-ui";
 import { computed, ref } from "vue";
+import RunErrorAlert from "@/components/Run/RunErrorAlert/RunErrorAlert.vue";
 import RunFactList from "@/components/Run/RunFactList/RunFactList.vue";
 
 const FORMATS = [{ label: "Preview" }, { label: "Source" }];

@@ -1,10 +1,7 @@
-import { dayjs } from "../dayjs.js";
 import { fmtDuration, fmtInt } from "./formatters.js";
-import { firstLine, fmtK, plural } from "./runDetail.js";
+import { clock, firstLine, fmtK, plural, share } from "./runDetail.js";
 
 const pct = (value) => `${value}%`;
-const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
-const clock = (ms) => (ms === null ? "" : dayjs(ms).format("HH:mm:ss"));
 
 // The step a selection belongs to: s5, t5_0 and a5_0 are step 5, a linked run is its caller's step.
 export function selectedStepNumber(model, selection) {
@@ -47,6 +44,9 @@ export function timelineView(model, { chart, selection, show, cumulative }) {
 	const last = sized.length ? (xOf(model, sized[sized.length - 1].n) * 1000).toFixed(1) : "0";
 	return {
 		isContext,
+		label: isContext
+			? "Run timeline: context size by step"
+			: "Run timeline: tokens per call by step",
 		current,
 		line,
 		area: line ? `${line} L${last},120 L${first},120 Z` : "",
@@ -311,7 +311,7 @@ export function waterfallLegend(model) {
 	return legend;
 }
 
-// How a model call's input splits; only the system prompt and earlier tool output can be told apart today.
+// How a model call's input splits into the system prompt, earlier tool output and the rest.
 export function contextSplit(model, step, systemLength) {
 	const earlier = model.models.filter((s) => s.n < step.n).flatMap((s) => s.tools);
 	const system = Math.min(Math.round(systemLength / 4), step.inp);
@@ -350,8 +350,7 @@ export function contextSplit(model, step, systemLength) {
 
 export function contextView(model, focus, systemLength) {
 	const sized = model.models.filter((s) => s.inp > 0);
-	const current =
-		sized.find((s) => s.n === focus) || sized.find((s) => s.n === model.peak.n) || sized[0];
+	const current = sized.find((s) => s.n === focus) || sized.find((s) => s.n === model.peak.n);
 	if (!current) return null;
 	const cached = share(current.cacheRead, current.inp);
 	return {

@@ -161,10 +161,8 @@ import RunFactList from "@/components/Run/RunFactList/RunFactList.vue";
 import RunProblems from "@/components/Run/RunProblems/RunProblems.vue";
 import RunTranscript from "@/components/Run/RunTranscript/RunTranscript.vue";
 import { atifTrajectory } from "@/utils/runAtif";
-import { plural } from "@/utils/runDetail";
+import { plural, STATUS_THEMES } from "@/utils/runDetail";
 import { transcriptView } from "@/utils/runDetailViews";
-
-const STATUS_THEMES = { Success: "green", Error: "red", Running: "blue", Suspended: "orange" };
 
 const props = defineProps({
 	model: { type: Object, required: true },

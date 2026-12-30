@@ -32,7 +32,7 @@
 				variant="ghost"
 				class="rounded-full"
 				label="Copy step JSON"
-				@click="copyRaw"
+				@click="emit('copy', detail.raw)"
 			>
 				<template #icon>
 					<Icon icon="lucide:copy" class="h-4 w-4" />
@@ -107,7 +107,7 @@ import RunToolCall from "@/components/Run/RunToolCall/RunToolCall.vue";
 const props = defineProps({
 	detail: { type: Object, required: true },
 });
-const emit = defineEmits(["back", "step", "select"]);
+const emit = defineEmits(["back", "step", "select", "copy"]);
 const tab = ref(props.detail.tabs[0]);
 const tabs = computed(() => props.detail.tabs.map((label) => ({ label })));
 
@@ -117,8 +117,4 @@ watch(
 		if (!props.detail.tabs.includes(tab.value)) tab.value = props.detail.tabs[0];
 	},
 );
-
-function copyRaw() {
-	return navigator.clipboard.writeText(props.detail.raw);
-}
 </script>

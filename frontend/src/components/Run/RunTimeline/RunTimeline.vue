@@ -62,7 +62,7 @@
 				</div>
 				<div
 					role="img"
-					:aria-label="chartLabel"
+					:aria-label="view.label"
 					class="relative h-[130px] border-b border-gray-400"
 				>
 					<div
@@ -229,7 +229,7 @@
 <script setup>
 import { Icon } from "@iconify/vue";
 import { Button, Dropdown, Tooltip } from "frappe-ui";
-import { computed, ref } from "vue";
+import { computed, h, ref } from "vue";
 
 const BAR_TONES = {
 	failed: "bg-red-600",
@@ -246,6 +246,10 @@ const SWATCHES = {
 	compaction: "h-3 w-3 rounded-full border border-gray-400 bg-gray-100",
 	turn: "w-2.5 border-t border-dotted border-gray-600",
 };
+const CHARTS = [
+	{ key: "context", label: "Context size" },
+	{ key: "calls", label: "Tokens per call" },
+];
 const SHOWN = [
 	{ key: "user", label: "User and system" },
 	{ key: "agent", label: "Agent" },
@@ -261,27 +265,15 @@ const props = defineProps({
 const emit = defineEmits(["select", "step", "chart", "toggle-show", "toggle-cumulative"]);
 const open = ref(true);
 
-const chartLabel = computed(() =>
-	props.view.isContext
-		? "Run timeline: context size by step"
-		: "Run timeline: tokens per call by step",
-);
-const checked = (on) => (on ? "lucide:check" : null);
+const checked = (on) => (on ? h(Icon, { icon: "lucide:check" }) : null);
 const chooser = computed(() => [
 	{
 		group: "Chart",
-		items: [
-			{
-				label: "Context size",
-				icon: checked(props.chart === "context"),
-				onClick: () => emit("chart", "context"),
-			},
-			{
-				label: "Tokens per call",
-				icon: checked(props.chart === "calls"),
-				onClick: () => emit("chart", "calls"),
-			},
-		],
+		items: CHARTS.map(({ key, label }) => ({
+			label,
+			icon: checked(props.chart === key),
+			onClick: () => emit("chart", key),
+		})),
 	},
 	{
 		group: "Steps shown",

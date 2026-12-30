@@ -1,11 +1,8 @@
 import { dayjs } from "../dayjs.js";
 import { fmtCurrency, fmtDuration, fmtInt } from "./formatters.js";
 import { atifAction, atifStep } from "./runAtif.js";
-import { firstLine, fmtK, NOT_RECORDED, plural } from "./runDetail.js";
+import { clock, firstLine, fmtK, NOT_RECORDED, plural, share } from "./runDetail.js";
 import { contextSplit } from "./runDetailViews.js";
-
-const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
-const clock = (ms) => (ms === null ? "" : dayjs(ms).format("HH:mm:ss"));
 
 const fact = (label, value, mono = false, tone = "") => ({ label, value, mono, tone });
 const known = (value, format = String) => (value || value === 0 ? format(value) : NOT_RECORDED);
