@@ -37,7 +37,7 @@ class TestScriptStepOutput(FrappeTestCase):
 				"api_method": "fixture_total_script",
 				"script": "total = 1 + 1",
 			}
-		).insert(ignore_permissions=True)  # test fixture, no role under test
+		).insert()
 
 	def ask(self, step: str, model: str | None = None):
 		"""The reply for a request naming step, and the delegate_step calls it made."""
@@ -139,7 +139,7 @@ class TestClassifierEdit(FrappeTestCase):
 					"script_type": "API",
 					"script": CLASSIFIER,
 				}
-			).insert(ignore_permissions=True)  # test fixture, no role under test
+			).insert()
 		patch_module.execute()
 		once = frappe.db.get_value("Server Script", patch_module.CLASSIFY, "script")
 		patch_module.execute()
