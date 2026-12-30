@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 
 from processa.utils.session import as_user
+from processa.utils.templates import render_template
 
 
 # ============================================
@@ -202,6 +203,8 @@ def preview_notification(process_model: str, element_type: str, doctype: str, se
 
 	try:
 		cfg = _json.loads(settings or "{}")
+		# The templates come from the request, so lookups are checked against the caller.
+		frappe.flags.template_preview = True
 		if element_type == "userTask":
 			return _render_task_preview(doc, doctype, cfg)
 		return _render_email_preview(doc, doctype, cfg)
@@ -210,6 +213,8 @@ def preview_notification(process_model: str, element_type: str, doctype: str, se
 		frappe.clear_messages()
 		# frappe.render_template wraps the Jinja error in HTML with the traceback; show the Jinja error alone
 		return {"error": str(e.__context__ or e)}
+	finally:
+		frappe.flags.template_preview = False
 
 
 def _render_email_preview(doc, doctype: str, cfg: dict) -> dict:
@@ -223,10 +228,10 @@ def _render_email_preview(doc, doctype: str, cfg: dict) -> dict:
 		context_doctype=doctype,
 		context_docname=doc.get("name"),
 	)
-	jinja_ctx = {"doc": doc, "instance": instance, "frappe": frappe}
+	jinja_ctx = {"doc": doc, "instance": instance, "task_data": frappe._dict(), "recipient_user": frappe.session.user}
 
 	def render(text):
-		return frappe.render_template(text, jinja_ctx) if text else ""
+		return render_template(text, jinja_ctx)
 
 	if sends_notice(cfg):
 		ctx = build_notice_context(
@@ -246,6 +251,8 @@ def _render_email_preview(doc, doctype: str, cfg: dict) -> dict:
 			ctx["preview_state"] = _preview_state(doc)
 		return _layout_preview(ctx, doc, cfg.get("emailAccount"))
 
+	# A step with no record type still has wording that reads doc.doctype and doc.name
+	jinja_ctx["doc"] = doc or frappe._dict(doctype=_("Document"), name=_("Preview"))
 	subject = render(cfg.get("emailSubject", "")) or _("Notification from {0}").format(instance.name)
 	body = render(decode_html_attr(cfg.get("emailBody", "")))
 	return _framed_preview(subject, body, doc, cfg.get("emailAccount"))
@@ -272,7 +279,7 @@ def _render_task_preview(doc, doctype: str, cfg: dict) -> dict:
 		ctx = build_layout_context(instance, frappe.session.user, task_name, "", "", cfg, preview=True)
 		return _layout_preview(ctx, doc, cfg.get("notifyAssigneeAccount"))
 
-	jinja_ctx = {"doc": doc, "instance": instance, "frappe": frappe}
+	jinja_ctx = {"doc": doc, "instance": instance}
 	subject, body = resolve_subject_body(cfg, jinja_ctx, task_name, instance)
 	open_link = build_open_link(instance)
 	names = [a.get("action") for a in _json.loads(cfg.get("taskActions") or "[]") if a.get("action")]

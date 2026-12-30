@@ -13,12 +13,14 @@ const {
 	disabling,
 	editorRef,
 	exportCurrentDiagram,
+	importing,
 	isActiveModel,
 	isBaInstance,
 	isExecutable,
 	isMobile,
 	isProductionInstance,
 	lastEditTooltip,
+	mapBusy,
 	openReview,
 	reassignMode,
 	showActionsMenu,
@@ -93,7 +95,11 @@ const {
 					title="Import / Export"
 					@click="showFileMenu = !showFileMenu"
 				>
-					<Icon icon="lucide:arrow-down-up" class="w-4 h-4" />
+					<Icon
+						:icon="importing ? 'lucide:loader-2' : 'lucide:arrow-down-up'"
+						class="w-4 h-4"
+						:class="{ 'animate-spin': importing }"
+					/>
 				</button>
 				<div
 					v-if="showFileMenu"
@@ -102,6 +108,8 @@ const {
 				>
 					<button
 						class="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+						:disabled="mapBusy"
+						:class="{ 'opacity-40 cursor-not-allowed': mapBusy }"
 						@click="
 							triggerImport();
 							showFileMenu = false;
@@ -158,10 +166,10 @@ const {
 					<button
 						v-if="!isActiveModel"
 						class="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-						:disabled="!activeDiagramName || deploying || !!activeVersionName"
+						:disabled="!activeDiagramName || mapBusy || !!activeVersionName"
 						:class="{
 							'opacity-40 cursor-not-allowed':
-								!activeDiagramName || deploying || !!activeVersionName,
+								!activeDiagramName || mapBusy || !!activeVersionName,
 						}"
 						@click="
 							deployModel();
@@ -179,9 +187,9 @@ const {
 					<button
 						v-if="isActiveModel"
 						class="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
-						:disabled="!activeDiagramName || disabling"
+						:disabled="!activeDiagramName || mapBusy"
 						:class="{
-							'opacity-40 cursor-not-allowed': !activeDiagramName || disabling,
+							'opacity-40 cursor-not-allowed': !activeDiagramName || mapBusy,
 						}"
 						@click="
 							disableModel();
@@ -258,7 +266,11 @@ const {
 				title="More actions"
 				@click="showMobileMoreMenu = !showMobileMoreMenu"
 			>
-				<Icon icon="lucide:more-vertical" class="w-4 h-4" />
+				<Icon
+					:icon="importing ? 'lucide:loader-2' : 'lucide:more-vertical'"
+					class="w-4 h-4"
+					:class="{ 'animate-spin': importing }"
+				/>
 			</button>
 			<div
 				v-if="showMobileMoreMenu"
@@ -268,8 +280,8 @@ const {
 				<button
 					v-if="isActiveModel"
 					class="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
-					:disabled="!activeDiagramName || disabling"
-					:class="{ 'opacity-40 cursor-not-allowed': !activeDiagramName || disabling }"
+					:disabled="!activeDiagramName || mapBusy"
+					:class="{ 'opacity-40 cursor-not-allowed': !activeDiagramName || mapBusy }"
 					@click="
 						disableModel();
 						showMobileMoreMenu = false;
@@ -284,10 +296,10 @@ const {
 				<button
 					v-else
 					class="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-					:disabled="!activeDiagramName || deploying || !!activeVersionName"
+					:disabled="!activeDiagramName || mapBusy || !!activeVersionName"
 					:class="{
 						'opacity-40 cursor-not-allowed':
-							!activeDiagramName || deploying || !!activeVersionName,
+							!activeDiagramName || mapBusy || !!activeVersionName,
 					}"
 					@click="
 						deployModel();
@@ -375,6 +387,8 @@ const {
 				<div class="border-t border-gray-100 my-1"></div>
 				<button
 					class="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+					:disabled="mapBusy"
+					:class="{ 'opacity-40 cursor-not-allowed': mapBusy }"
 					@click="
 						triggerImport();
 						showMobileMoreMenu = false;

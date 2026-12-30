@@ -1,10 +1,12 @@
 # Copyright (c) 2026, kartiksharma9319@gmail.com and contributors
 # For license information, please see license.txt
 
+from contextlib import contextmanager
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, cstr
 import re
 import xml.etree.ElementTree as ET
 
@@ -38,6 +40,57 @@ def new_process_id(process_name: str) -> str:
 	if stem[0].isdigit():
 		stem = "p_" + stem
 	return f"{stem}_{frappe.generate_hash(length=8)}"
+
+
+def has_permission(doc, ptype: str, user: str = None, debug: bool = False) -> bool | None:
+	"""Limit a Process Owner who is not System Manager to writing the maps of their own processes."""
+	if ptype not in ("write", "create", "delete"):
+		return None
+	# On an agent run the person asking is judged, not the agent's account.
+	user = frappe.flags.get("requesting_user") or user or frappe.session.user
+	roles = frappe.get_roles(user)
+	if user == "Administrator" or "System Manager" in roles or "Process Owner" not in roles:
+		return None
+	return None if owns_map(doc, user) else False
+
+
+def owns_map(doc, user: str) -> bool:
+	"""True when the map's process is the user's, both as stored and as about to be saved."""
+	stored = None
+	if not doc.is_new():
+		stored = frappe.db.get_value("BPMN Process Model", doc.name, ["process_name", "owner"], as_dict=True)
+	processes = {row.process_name for row in (stored, doc) if row and row.process_name}
+	if processes:
+		return all(frappe.db.get_value("Process", p, "process_owner") == user for p in processes)
+	return not stored or stored.owner == user
+
+
+_DEPLOY_FIELDS = (
+	"serialized_spec",
+	"subprocess_specs",
+	"is_active",
+	"version",
+	"deployed_at",
+	"deployed_by",
+)
+
+
+@contextmanager
+def deploy_write():
+	"""Allow the saves inside to change the fields only a deployment may set."""
+	previous = frappe.flags.deploying_process_model
+	frappe.flags.deploying_process_model = True
+	try:
+		yield
+	finally:
+		frappe.flags.deploying_process_model = previous
+
+
+def _start_event_rows(doc) -> list:
+	"""The start_events rows of a model as comparable values."""
+	table = frappe.get_meta("BPMN Process Model").get_field("start_events").options
+	fields = [f.fieldname for f in frappe.get_meta(table).fields]
+	return [tuple(cstr(row.get(f)) for f in fields) for row in doc.get("start_events") or []]
 
 
 class BPMNProcessModel(Document):
@@ -125,12 +178,36 @@ class BPMNProcessModel(Document):
 
 	def validate(self):
 		self.validate_is_editable()
+		self.guard_deploy_fields()
 		self.sync_process_id_with_xml()
 		self.enforce_single_active()
 		self.validate_script_task_security()
 		self.validate_response_schemas()
 		self.warn_unsupported_temperature()
 		self.bump_diagram_revision()
+
+	def guard_deploy_fields(self):
+		"""Let only Deploy, Disable and Activate change what a map runs; form, REST and import writes cannot."""
+		from_client = getattr(frappe.local, "request", None) or frappe.flags.in_import
+		if not from_client or frappe.flags.deploying_process_model:
+			return
+		if self.is_new():
+			for field in _DEPLOY_FIELDS:
+				self.set(field, None)
+			self.is_active = self.version = 0
+			self.set("start_events", [])
+			return
+		changed = [field for field in _DEPLOY_FIELDS if self.has_value_changed(field)]
+		before = self.get_doc_before_save()
+		if before and _start_event_rows(before) != _start_event_rows(self):
+			changed.append("start_events")
+		if changed:
+			frappe.throw(
+				_("{0} can only be changed by deploying, disabling or activating the map.").format(
+					", ".join(_(self.meta.get_label(field)) for field in changed)
+				),
+				frappe.PermissionError,
+			)
 
 	def bump_diagram_revision(self):
 		"""Advance ``diagram_revision`` whenever the diagram XML of a saved model changes.

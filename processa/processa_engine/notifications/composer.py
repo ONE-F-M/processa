@@ -12,6 +12,8 @@ import re
 import frappe
 from frappe import _
 
+from processa.utils.templates import render_template
+
 EMAIL_LOGO = "https://one-fm.com/files/ONEFM_Identity.png"
 
 
@@ -124,7 +126,6 @@ def _jinja_context(doc, instance) -> dict:
 	return {
 		"doc": doc,
 		"instance": instance,
-		"frappe": frappe,
 	}
 
 
@@ -133,7 +134,7 @@ def _render_template(text: str, ctx: dict) -> str:
 	if not text:
 		return ""
 	try:
-		return frappe.render_template(text, ctx)
+		return render_template(text, ctx)
 	except Exception:
 		return text  # Return raw on template error
 
@@ -274,6 +275,7 @@ def send_email(
 	reference_name: str = "",
 	cc: str | None = None,
 	bcc: list[str] | None = None,
+	attachments: list | None = None,
 ) -> None:
 	"""Send the email wrapped in bpmn_email.html, with the AMP part when given.
 
@@ -313,6 +315,7 @@ def send_email(
 			args={"header": subject, "message": html_body, "logo": EMAIL_LOGO},
 			reference_doctype=reference_doctype,
 			reference_name=reference_name,
+			attachments=attachments,
 			delayed=True,
 		)
 	finally:

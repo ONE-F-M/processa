@@ -8,6 +8,7 @@ from frappe import _
 from frappe.permissions import AUTOMATIC_ROLES
 from frappe.utils import now
 
+from processa.api.server_scripts import can_edit_scripts
 from processa.utils.session import as_user
 
 # Export key, DocType. Tools before skills before configurations: each links to the one before it.
@@ -279,6 +280,15 @@ def import_bpmn_config(config_json: str, model_name: str | None = None) -> dict:
 			continue
 
 		if not frappe.db.exists("Server Script", name):
+			if not can_edit_scripts():
+				failed.append(
+					{
+						"name": name,
+						"type": "Server Script",
+						"error": _("Only a Script Manager or System Manager can import a new script."),
+					}
+				)
+				continue
 			# Missing → create immediately
 			doc = frappe.new_doc("Server Script")
 			doc.__newname = name
@@ -534,7 +544,7 @@ def confirm_overwrite_scripts(overwrites: str) -> dict:
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Authentication required"))
 
-	if not frappe.has_permission("Server Script", "write") and "System Manager" not in frappe.get_roles():
+	if not can_edit_scripts():
 		frappe.throw(
 			_("You need the Script Manager or System Manager role to overwrite Server Scripts."),
 			frappe.PermissionError,

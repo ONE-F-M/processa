@@ -1,4 +1,4 @@
-import { provide, ref } from "vue";
+import { computed, provide, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useNotificationDialog } from "@/composables/useNotificationDialog";
 import { useWindowSize } from "@/composables/useWindowSize";
@@ -45,6 +45,8 @@ export function createProcessContext(props) {
 	const deploying = ref(false);
 
 	const disabling = ref(false);
+
+	const mapBusy = computed(() => importing.value || deploying.value || disabling.value);
 
 	const showDisableDialog = ref(false);
 
@@ -316,6 +318,7 @@ export function createProcessContext(props) {
 		showMobileMoreMenu,
 		deploying,
 		disabling,
+		mapBusy,
 		showDisableDialog,
 		disableRunningCount,
 		cancelRunning,

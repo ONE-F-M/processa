@@ -379,6 +379,9 @@ def agent_event_stream(
 			# empty reply is a thing that happens (a failed AI task leaves the
 			# output variable blank), so it is reported, not raised.
 			extensions = list(extension_events(result))
+			from processa.api.server_scripts import remember_proposals
+
+			remember_proposals(extensions)
 			tool_calls = _tool_calls_from_result(result)
 			if not text and not extensions and not tool_calls:
 				text = _(

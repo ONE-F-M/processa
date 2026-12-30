@@ -42,5 +42,6 @@
 	margin-right: auto;
 }
 .dc-save-status.st-placement {
-	color: var(--md-primary);
+	color: var(--md-error);
+	font-weight: 500;
 }

@@ -167,7 +167,7 @@ Set `Credential Source = From a settings DocType` instead when several connector
 
 ## Outbound-request safety
 
-The HTTP executor refuses non-`http(s)` schemes, and refuses hosts resolving to loopback / link-local / private / reserved addresses unless the connector ticks **Allow Internal Hosts**; otherwise a connector could be used to send requests into the server's own network. Responses above 2 MB are rejected rather than written into task data. HTTP 429, 500, 502, 503 and 504 are retried with backoff via `processa_connectors/retry.call_with_retry`.
+The HTTP executor refuses non-`http(s)` schemes, and refuses hosts resolving to loopback / link-local / private / reserved addresses unless the connector ticks **Allow Internal Hosts**; otherwise a connector could be used to send requests into the server's own network. Responses above 2 MB are rejected rather than written into task data, unless the operation sets **Max Reply Size (MB)** (`maxResponseMb` in a manifest). HTTP 429, 500, 502, 503 and 504 are retried with backoff via `processa_connectors/retry.call_with_retry`, unless the operation ticks **Send Once** (`sendOnce`), for calls that must not be repeated.
 
 ## Expression gotcha
 

@@ -38,6 +38,7 @@
   "column_break_sandbox_jobs",
   "sandbox_job_max_parallel",
   "sandbox_job_processa_url",
+  "testing_report_recipients",
   "sandbox_reported_apps",
   "sandbox_reported_apps_at",
   "section_break_google_chat",
@@ -827,6 +828,12 @@
    "description": "The https address the container calls. Blank uses this site's own address."
   },
   {
+   "description": "Email addresses that get last week's Testing Agent counts on Monday. Empty sends nothing.",
+   "fieldname": "testing_report_recipients",
+   "fieldtype": "Data",
+   "label": "Testing Report Recipients"
+  },
+  {
    "fieldname": "sandbox_reported_apps",
    "fieldtype": "Long Text",
    "label": "Apps the sandbox reported",
@@ -842,7 +849,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-19 12:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "s.shariff@one-fm.com",
  "module": "Processa Engine",
  "name": "Processa Settings",
