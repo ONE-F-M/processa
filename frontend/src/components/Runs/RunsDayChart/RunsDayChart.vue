@@ -17,7 +17,7 @@
 		<div class="mt-3 grid grid-cols-[2rem_minmax(0,1fr)]">
 			<div class="relative h-[120px] text-[11px] text-gray-500">
 				<span class="absolute right-2 top-0 -translate-y-1/2">{{ chart.max }}</span>
-				<span class="absolute right-2 top-1/2 -translate-y-1/2">{{ chart.max / 2 }}</span>
+				<span class="absolute right-2 top-1/2 -translate-y-1/2">{{ chart.mid }}</span>
 				<span class="absolute bottom-0 right-2 translate-y-1/2">0</span>
 			</div>
 			<div class="relative h-[120px] border-b border-gray-400">
@@ -37,15 +37,15 @@
 					>
 						<span
 							class="block bg-red-600 group-hover:opacity-75"
-							:style="{ height: share(bar.error) }"
+							:style="{ height: bar.heights.error }"
 						></span>
 						<span
 							class="block bg-amber-400 group-hover:opacity-75"
-							:style="{ height: share(bar.other) }"
+							:style="{ height: bar.heights.other }"
 						></span>
 						<span
 							class="block bg-blue-600 group-hover:opacity-75"
-							:style="{ height: share(bar.success) }"
+							:style="{ height: bar.heights.success }"
 						></span>
 					</button>
 				</div>
@@ -102,10 +102,6 @@ const hoverLabel = computed(() => {
 	if (bar) return bar.text;
 	return props.windowLabel ? `${chart.value.range}, ${props.windowLabel}` : chart.value.range;
 });
-
-function share(count) {
-	return `${(count / chart.value.max) * 100}%`;
-}
 
 watch(chart, () => {
 	hovered.value = null;

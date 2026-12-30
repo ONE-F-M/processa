@@ -297,7 +297,7 @@ def percentile(values: list, share: float) -> int:
 def _runs_conditions(Run, Inst, Step, Call, *, agent_configuration=None, status=None, origin="production",
                      user=None, model=None, instance=None, from_date=None, to_date=None,
                      errors_only=0, search=None) -> list:
-	"""The where clauses the list, the tiles and the filter options share.
+	"""The where clauses the list and the runs per day share.
 	Top-level runs only: a run a tool started shows under its parent."""
 	conditions = [Run.parent_run.isnull() | (Run.parent_run == ""), origin_condition(Run, origin)]
 	if agent_configuration:
@@ -421,12 +421,16 @@ def list_runs(
 def _runs_per_day(Run, Inst, conditions: list) -> list:
 	"""One row per day that has matching runs: how many ended Success, Error, or are still open."""
 	day = fn.Date(Run.started_at)
-	rows = apply_conditions(
-		frappe.qb.from_(Run).left_join(Inst).on(Run.instance == Inst.name), conditions
-	).select(day.as_("day"), Run.status, fn.Count("*").as_("runs")).groupby(day, Run.status).run(as_dict=True)
+	rows = (
+		apply_conditions(frappe.qb.from_(Run).left_join(Inst).on(Run.instance == Inst.name), conditions)
+		.select(day.as_("day"), Run.status, fn.Count("*").as_("runs"))
+		.groupby(day, Run.status)
+		.run(as_dict=True)
+	)
 	by_day: dict = {}
 	for row in rows:
-		counts = by_day.setdefault(cstr(row.day), {"day": cstr(row.day), "success": 0, "error": 0, "other": 0})
+		key = cstr(row.day)
+		counts = by_day.setdefault(key, {"day": key, "success": 0, "error": 0, "other": 0})
 		counts[{"Success": "success", "Error": "error"}.get(row.status, "other")] += cint(row.runs)
 	return [by_day[key] for key in sorted(by_day)]
 

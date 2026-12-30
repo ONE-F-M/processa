@@ -26,7 +26,7 @@
 				<RunsTrouble :trouble="row.trouble" :show-none="false" />
 			</div>
 			<dl class="mt-2.5 grid grid-cols-4 gap-2 text-xs text-gray-500">
-				<div v-for="figure in figures(row)" :key="figure.label">
+				<div v-for="figure in row.figures" :key="figure.label">
 					<dt>{{ figure.label }}</dt>
 					<dd
 						class="text-sm tabular-nums"
@@ -47,13 +47,4 @@ import RunsTrouble from "@/components/Runs/RunsTrouble/RunsTrouble.vue";
 defineProps({
 	rows: { type: Array, required: true },
 });
-
-function figures(row) {
-	return [
-		{ label: "Steps", value: row.steps },
-		{ label: "Tokens", value: row.tokens },
-		{ label: "Cost", value: row.cost || "n/a", muted: !row.cost },
-		{ label: "Time", value: row.duration },
-	];
-}
 </script>

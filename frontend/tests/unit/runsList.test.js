@@ -60,6 +60,12 @@ describe("toRunRow", () => {
 	it("leaves cost empty when none was recorded, never zero", () => {
 		expect(toRunRow({ ...RUN, estimated_cost: null, tree_estimated_cost: 0 }).cost).toBe("");
 		expect(toRunRow({ ...RUN, estimated_cost: 0, tree_estimated_cost: 0 }).cost).toBe("$0.00");
+		const figures = toRunRow({ ...RUN, estimated_cost: null }).figures;
+		expect(figures.find((f) => f.label === "Cost")).toEqual({
+			label: "Cost",
+			value: "n/a",
+			muted: true,
+		});
 	});
 
 	it("shows the whole tree and keeps the run's own figures for the hover", () => {
@@ -100,6 +106,8 @@ describe("buildDayBars", () => {
 		const chart = buildDayBars(DAYS, "2026-07-08", "2026-10-05");
 		expect(chart.bars).toHaveLength(90);
 		expect(chart.max).toBe(200);
+		expect(chart.mid).toBe(100);
+		expect(chart.bars[77].heights).toEqual({ error: "1.5%", other: "0%", success: "90.5%" });
 		expect(chart.range).toBe("8 Jul to 5 Oct 2026");
 		expect(chart.ticks.map((t) => t.label)).toEqual([
 			"8 Jul",

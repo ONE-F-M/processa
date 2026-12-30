@@ -1,7 +1,7 @@
 import { dayjs } from "../dayjs.js";
 import { fmtCompact, fmtCurrency, fmtDuration, fmtInt } from "./formatters.js";
 
-const DAY = "YYYY-MM-DD";
+export const DAY = "YYYY-MM-DD";
 const STATUS_THEMES = { Success: "green", Error: "red", Running: "blue", Suspended: "orange" };
 const GOALS = { Achieved: "Achieved", "Not Achieved": "Not achieved" };
 
@@ -18,6 +18,9 @@ export function runTrouble(run) {
 
 export function toRunRow(run) {
 	const hasChildren = run.child_runs > 0;
+	const cost = (run.estimated_cost ?? null) === null ? "" : fmtCurrency(run.tree_estimated_cost);
+	const tokens = fmtCompact(run.tree_total_tokens).replace("K", "k");
+	const duration = run.duration_ms ? fmtDuration(run.duration_ms) : "";
 	return {
 		name: run.name,
 		title: run.bpmn_label || "",
@@ -32,11 +35,17 @@ export function toRunRow(run) {
 		goal: GOALS[run.goal_completion] || "Unknown",
 		steps: fmtInt(run.steps),
 		childRuns: hasChildren ? `+${plural(run.child_runs, "run")}` : "",
-		tokens: fmtCompact(run.tree_total_tokens).replace("K", "k"),
+		tokens,
 		ownTokens: hasChildren ? `This run alone: ${fmtInt(run.total_tokens)}` : "",
-		cost: run.estimated_cost == null ? "" : fmtCurrency(run.tree_estimated_cost),
+		cost,
 		ownCost: hasChildren ? `This run alone: ${fmtCurrency(run.estimated_cost)}` : "",
-		duration: run.duration_ms ? fmtDuration(run.duration_ms) : "",
+		duration,
+		figures: [
+			{ label: "Steps", value: fmtInt(run.steps) },
+			{ label: "Tokens", value: tokens },
+			{ label: "Cost", value: cost || "n/a", muted: !cost },
+			{ label: "Time", value: duration },
+		],
 		agentTime: run.agent_latency_ms ? `Agent time: ${fmtDuration(run.agent_latency_ms)}` : "",
 	};
 }
@@ -75,10 +84,19 @@ export function buildDayBars(days, from, to) {
 		};
 	});
 	const max = niceMax(Math.max(...bars.map((b) => b.success + b.error + b.other)));
+	const share = (value) => `${(value / max) * 100}%`;
+	for (const bar of bars) {
+		bar.heights = {
+			error: share(bar.error),
+			other: share(bar.other),
+			success: share(bar.success),
+		};
+	}
 	const step = tickEvery(count);
 	return {
 		bars,
 		max,
+		mid: max / 2,
 		ticks: bars
 			.map((bar, index) => ({
 				key: bar.key,

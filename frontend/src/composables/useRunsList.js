@@ -2,11 +2,10 @@ import { frappeRequest } from "frappe-ui";
 import { computed, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dayjs } from "@/dayjs";
-import { toRunRow } from "@/utils/runsList";
+import { DAY, toRunRow } from "@/utils/runsList";
 
 const API = "/api/method/processa.api.insights.";
 const PAGE_LENGTH = 25;
-const DAY = "YYYY-MM-DD";
 const DEFAULTS = { origin: "production", sort: "newest" };
 
 // The Runs list: filters kept in the page link, one page of runs, and the runs per day for the same filters.
@@ -104,9 +103,9 @@ export function useRunsList() {
 			});
 			runs.value = result.runs || [];
 			total.value = result.total || 0;
-			errors.value = result.errors || 0;
-			days.value = result.days || [];
-			if (!runs.value.length && total.value && page.value > 1) return goToPage(1);
+			errors.value = result.errors;
+			days.value = result.days;
+			if (!runs.value.length && total.value && page.value > 1) return await goToPage(1);
 		} catch (e) {
 			error.value = e.message || String(e);
 		} finally {

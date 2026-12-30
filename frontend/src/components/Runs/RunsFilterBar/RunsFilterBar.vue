@@ -44,7 +44,6 @@
 				v-if="filters.instance"
 				variant="outline"
 				class="shrink-0 rounded-full"
-				:aria-label="`Clear instance ${filters.instance}`"
 				@click="emit('change', 'instance', '')"
 			>
 				<span class="text-gray-500">Instance:</span>
