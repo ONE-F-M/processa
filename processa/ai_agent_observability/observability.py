@@ -49,6 +49,25 @@ _STEP_METRIC_KEYS = (
 # without a single generated script turning every list query into a table scan.
 _MAX_INLINE_CHARS = 20 * 1024
 
+_ATIF_STOP_REASONS = {
+	"end_turn": "completed",
+	"stop_sequence": "completed",
+	"stop": "completed",
+	"tool_use": "tools",
+	"tool_calls": "tools",
+	"function_call": "tools",
+	"max_tokens": "max_tokens",
+	"length": "max_tokens",
+	"refusal": "refused",
+	"content_filter": "refused",
+	"safety": "refused",
+	"recitation": "refused",
+	"prohibited_content": "refused",
+	"spii": "refused",
+	"blocklist": "refused",
+	"model_context_window_exceeded": "context_limit",
+}
+
 # Artifacts stashed by the tool that produced them, drained when the call's row
 # is written. A list per tool: one turn can call the same tool twice, and the
 # second artifact must not overwrite the first.
@@ -453,6 +472,9 @@ def record_ai_step(
 	step_kind: str | None = None,
 	effort: str | None = None,
 	response_id: str | None = None,
+	stop_reason: str | None = None,
+	thinking: str | None = None,
+	thinking_tokens: int | None = None,
 ) -> Optional["frappe.Document"]:
 	"""Record a single AI Agent Step linked to *run*.
 
@@ -490,6 +512,11 @@ def record_ai_step(
 	if model_latency_ms is None:
 		model_latency_ms = 0 if tool_calls else latency_ms
 	step_kind = step_kind or classify_step(role, content, tool_calls)
+	provider_stop = (stop_reason or "").lower()
+	atif_stop = (
+		"tools" if provider_stop and tool_calls else _ATIF_STOP_REASONS.get(provider_stop, provider_stop)
+	)
+	thinking_text, thinking_file = _fit_artifact(run, "thinking", thinking or "")
 
 	# Cost split by billing rate: uncached input / cache read / cache write /
 	# output. Charging the whole prompt at the input rate (pre-WI-001643)
@@ -524,6 +551,11 @@ def record_ai_step(
 		"step_kind": step_kind,
 		"effort": _step_effort(run, role, effort),
 		"response_id": response_id or None,
+		"stop_reason": atif_stop or None,
+		"provider_stop_reason": stop_reason or None,
+		"thinking": thinking_text or None,
+		"thinking_file": thinking_file,
+		"thinking_tokens": str(thinking_tokens) if thinking_tokens else None,
 		"error_code": error_code or None,
 		"error_message": error_message or None,
 	})
@@ -1166,6 +1198,9 @@ def record_selector_turns(
 			started_at=turn.get("started_at") or None,
 			ended_at=turn.get("ended_at") or None,
 			response_id=turn.get("response_id") or None,
+			stop_reason=turn.get("stop_reason") or None,
+			thinking=turn.get("thinking") or None,
+			thinking_tokens=turn.get("thinking_tokens"),
 		)
 		next_index += 1
 		if step is not None:

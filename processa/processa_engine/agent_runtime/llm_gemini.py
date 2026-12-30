@@ -16,10 +16,15 @@ def _usage_tokens(response) -> tuple:
 	usage = getattr(response, "usage_metadata", None)
 	return (
 		getattr(usage, "prompt_token_count", 0) or 0,
-		getattr(usage, "candidates_token_count", 0) or 0,
+		(getattr(usage, "candidates_token_count", 0) or 0) + (_thinking_tokens(response) or 0),
 		getattr(usage, "cached_content_token_count", 0) or 0,
 		0,
 	)
+
+
+def _thinking_tokens(response) -> int | None:
+	"""Thought tokens the provider reported; None when it reported none."""
+	return getattr(getattr(response, "usage_metadata", None), "thoughts_token_count", 0) or None
 
 
 _JSON_TYPE_TO_GEMINI = {
@@ -180,6 +185,8 @@ class GeminiAdapter(BaseLLMAdapter):
 			cache_read_tokens=cache_read,
 			cache_write_tokens=cache_write,
 			response_id=getattr(response, "response_id", None) or "",
+			stop_reason=getattr(getattr(candidate, "finish_reason", None), "name", None) or "",
+			thinking_tokens=_thinking_tokens(response),
 		)
 
 

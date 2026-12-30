@@ -69,6 +69,9 @@ _TURN_RECORD_FIELDS = {
 	"started_at",
 	"ended_at",
 	"response_id",
+	"stop_reason",
+	"thinking",
+	"thinking_tokens",
 }
 
 _EDIT_TOOLS = frozenset({"edit_file", "write_file", "apply_edits", "delete_file"})
@@ -318,6 +321,11 @@ async def _step_with_retries(
 			attempt += 1
 
 
+def _thinking_text(blocks: list) -> str:
+	"""The readable thinking of one model call; redacted blocks carry no text."""
+	return "\n\n".join(b["thinking"] for b in blocks if b.get("type") == "thinking" and b.get("thinking"))
+
+
 def _fire_tool_event(on_tool_event, phase, tool_name):
 	"""Invoke the caller's tool-event callback, never letting it break the turn."""
 	if on_tool_event is None:
@@ -420,6 +428,9 @@ async def _run_turns(
 					started_at=_turn_started_at,
 					ended_at=_now_iso(),
 					response_id=step.response_id,
+					stop_reason=step.stop_reason,
+					thinking=_thinking_text(step.thinking),
+					thinking_tokens=step.thinking_tokens,
 				)
 			)
 			if force_pending:
@@ -464,6 +475,9 @@ async def _run_turns(
 			turn_no=turns_used,
 			started_at=_turn_started_at,
 			response_id=step.response_id,
+			stop_reason=step.stop_reason,
+			thinking=_thinking_text(step.thinking),
+			thinking_tokens=step.thinking_tokens,
 		)
 		frappe.flags[SUB_CALL_TURN_FLAG] = turns_used
 		results = []
