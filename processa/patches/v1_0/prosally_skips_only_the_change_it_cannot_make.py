@@ -95,8 +95,10 @@ EDITS = (
 
 def execute():
 	for script, edits, marker in EDITS:
-		apply_edits("Server Script", script, "script", edits, marker)
-	_plain_reasons()
+		if frappe.db.exists("Server Script", script):
+			apply_edits("Server Script", script, "script", edits, marker)
+	if frappe.db.exists("Server Script", "ProsAlly: Lib IR"):
+		_plain_reasons()
 
 
 def _plain_reasons() -> None:
