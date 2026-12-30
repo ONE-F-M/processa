@@ -6,8 +6,8 @@ on:
     branches: [version-15]
     types: [closed, labeled]
 
-# The job only opens an SSH session, so the token needs no access.
-permissions: {}
+permissions:
+  id-token: write
 
 concurrency:
   group: deploy-production
@@ -21,23 +21,35 @@ jobs:
       (github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
        contains(github.event.pull_request.labels.*.name, 'deploy-hotfix'))
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 160
+    # Google accepts this sign-in only from the production environment.
+    environment: production
+    env:
+      SERVER: production-vm
+      APP: processa
+
     steps:
-      - name: Deploy version-15 to Production
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+      - name: Sign in to Google
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          host: ${{ secrets.PRODUCTION_HOST }}
-          username: ${{ secrets.PRODUCTION_USERNAME }}
-          key: ${{ secrets.PRODUCTION_KEY }}
-          port: 22
-          command_timeout: 60m
-          script_stop: true
-          script: |
-            set -e
-            BENCH=/home/frappe/frappe-bench
-            APP_DIR="$BENCH/apps/processa"
-            [ -d "$APP_DIR" ] || APP_DIR="$BENCH/apps/one_bpmn"
-            # The deploy steps live in the repo, fetched from the branch being deployed.
-            git -C "$APP_DIR" fetch upstream version-15
-            git -C "$APP_DIR" show FETCH_HEAD:scripts/deploy.sh > "$BENCH/config/deploy.sh"
-            bash "$BENCH/config/deploy.sh" "$BENCH" version-15
+          workload_identity_provider: projects/47999662225/locations/global/workloadIdentityPools/github-production/providers/one-fm
+          service_account: deploy-production@inbound-theory-254808.iam.gserviceaccount.com
+
+      - name: Deploy
+        env:
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+        run: |
+          set -o pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
+          echo "$SERVER ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILYVXOFplFsxMWLpAivu+sRMunSrGjgLWgXu3Im7ZVgr" > "$RUNNER_TEMP/known_hosts"
+          # The server accepts only the name of an app and starts its own deploy script.
+          ssh -i "$RUNNER_TEMP/deploy_key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            -o ProxyCommand="gcloud compute start-iap-tunnel $SERVER 22 --listen-on-stdin --project=inbound-theory-254808 --zone=europe-west2-c --verbosity=warning" \
+            "deploy@$SERVER" "$APP" | tee "$RUNNER_TEMP/deploy.log"
+
+      - name: Delete the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key"
