@@ -10,6 +10,7 @@ import frappe
 from frappe import _
 
 from processa.processa_engine.notifications.token import generate_action_token
+from processa.processa_engine.runtime.common import instance_spec
 
 
 def build_email_actions(
@@ -171,7 +172,7 @@ def _get_instance_context(instance_name: str):
 	return frappe.db.get_value(
 		"BPMN Process Instance",
 		instance_name,
-		["context_doctype", "context_docname", "serialized_spec", "workflow_state"],
+		["context_doctype", "context_docname", "compiled_spec", "serialized_spec", "workflow_state"],
 		as_dict=True,
 	)
 
@@ -181,7 +182,7 @@ def _get_task_config(instance, task_id: str) -> dict:
 	try:
 		state = json.loads(instance.workflow_state or "{}")
 		bpmn_id = state["tasks"][task_id]["task_spec"]
-		spec = json.loads(instance.serialized_spec or "{}")
+		spec = instance_spec(instance)
 		return spec["user_task_extensions"][bpmn_id] or {}
 	except (KeyError, TypeError, ValueError):
 		return {}
