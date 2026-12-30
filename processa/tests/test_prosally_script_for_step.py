@@ -39,15 +39,6 @@ class TestScriptStepOutput(FrappeTestCase):
 			}
 		).insert()
 
-	def ask(self, step: str, model: str | None = None):
-		"""The reply for a request naming step, and the delegate_step calls it made."""
-		calls = []
-		with patch("processa.a2a.step_jobs.delegate_step", lambda *args: calls.append(args)):
-			output = import_script(LIBRARY).script_step_output(
-				"CONV-1", self.model if model is None else model, REQUEST.format(step), step
-			)
-		return output, calls
-
 	def test_a_script_task_named_in_any_case_is_handed_to_logix_with_the_request_and_its_context(self):
 		output, calls = self.ask("add UP")
 		conversation, agent, step, brief, files, _sender = calls[0]
@@ -93,32 +84,17 @@ class TestScriptStepOutput(FrappeTestCase):
 			output = import_script(LIBRARY).script_step_output("CONV-1", self.model, "x", "Add up")
 		self.assertEqual(output["response"], "Logix is not live.")
 
+	def ask(self, step: str, model: str | None = None):
+		"""The reply for a request naming step, and the delegate_step calls it made."""
+		calls = []
+		with patch("processa.a2a.step_jobs.delegate_step", lambda *args: calls.append(args)):
+			output = import_script(LIBRARY).script_step_output(
+				"CONV-1", self.model if model is None else model, REQUEST.format(step), step
+			)
+		return output, calls
+
 
 class TestClassifierEdit(FrappeTestCase):
-	def route(self, intent: str):
-		"""Where the edited classifier sends intent, and the library call it made."""
-		asked = []
-
-		def script_step_output(*args):
-			asked.append(args)
-			return {"response": "sent"}
-
-		namespace = {
-			"intent": intent,
-			"large": False,
-			"result": {},
-			"context_docname": "CONV-1",
-			"turn": {"diagram_name": "My Map"},
-			"message": "Write the script for Add up",
-			"data": {"step": "Add up"},
-			"update_turn": lambda *args, **kwargs: None,
-			"import_script": lambda name: SimpleNamespace(script_step_output=script_step_output),
-		}
-		edited = with_edits(CLASSIFIER, (patch_module.ALLOWED, patch_module.BRANCH))
-		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
-		exec(edited, namespace)
-		return namespace, asked
-
 	def test_a_script_request_is_allowed_and_answered_by_the_library(self):
 		namespace, asked = self.route("SCRIPT_FOR_STEP")
 		self.assertTrue(namespace["known"])
@@ -146,3 +122,27 @@ class TestClassifierEdit(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Server Script", patch_module.CLASSIFY, "script"), once)
 		self.assertEqual(once.count('elif intent == "SCRIPT_FOR_STEP":'), 1)
 		self.assertEqual(once.count('elif intent == "DIAGNOSE":'), 1)
+
+	def route(self, intent: str):
+		"""Where the edited classifier sends intent, and the library call it made."""
+		asked = []
+
+		def script_step_output(*args):
+			asked.append(args)
+			return {"response": "sent"}
+
+		namespace = {
+			"intent": intent,
+			"large": False,
+			"result": {},
+			"context_docname": "CONV-1",
+			"turn": {"diagram_name": "My Map"},
+			"message": "Write the script for Add up",
+			"data": {"step": "Add up"},
+			"update_turn": lambda *args, **kwargs: None,
+			"import_script": lambda name: SimpleNamespace(script_step_output=script_step_output),
+		}
+		edited = with_edits(CLASSIFIER, (patch_module.ALLOWED, patch_module.BRANCH))
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(edited, namespace)
+		return namespace, asked

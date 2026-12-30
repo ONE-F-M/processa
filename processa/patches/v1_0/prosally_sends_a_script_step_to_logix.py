@@ -27,7 +27,7 @@ BRANCH = (
 	"""    elif intent == "SCRIPT_FOR_STEP":
         update_turn(
             context_docname,
-            output=import_script("ProsAlly: Lib Step Context").script_step_output(context_docname, turn.get("diagram_name") or "", message, (data or {}).get("step") or ""),
+            output=import_script("ProsAlly: Lib Step Context").script_step_output(context_docname, turn.get("diagram_name") or "", message, data.get("step") or ""),
             done=True,
         )
         result["next"] = "finalize"
@@ -68,14 +68,16 @@ def approve_scripts(process_model: str) -> None:
 	)
 	if not model.process_name:
 		return
-	for task_id, name in task_scripts(model.bpmn_xml or "").items():
+	for task_id, name in task_scripts(model.bpmn_xml).items():
 		if name in (CLASSIFY, prosally_step_context_library.LIBRARY):
 			_approve(model.process_name, task_id, name, REASON)
 
 
 def add_eval_case(agent: str, process_model: str) -> None:
 	suite = frappe.db.get_value("AI Eval Suite", {"agent_configuration": agent, "title": SUITE_TITLE}, "name")
-	if not suite or frappe.db.exists("AI Eval Case", {"suite": suite, "title": CASE_TITLE}):
+	if not suite:
+		return
+	if frappe.db.exists("AI Eval Case", {"suite": suite, "title": CASE_TITLE}):
 		return
 	case = frappe.new_doc("AI Eval Case")
 	case.suite = suite
