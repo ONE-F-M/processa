@@ -1,6 +1,11 @@
 import { test } from "vitest"
 import assert from "node:assert/strict"
-import { loadInstanceListState, saveInstanceListState } from "@/stores/instanceList.js"
+import {
+	initialInstanceListState,
+	instancesRouteFor,
+	loadInstanceListState,
+	saveInstanceListState,
+} from "@/stores/instanceList.js"
 
 function fakeStorage(initial = {}) {
 	const data = { ...initial }
@@ -35,4 +40,35 @@ test("a storage that throws on write does not break the caller", () => {
 		},
 	}
 	assert.doesNotThrow(() => saveInstanceListState({ a: 1 }, storage))
+})
+
+test("the editor link targets the instance list with the model as a query param", () => {
+	assert.deepEqual(instancesRouteFor("ToDo Lifecycle - v3"), {
+		name: "InstanceList",
+		query: { process_model: "ToDo Lifecycle - v3" },
+	})
+})
+
+test("a process_model in the URL starts a fresh list for that model only", () => {
+	const saved = {
+		filters: { search: "SD5", status: "Errored" },
+		activeContext: { doctype: { value: "ToDo" }, docname: null },
+		initiatedBy: { value: "a@x.test" },
+		processModel: "Other - v1",
+		limitStart: 40,
+	}
+	assert.deepEqual(initialInstanceListState(saved, { process_model: "Leave - v1" }), {
+		processModel: "Leave - v1",
+	})
+})
+
+test("without a process_model in the URL the saved state, model included, is resumed", () => {
+	const saved = { processModel: "Leave - v1", limitStart: 20 }
+	assert.equal(initialInstanceListState(saved, {}), saved)
+	assert.equal(initialInstanceListState(saved, { process_model: "" }), saved)
+})
+
+test("a repeated process_model param does not become a filter", () => {
+	const saved = { limitStart: 0 }
+	assert.equal(initialInstanceListState(saved, { process_model: ["A", "B"] }), saved)
 })

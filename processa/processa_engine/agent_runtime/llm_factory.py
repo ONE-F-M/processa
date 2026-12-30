@@ -24,7 +24,7 @@ def get_llm_adapter(
 	from processa.processa_engine.agent_runtime import llm_stub
 
 	if llm_stub.stub_enabled():
-		return llm_stub.stub_adapter(model)
+		return llm_stub.stub_adapter()
 	from processa.processa_engine.agent_runtime.executor import DEFAULT_TIMEOUT_SECONDS
 
 	timeout_seconds = timeout_seconds or DEFAULT_TIMEOUT_SECONDS
@@ -119,7 +119,7 @@ def get_llm_adapter_from_settings(agent_config: dict | None = None) -> BaseLLMAd
 	from processa.processa_engine.agent_runtime import llm_stub
 
 	if llm_stub.stub_enabled():  # the sandbox image: no provider, no key, no disabled-model error
-		return MeteredAdapter(_for_stage(llm_stub.stub_adapter((agent_config or {}).get("ai_model") or ""), agent_config or {}, ""))
+		return MeteredAdapter(_for_stage(llm_stub.stub_adapter(), agent_config or {}, ""))
 	cfg = agent_config or {}
 	agent_id = cfg.get("agent_id", "")
 

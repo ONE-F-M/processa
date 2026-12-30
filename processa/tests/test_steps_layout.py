@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 """Step by step layout: the Decision card's content and actions on three screens."""
 
+import re
 from unittest.mock import patch
 
 import frappe
@@ -83,11 +84,16 @@ class TestStepsLayout(FrappeTestCase):
 			self.assertIn(arabic, html)
 
 	def test_the_error_banner_sits_above_the_buttons(self):
-		steps = render_layout_amp(_steps_ctx())
-		self.assertLess(steps.index("<div submit-error>"), steps.index('<div class="acts"'))
+		# Each token action is its own form; the error sits above (steps) or below (card) its button
+		def token_form(html):
+			forms = re.findall(r"<form [^>]*>.*?</form>", html, re.DOTALL)
+			return next(f for f in forms if 'class="reason"' not in f and 'name="token"' in f)
 
-		card = render_layout_amp(_card_ctx())
-		self.assertLess(card.index('<div class="acts"'), card.index("<div submit-error>"))
+		steps = token_form(render_layout_amp(_steps_ctx()))
+		self.assertLess(steps.index("<div submit-error>"), steps.index('<button type="submit"'))
+
+		card = token_form(render_layout_amp(_card_ctx()))
+		self.assertLess(card.index('<button type="submit"'), card.index("<div submit-error>"))
 
 	def test_completed_or_reassigned_on_open_skips_the_screens(self):
 		html = render_layout_amp(_steps_ctx(status_url=STATUS_URL))

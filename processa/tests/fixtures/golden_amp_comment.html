@@ -4,8 +4,14 @@
   <meta charset="utf-8">
   <script async src="https://cdn.ampproject.org/v0.js"></script>
   
+  
+  
   <script async custom-element="amp-form" src="https://cdn.ampproject.org/v0/amp-form-0.1.js"></script>
+  
+  
   <script async custom-template="amp-mustache" src="https://cdn.ampproject.org/v0/amp-mustache-0.2.js"></script>
+  
+  
   
   
   <style amp-custom>
@@ -105,10 +111,16 @@
       margin-top: 24px;
       text-align: center;
     }
+    /* One form per token action: the forms sit side by side like the
+       single row of buttons they replace (the .btn margins give the gap). */
     .action-form {
       display: inline-block;
-      margin-right: 8px;
-      margin-bottom: 8px;
+      vertical-align: top;
+    }
+    /* The tapped form shows the badge or the error across the full width */
+    .action-form.amp-form-submit-success,
+    .action-form.amp-form-submit-error {
+      display: block;
     }
     .btn {
       display: inline-block;
@@ -130,9 +142,19 @@
       background: #e8ecf0;
       color: #171717;
     }
+    /* Inside the live-status list the list itself carries the top margin,
+       so both states fit the fixed height without clipping. */
+    .live-status {
+      margin-top: 24px;
+    }
+    .live-status .actions,
+    .live-status .completed-badge {
+      margin-top: 0;
+    }
     /* Hide buttons after successful submission (Calendar-invite behavior) */
     form.amp-form-submit-success > button,
-    form.amp-form-submit-success > a {
+    form.amp-form-submit-success > a,
+    form.amp-form-submit-success > .tap-row {
       display: none;
     }
     .completed-badge {
@@ -208,6 +230,14 @@
       font-size: 14px;
       margin-top: 8px;
     }
+    .saving {
+      margin: 12px 0 0;
+      color: #525252;
+      font-size: 14px;
+    }
+    form.amp-form-submitting button {
+      opacity: 0.5;
+    }
     .submit-error {
       color: #cb2431;
       font-size: 14px;
@@ -257,6 +287,7 @@
       line-height: 1.4;
       margin-top: 12px;
     }
+
   </style>
   <style amp4email-boilerplate>body{visibility:hidden}</style>
 </head>
@@ -289,14 +320,14 @@
       
       <div class="comment-section">
         <form method="post"
-              action-xhr="https://erp.one-fm.com/api/method/processa.api.comment.submit_comment">
+              action-xhr="https://erp.one-fm.com/api/method/processa.api.email_actions.submit_comment">
           <label class="comment-label" for="comment-input">Add a Comment</label>
           <textarea id="comment-input"
                     class="comment-textarea"
                     name="comment"
                     placeholder="Write your comment here…"
                     required></textarea>
-          <input type="hidden" name="token" value="eyJhY3Rpb24iOiJDb21tZW50IiwiZG9jbmFtZSI6IlRPRE8tMDAxIiwiZG9jdHlwZSI6IlRvRG8iLCJleHBpcmVzIjoxNzg0MzAwOTc2LCJ1c2VyIjoiZ29sZGVuLXNhbXBsZS11c2VyQG9uZS1mbS5jb20ifQ==.3aea41ca4721127c238247e2826bb8e50648e258e11961654c4618d379af4188">
+          <input type="hidden" name="token" value="eyJhY3Rpb24iOiJDb21tZW50IiwiZG9jbmFtZSI6IlRPRE8tMDAxIiwiZG9jdHlwZSI6IlRvRG8iLCJleHBpcmVzIjoxNzk3NTEyMzcwLCJ1c2VyIjoiZ29sZGVuLXNhbXBsZS11c2VyQG9uZS1mbS5jb20ifQ==.15619ad7d3d55563a1390df512bff1b2125d68fd9a6534d7e582b2f36f61b8c6">
           <button type="submit" class="btn btn-primary comment-submit">
             Submit Comment
           </button>
@@ -305,7 +336,8 @@
               <p class="submit-success">✓ Comment submitted.</p>
             </template>
           </div>
-          <div submit-error>
+          <div submitting><p class="saving">Saving...</p></div>
+        <div submit-error>
             <template type="amp-mustache">
               <p class="submit-error">⚠ Could not submit comment. Please try in ERPNext.</p>
             </template>

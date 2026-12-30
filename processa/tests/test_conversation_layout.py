@@ -169,7 +169,7 @@ class TestConversationLayout(FrappeTestCase):
 		self.assertIn("Card printed</button>", html[saved:reply])
 		self.assertIn('class="btn outline" on="tap:AMP.setState({ui: {open: \'conv_reply\'}})"', html[reply:task])
 		self.assertNotIn("tok-resolve", html[saved:task])
-		self.assertIn('value="tok-resolve" class="btn ok"', html[task:])
+		self.assertIn('<input type="hidden" name="token" value="tok-resolve">', html[task:])
 		self.assertNotIn("chip solid", html)
 		self.assertIn("[hidden]=\"!!ui.open && ui.open.indexOf('conv_') == 0\"", html)
 		self.assertIn("[text]=\"ui.reply_text || ''\"", html)

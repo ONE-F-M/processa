@@ -59,9 +59,9 @@ def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int, atte
 	One that cannot move gets Error Log row idx; a deadlock is retried up to DEADLOCK_ATTEMPTS times first.
 	Commits nothing: the batch job commits after each record, so a refused record's row is kept with it."""
 	frappe.db.savepoint("plm_record")
-	frappe.flags.processa_migrating_record = (old.context_doctype, old.context_docname)
 	try:
 		if old.name:
+			_check_assignees_enabled(old)
 			result = replay(ctx, old)
 			new = _insert_new_instance(ctx, old, result)
 			_copy_history(ctx, old, new)
@@ -108,15 +108,7 @@ def migrate_record(ctx: frappe._dict, old: "BPMNProcessInstance", idx: int, atte
 		frappe.db.rollback(save_point="plm_record")
 		log_error_row(ctx.plm.name, old, "Error", frappe.get_traceback(with_context=False), idx)
 		return False
-	finally:
-		frappe.flags.processa_migrating_record = None
 	return True
-
-
-def skip_mandatory_while_migrating(doc, method=None):
-	"""Saves of the record migrate_record is moving skip the required-field check, map script saves included."""
-	if frappe.flags.processa_migrating_record == (doc.doctype, doc.name):
-		doc.flags.ignore_mandatory = True
 
 
 def unstarted_record(doctype: str, docname: str) -> frappe._dict:
@@ -255,6 +247,20 @@ def _same_assignee(new: "BPMNProcessInstance", task, old_row, cfg: dict) -> bool
 	if cfg.get("assigneeMode") in ROTATING_MODES:
 		return True
 	return resolve_assignment(new, task) == (old_row.assigned_user or "")
+
+
+def _check_assignees_enabled(old: "BPMNProcessInstance") -> None:
+	"""Refuse a record whose old waiting step is assigned to, or relieved by, a disabled or missing user."""
+	for row in old.active_tasks:
+		if row.status != "Waiting":
+			continue
+		users = [*split_users(row.assigned_user or ""), *split_users(row.reliever_user or "")]
+		reason = _disabled(users)
+		if reason:
+			raise MigrationSkip(
+				"Assigned User Disabled",
+				_("{0} waits at {1}. {2}").format(old.name, row.task_name, reason),
+			)
 
 
 def _check_settled(new: "BPMNProcessInstance", state: str) -> None:

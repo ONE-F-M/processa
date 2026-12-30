@@ -203,26 +203,17 @@ def _start_timer_instance(model_name: str, config_name: str, now):
 
 
 def run_timer_start(instance_name: str):
-	"""Background job: run the map of an Active instance a Timer Start Event created.
-
-	A timer has no user to show a failure to, so any failure ends the instance Errored and the job does not raise.
-	"""
+	"""Background job: run the map of an Active instance a Timer Start Event created."""
 	instance = frappe.get_doc("BPMN Process Instance", instance_name)
 	if instance.status != "Active":
 		return
 
-	try:
-		instance.start(
-			initial_data={
-				"triggered_by": "Timer",
-				"trigger_type": "Timer Start Event",
-			}
-		)
-	except Exception:
-		# A halt already marked the instance Errored; a form check or refusal left it Active.
-		if instance.status != "Errored":
-			frappe.db.rollback()
-			record_runtime_failure(instance, "timer-start")
+	instance.start(
+		initial_data={
+			"triggered_by": "Timer",
+			"trigger_type": "Timer Start Event",
+		}
+	)
 
 
 # Timer Catch Events

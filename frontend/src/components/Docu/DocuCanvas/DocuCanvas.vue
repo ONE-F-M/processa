@@ -16,12 +16,8 @@
 					>
 						<Icon icon="lucide:trash-2" class="w-4 h-4" />
 					</button>
-					<button
-						class="dc-icon-btn"
-						:title="nested ? __('Back') : __('Close')"
-						@click="close"
-					>
-						<Icon :icon="nested ? 'lucide:arrow-left' : 'lucide:x'" class="w-4 h-4" />
+					<button class="dc-icon-btn" title="Close" @click="emit('close')">
+						<Icon icon="lucide:x" class="w-4 h-4" />
 					</button>
 				</div>
 				<div class="dc-root">
@@ -72,7 +68,11 @@
 				</div>
 				<DocuChangesPreview />
 				<DocuApplyBar />
-				<DocuDeleteDialog v-model="showDelete" :doctype="savedName" @deleted="onDeleted" />
+				<DocuDeleteDialog
+					v-model="showDelete"
+					:doctype="savedName"
+					@deleted="onDeleted"
+				/>
 			</div>
 		</div>
 	</Teleport>
@@ -117,10 +117,8 @@ const props = defineProps({
 	attr: { type: String, default: "" },
 	processContext: { type: Object, default: null },
 	open: { type: Boolean, default: true },
-	nested: { type: Boolean, default: false },
 });
-const emit = defineEmits(["close", "applied", "deleted", "open-doctype"]);
-let openedChild = false;
+const emit = defineEmits(["close", "applied", "deleted"]);
 const scope = getCurrentScope();
 
 const settings = useDocuSettings({ doctype: props.doctype, onChange });
@@ -155,7 +153,7 @@ const rename = useDocuRename({
 	emit,
 });
 
-provide(DOCU_KEY, { ...settings, ...tree, ...ir, ...autosave, ...chat, ...rename, openDoctype });
+provide(DOCU_KEY, { ...settings, ...tree, ...ir, ...autosave, ...chat, ...rename });
 
 const { dtName, dtApp, dtModule, dtAutoname, isChild, dtSettings, loadRoles, loadModules } =
 	settings;
@@ -178,30 +176,6 @@ function onDeleted(res) {
 	}
 	emit("deleted", res);
 	emit("close");
-}
-
-// Save first, so a child table added just now exists before it is opened.
-async function openDoctype(name) {
-	await autosave.flushAutosave();
-	openedChild = true;
-	emit("open-doctype", name);
-}
-
-// A nested view unmounts on close, so its pending save runs first.
-async function close() {
-	if (props.nested) await autosave.flushAutosave();
-	emit("close");
-}
-
-// Re-read the form, so a later save cannot send the child's old columns back.
-async function reloadAfterChild() {
-	openedChild = false;
-	if (autosave.saveState.value !== "error") {
-		await ir.loadSchema(dtName.value);
-		await nextTick();
-		autosave.stopTimers();
-	}
-	await chat.loadChildChanges(ir.currentIr());
 }
 
 // Show a failed reload in the save bar.
@@ -233,7 +207,6 @@ function stopPolling() {
 watch(
 	() => props.open,
 	(open) => {
-		if (open && openedChild) reloadAfterChild();
 		if (open) window.addEventListener("keydown", history.onGlobalKeydown, true);
 		else window.removeEventListener("keydown", history.onGlobalKeydown, true);
 	},
@@ -241,7 +214,7 @@ watch(
 
 onBeforeUnmount(() => {
 	stopPolling();
-	if (!props.nested) document.body.classList.remove("docu-open");
+	document.body.classList.remove("docu-open");
 });
 
 onMounted(async () => {

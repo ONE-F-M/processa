@@ -4,6 +4,7 @@ import { serverMessage } from "@/utils/serverMessage";
 import { useDiagramCollaboration } from "@/composables/useDiagramCollaboration";
 import { useDiagramAwareness } from "@/composables/useDiagramAwareness";
 import { useCurrentUser } from "@/composables/useCurrentUser";
+import { instancesRouteFor } from "@/stores/instanceList";
 
 export function useProcessDocument(pc) {
 	const {
@@ -371,6 +372,11 @@ export function useProcessDocument(pc) {
 		router.push({ name: "Home" });
 	}
 
+	// The instance list narrowed to the map on screen; a Process holds several maps.
+	function viewInstances() {
+		if (activeDiagramName.value) router.push(instancesRouteFor(activeDiagramName.value));
+	}
+
 	function getStatusTheme(status) {
 		switch (status) {
 			case "Active":
@@ -402,6 +408,7 @@ export function useProcessDocument(pc) {
 		onEditorReady,
 		loadDiagramContent,
 		goBack,
+		viewInstances,
 		getStatusTheme,
 	});
 }
