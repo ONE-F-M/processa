@@ -115,3 +115,14 @@ class TestProsallySkipsOnlyTheChangeItCannotMake(FrappeTestCase):
 		self.assertIn("needs a condition", response)
 		self.assertNotIn("Name the step or arrow", response)
 		self.assertNotIn("set_condition", response)
+
+
+class TestPatchOnASiteWithoutTheScripts(FrappeTestCase):
+	def test_the_patch_leaves_a_site_without_the_prosally_scripts_alone(self):
+		names = [script for script, _edits, _marker in patch.EDITS]
+		for name in names:
+			frappe.delete_doc("Server Script", name, force=True, ignore_permissions=True, ignore_missing=True)  # test fixture
+
+		patch.execute()
+
+		self.assertEqual([name for name in names if frappe.db.exists("Server Script", name)], [])
