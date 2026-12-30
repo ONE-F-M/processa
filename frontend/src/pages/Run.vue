@@ -213,11 +213,12 @@
 <script setup>
 import { Badge, Button, ErrorMessage, frappeRequest } from "frappe-ui"
 import { Icon } from "@iconify/vue"
-import { computed, onMounted, reactive, ref, watch } from "vue"
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { RouterLink, useRoute, useRouter } from "vue-router"
 import { dayjs } from "@/dayjs"
 import RunTree from "@/components/Insights/RunTree/RunTree.vue"
 import TurnDetail from "@/components/Insights/TurnDetail/TurnDetail.vue"
+import { frappeRealtime } from "@/composables/useDiagramCollaboration"
 import { fmtCost, fmtMs, fmtNum } from "@/utils/runFormat"
 
 const STATUS_THEMES = { Success: "green", Error: "red", Running: "blue", Suspended: "orange" }
@@ -349,8 +350,8 @@ function fmtDateTime(v) {
 	return v ? dayjs(v).format("DD MMM YYYY HH:mm:ss") : ""
 }
 
-async function load() {
-	loading.value = true
+async function load(quiet = false) {
+	loading.value = !quiet
 	error.value = ""
 	try {
 		detail.value = await frappeRequest({
@@ -397,8 +398,49 @@ async function createEvalCase() {
 	}
 }
 
-watch(() => route.params.run, () => route.params.run && load())
+const RUN_STEP_EVENT = "ai_agent_run_step"
+const RUNNING_POLL_MS = 5000
+const realtime = frappeRealtime()
+let watchedRun = ""
+let runningPoll = null
+
+function watchRun(name) {
+	if (watchedRun) realtime.unsubscribe("AI Agent Run", watchedRun)
+	watchedRun = name || ""
+	if (watchedRun) realtime.subscribe("AI Agent Run", watchedRun)
+}
+
+function onRunStep(message) {
+	if (message.run === route.params.run) load(true)
+}
+
+// A socket that reconnects has left the run's room.
+function rejoinRun() {
+	if (watchedRun) realtime.subscribe("AI Agent Run", watchedRun)
+}
+
+function pollRunningRun() {
+	if (run.value && run.value.status === "Running" && !loading.value) load(true)
+}
+
+watch(
+	() => route.params.run,
+	(name) => {
+		watchRun(name)
+		if (name) load()
+	},
+)
+onBeforeUnmount(() => {
+	realtime.off(RUN_STEP_EVENT, onRunStep)
+	realtime.off("connect", rejoinRun)
+	clearInterval(runningPoll)
+	watchRun("")
+})
 onMounted(async () => {
+	realtime.on(RUN_STEP_EVENT, onRunStep)
+	realtime.on("connect", rejoinRun)
+	runningPoll = setInterval(pollRunningRun, RUNNING_POLL_MS)
+	watchRun(route.params.run)
 	await load()
 	// The run you arrived on is the turn you came to read, so it starts open.
 	if (run.value) openTurns.value = new Set([run.value.name])

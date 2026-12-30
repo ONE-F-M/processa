@@ -138,6 +138,7 @@ async def run_agent_loop(
 	temperature: float | None = None,
 	top_p: float | None = None,
 	images: list | None = None,
+	on_turn=None,
 ) -> tuple:
 	"""Drive the tool loop. Returns (CompletionResult, None) on a final answer, terminal tool, budget stop,
 	repeated tool error or the turn cap, and (None, AgentSuspension) when a human tool is called or a tool defers.
@@ -198,6 +199,7 @@ async def run_agent_loop(
 			loop_compaction=loop_compaction,
 			budget_check=budget_check,
 			budget_notes=budget_notes,
+			on_turn=on_turn,
 		)
 	finally:
 		# Clear the pause, answered and sub-call flags so none outlives this run.
@@ -354,6 +356,7 @@ async def _run_turns(
 	loop_compaction=None,
 	budget_check=None,
 	budget_notes=False,
+	on_turn=None,
 ):
 	"""The turn loop shared by run_agent_loop and run_nested_loop; both reset the turn flags however it returns."""
 	reply_checked = False
@@ -420,6 +423,8 @@ async def _run_turns(
 					ended_at=_now_iso(),
 				)
 			)
+			if on_turn:
+				on_turn(trace[-1])
 			if force_pending:
 				if nudged:
 					raise RuntimeError(_FORCED_TOOL_REFUSED.format(tool_choice))
@@ -555,6 +560,8 @@ async def _run_turns(
 		turn_record.latency_ms = int((time.perf_counter() - _turn_t0) * 1000)
 		turn_record.ended_at = _now_iso()
 		trace.append(turn_record)
+		if on_turn:
+			on_turn(turn_record)
 
 		if budget_reason:
 			return _stopped_at_budget(trace, budget_reason), None

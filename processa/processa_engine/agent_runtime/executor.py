@@ -112,6 +112,8 @@ class ExecutorConfig:
 	run_cost_budget: float | None = None
 	# Images sent with the user prompt, each {"media_type", "data"} with base64 data.
 	images: list = field(default_factory=list)
+	# Called with each TurnRecord of the tool loop as the turn ends.
+	on_turn: Any = None
 
 
 @dataclass
