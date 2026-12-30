@@ -1,3 +1,6 @@
+# ruff: noqa: F821 - import_script gives a library frappe; it has no imports at the top level.
+
+
 def ir_beside_fixed_elements(xml: str) -> dict | None:
 	"""The IR of the editable part when boundary events or data stores are what the IR cannot hold, else None."""
 	import re
@@ -57,7 +60,11 @@ def write_edit(xml: str, before: dict, after: dict) -> tuple[str | None, str]:
 		if not old or (old["from"], old["to"]) != (flow["from"], flow["to"]):
 			moved.append((flow_id, flow))
 		_set_flow(elements, element, flow, old or {})
-	_draw(root, [n for i, n in new_nodes.items() if i not in old_nodes], new_flows, moved)
+	added = [n for i, n in new_nodes.items() if i not in old_nodes]
+	reached = {f["to"] for f in new_flows.values()}
+	if any(n["type"] != "startEvent" and n["id"] not in reached for n in added):
+		return None, frappe._("A new step would be left with no way into it, so nothing was changed.")
+	_draw(root, added, new_flows, moved)
 	for element in root.iter():
 		refs = [element.get("sourceRef"), element.get("targetRef"), element.get("attachedToRef")]
 		if element.tag in (bpmn + "sourceRef", bpmn + "targetRef"):

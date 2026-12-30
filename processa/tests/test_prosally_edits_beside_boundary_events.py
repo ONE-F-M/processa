@@ -65,6 +65,15 @@ class TestProsallyEditsBesideBoundaryEvents(FrappeTestCase):
 		self.assertEqual(new["pay"].findtext(BPMN + "incoming"), "f3")
 		self.assertIn("log_di", new)
 
+	def test_a_new_step_with_no_way_in_is_refused(self):
+		after = copy.deepcopy(self.before)
+		after["nodes"].append({"id": "log", "type": "scriptTask", "name": "Log decision"})
+
+		xml, problem = self.lib.write_edit(MAP, self.before, after)
+
+		self.assertIsNone(xml)
+		self.assertIn("no way into it", problem)
+
 	def test_removing_the_step_a_boundary_event_sits_on_is_refused(self):
 		after = copy.deepcopy(self.before)
 		after["nodes"] = [n for n in after["nodes"] if n["id"] != "review"]
