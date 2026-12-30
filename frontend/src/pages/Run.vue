@@ -399,8 +399,10 @@ async function createEvalCase() {
 }
 
 const RUN_STEP_EVENT = "ai_agent_run_step"
+const RUNNING_POLL_MS = 5000
 const realtime = frappeRealtime()
 let watchedRun = ""
+let runningPoll = null
 
 function watchRun(name) {
 	if (watchedRun) realtime.unsubscribe("AI Agent Run", watchedRun)
@@ -412,6 +414,15 @@ function onRunStep(message) {
 	if (message.run === route.params.run) load(true)
 }
 
+// A socket that reconnects has left the run's room.
+function rejoinRun() {
+	if (watchedRun) realtime.subscribe("AI Agent Run", watchedRun)
+}
+
+function pollRunningRun() {
+	if (run.value && run.value.status === "Running" && !loading.value) load(true)
+}
+
 watch(
 	() => route.params.run,
 	(name) => {
@@ -421,10 +432,14 @@ watch(
 )
 onBeforeUnmount(() => {
 	realtime.off(RUN_STEP_EVENT, onRunStep)
+	realtime.off("connect", rejoinRun)
+	clearInterval(runningPoll)
 	watchRun("")
 })
 onMounted(async () => {
 	realtime.on(RUN_STEP_EVENT, onRunStep)
+	realtime.on("connect", rejoinRun)
+	runningPoll = setInterval(pollRunningRun, RUNNING_POLL_MS)
 	watchRun(route.params.run)
 	await load()
 	// The run you arrived on is the turn you came to read, so it starts open.
