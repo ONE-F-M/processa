@@ -1,44 +1,37 @@
 import { dayjs } from "../dayjs.js";
-import { fmtCompact, fmtCurrency, fmtDuration, fmtInt } from "./formatters.js";
+import { fmtCurrency, fmtDuration, fmtInt } from "./formatters.js";
+import {
+	agentLabel,
+	fmtK,
+	fmtStarted,
+	GOALS,
+	NOT_RECORDED,
+	plural,
+	prettyJson,
+	STATUS_THEMES,
+} from "./runFormat.js";
 
-export const NOT_RECORDED = "Not recorded";
 const SUB_CALL_TAG = /^\[sub-call:[^\]]*\]\s*/;
-const GOALS = { Achieved: "Achieved", "Not Achieved": "Not achieved" };
 
-export const fmtK = (value) => fmtCompact(value).replace("K", "k");
-export const plural = (count, word) => `${fmtInt(count)} ${word}${count === 1 ? "" : "s"}`;
 export const firstLine = (text) => (text || "").split("\n")[0];
 const toMs = (value) => (value ? dayjs(value).valueOf() : null);
 export const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 export const clock = (ms) => (ms === null ? "" : dayjs(ms).format("HH:mm:ss"));
-export const STATUS_THEMES = {
-	Success: "green",
-	Error: "red",
-	Running: "blue",
-	Suspended: "orange",
-};
 export const SEGMENT_TONES = {
 	system: "bg-blue-300",
 	rest: "bg-violet-300",
 	output: "bg-amber-400",
 };
 const sentence = (...parts) => parts.filter(Boolean).join(". ");
-
-function prettyArgs(value) {
-	if (!value || value === "{}") return "";
-	try {
-		return JSON.stringify(typeof value === "string" ? JSON.parse(value) : value, null, 2);
-	} catch {
-		return String(value);
-	}
-}
+export const fact = (label, value, mono = false, tone = "") => ({ label, value, mono, tone });
 
 function toChild(node, tool) {
 	const { run, rollup } = node;
 	return {
 		id: run.name,
-		agent: run.agent_configuration || run.bpmn_label || run.bpmn_id || run.name,
+		agent: agentLabel(run) || run.name,
 		status: run.status,
+		theme: STATUS_THEMES[run.status] || "gray",
 		linked: rollup.runs - 1,
 		tokens: fmtInt(rollup.total_tokens),
 		cost: fmtCurrency(rollup.estimated_cost),
@@ -51,15 +44,19 @@ function toChild(node, tool) {
 function toTool(call, n, index) {
 	const status = call.status || "Success";
 	const result = call.tool_result || "";
+	const failed = status === "Error";
+	const denied = status === "Denied";
 	return {
 		id: `t${n}_${index}`,
 		n,
 		name: call.tool_name || "tool",
 		status,
-		failed: status === "Error",
-		denied: status === "Denied",
+		failed,
+		denied,
+		label: failed ? "Failed" : status,
+		theme: failed ? "red" : denied ? "orange" : "green",
 		source: call.tool_source || "",
-		args: prettyArgs(call.tool_args),
+		args: call.tool_args === "{}" ? "" : prettyJson(call.tool_args),
 		result,
 		outChars: result.length,
 		artifact: call.tool_artifact || "",
@@ -105,6 +102,7 @@ function toStep(raw, n) {
 		failed: Boolean(raw.error_code) || tools.some((t) => t.failed),
 		errorCode: raw.error_code || "",
 		errorMessage: raw.error_message || "",
+		ownError: Boolean(raw.error_code) && !tools.some((t) => t.failed || t.denied),
 		tools,
 		raw,
 	};
@@ -171,7 +169,7 @@ function toProblems(run, steps, toolErrors, toolCalls) {
 					tool.id,
 				);
 		}
-		if (step.errorCode && !step.tools.some((t) => t.failed || t.denied)) {
+		if (step.ownError) {
 			add(
 				"error",
 				`Step ${step.n} failed`,
@@ -214,11 +212,10 @@ function toBanner(run, toolErrors, toolCalls) {
 	return { tone: "amber", code: "", text: `Marked Success, but ${parts.join(" and ")}.` };
 }
 
-function toCards(run, counts, rollup, peak) {
+function toCards({ run, counts, peak, count, cachedShare }, rollup) {
 	const linked = rollup.runs > 1 ? rollup.runs - 1 : 0;
 	const tokens = run.total_tokens || counts.stepTokens;
 	const costKnown = (run.estimated_cost ?? null) !== null;
-	const cached = share(run.total_cache_read_tokens || 0, run.total_prompt_tokens || 0);
 	const stepNote = [
 		plural(counts.turns, "turn"),
 		plural(counts.models, "model call"),
@@ -235,11 +232,11 @@ function toCards(run, counts, rollup, peak) {
 	else if (errors) errorNote = "The run failed";
 	else if (counts.warnings) errorNote = plural(counts.warnings, "warning");
 	return [
-		{ label: "Steps", value: fmtInt(counts.steps), note: stepNote.join(", ") },
+		{ label: "Steps", value: fmtInt(count), note: stepNote.join(", ") },
 		{
 			label: "Tokens",
 			value: fmtK(tokens),
-			note: `${fmtK(run.total_prompt_tokens)} in, ${fmtK(run.total_completion_tokens)} out, ${cached}% cached`,
+			note: `${fmtK(run.total_prompt_tokens)} in, ${fmtK(run.total_completion_tokens)} out, ${cachedShare}% cached`,
 			extra: linked
 				? `${fmtK(rollup.total_tokens)} with ${plural(linked, "linked run")}`
 				: "",
@@ -264,12 +261,12 @@ function toCards(run, counts, rollup, peak) {
 	];
 }
 
-function toFacts(detail, counts, wait, lastModel) {
-	const { run, parent, instance } = detail;
-	const fact = (label, value, mono = false) => ({ label, value, mono });
+function toFacts(detail, { counts, wait, models, goal, parentAgent }) {
+	const { run, instance } = detail;
+	const lastModel = models[models.length - 1];
 	const facts = [
 		fact("Status", run.status),
-		fact("Agent", run.agent_configuration || run.bpmn_label || ""),
+		fact("Agent", agentLabel(run)),
 		fact("Model", run.model || detail.agent_model || NOT_RECORDED, true),
 		fact("Effort", run.effort || NOT_RECORDED),
 		fact(
@@ -288,12 +285,7 @@ function toFacts(detail, counts, wait, lastModel) {
 				: fmtInt(counts.toolCalls),
 		),
 	);
-	facts.push(
-		fact(
-			"Started",
-			run.started_at ? dayjs(run.started_at).format("D MMM, HH:mm") : NOT_RECORDED,
-		),
-	);
+	facts.push(fact("Started", fmtStarted(run.started_at) || NOT_RECORDED));
 	facts.push(fact("Started by user", (instance && instance.initiated_by) || NOT_RECORDED));
 	facts.push(
 		fact("Queue wait", run.queue_wait_ms ? fmtDuration(run.queue_wait_ms) : NOT_RECORDED),
@@ -305,11 +297,8 @@ function toFacts(detail, counts, wait, lastModel) {
 				`${fmtDuration(wait.durMs)}${wait.n ? `, before step ${wait.n}` : ""}`,
 			),
 		);
-	if (parent)
-		facts.push(
-			fact("Started by", parent.agent_configuration || parent.bpmn_label || parent.name),
-		);
-	facts.push(fact("Goal", GOALS[run.goal_completion] || "Unknown"));
+	if (parentAgent) facts.push(fact("Started by", parentAgent));
+	facts.push(fact("Goal", goal.label));
 	facts.push(
 		fact("Stop reason", (lastModel && lastModel.raw.stop_reason) || NOT_RECORDED, true),
 	);
@@ -317,9 +306,9 @@ function toFacts(detail, counts, wait, lastModel) {
 	return facts;
 }
 
-function toToolSummary(steps) {
+function toToolSummary(tools) {
 	const byName = new Map();
-	for (const tool of steps.flatMap((step) => step.tools)) {
+	for (const tool of tools) {
 		const row = byName.get(tool.name) || {
 			name: tool.name,
 			calls: 0,
@@ -357,7 +346,7 @@ function placeOnAxis(steps, wait, startMs, totalMs) {
 
 // Everything the Run page draws, worked out once from the get_run_detail answer.
 export function buildRunModel(detail) {
-	const { run, tree } = detail;
+	const { run, tree, parent } = detail;
 	const steps = tree.steps.map((raw, index) => toStep(raw, index + 1));
 	const models = steps.filter((s) => s.kind === "model");
 	const calls = steps.filter((s) => s.kind !== "prompt");
@@ -374,15 +363,13 @@ export function buildRunModel(detail) {
 	const peakStep = models.reduce((best, s) => (s.inp > (best ? best.inp : 0) ? s : best), null);
 	const peak = { tokens: peakStep ? peakStep.inp : 0, n: peakStep ? peakStep.n : 0 };
 	const counts = {
-		steps: steps.length,
 		turns: turns.length,
 		models: models.length,
 		subs: calls.filter((s) => s.kind === "sub" && !s.compaction).length,
 		compactions: calls.filter((s) => s.compaction).length,
 		toolCalls: tools.length,
 		toolErrors,
-		failedSteps: steps.filter((s) => s.errorCode && !s.tools.some((t) => t.failed || t.denied))
-			.length,
+		failedSteps: steps.filter((s) => s.ownError).length,
 		warnings: problems.filter((p) => p.level !== "error").length,
 		errors: problems.filter((p) => p.level === "error").length,
 		stepTokens: calls.reduce((sum, s) => sum + s.inp + s.outp, 0),
@@ -404,12 +391,13 @@ export function buildRunModel(detail) {
 			label: `Waiting for a person, ${fmtDuration(wait.durMs)}`,
 			target: wait.id,
 		});
-	return {
+	const model = {
 		run,
 		steps,
 		turns,
 		models,
 		calls,
+		tools,
 		count: steps.length,
 		totalMs,
 		startMs,
@@ -419,12 +407,10 @@ export function buildRunModel(detail) {
 		counts,
 		peak,
 		maxCall: Math.max(0, ...calls.map((s) => s.inp + s.outp)),
-		cumTotal: counts.stepTokens,
 		banner: toBanner(run, toolErrors, tools.length),
-		cards: toCards(run, counts, tree.rollup, peak),
-		facts: toFacts(detail, counts, wait, models[models.length - 1]),
-		toolSummary: toToolSummary(steps),
+		toolSummary: toToolSummary(tools),
 		children: [...placed, ...unplaced],
+		parentAgent: parent ? agentLabel(parent) || parent.name : "",
 		goal: {
 			label: GOALS[run.goal_completion] || "Unknown",
 			basis: run.completion_basis || "",
@@ -434,4 +420,5 @@ export function buildRunModel(detail) {
 		timesMissing: calls.some((s) => !s.timeKnown),
 		cachedShare: share(run.total_cache_read_tokens || 0, run.total_prompt_tokens || 0),
 	};
+	return { ...model, cards: toCards(model, tree.rollup), facts: toFacts(detail, model) };
 }

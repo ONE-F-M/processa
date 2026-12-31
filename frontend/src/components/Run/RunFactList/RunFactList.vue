@@ -22,7 +22,7 @@
 <script setup>
 const TONES = {
 	red: "text-red-700",
-	amber: "text-amber-700",
+	orange: "text-amber-700",
 	green: "text-green-700",
 	blue: "text-blue-700",
 };

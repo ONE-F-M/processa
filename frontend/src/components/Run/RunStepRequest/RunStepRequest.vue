@@ -78,7 +78,8 @@
 import { Icon } from "@iconify/vue";
 import { Badge } from "frappe-ui";
 import { computed, reactive } from "vue";
-import { plural, SEGMENT_TONES } from "@/utils/runDetail";
+import { SEGMENT_TONES } from "@/utils/runDetail";
+import { plural } from "@/utils/runFormat";
 
 const props = defineProps({
 	request: { type: Object, required: true },

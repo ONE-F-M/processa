@@ -8,7 +8,7 @@
 		</div>
 		<ErrorMessage v-else-if="!model" :message="error" class="m-6" />
 		<div v-else class="flex-1 overflow-auto">
-			<RunHeader :detail="detail" :actions="actions" />
+			<RunHeader :detail="detail" :actions="actions" :parent-agent="model.parentAgent" />
 			<main class="flex flex-col gap-4 px-4 pb-10 pt-4 md:px-10 md:pb-12">
 				<ErrorMessage v-if="error" :message="error" />
 				<RunSummary
@@ -55,7 +55,7 @@
 								class="rounded-full"
 								label="Search steps"
 								:aria-pressed="searching"
-								@click="toggleSearch"
+								@click="searching = !searching"
 							>
 								<template #icon>
 									<Icon icon="lucide:search" class="h-4 w-4" />
@@ -78,20 +78,16 @@
 							</Button>
 						</div>
 						<RunWaterfall
-							v-if="view === 'Waterfall'"
-							:rows="rows"
-							:axis="axis"
-							:legend="legend"
+							v-show="view === 'Waterfall'"
+							:key="detail.run.name"
+							:model="model"
+							:show="show"
 							:selection="selection"
 							:searching="searching"
-							:query="query"
-							:times-missing="model.timesMissing"
 							@select="select"
-							@toggle="(id) => (collapsed[id] = !collapsed[id])"
-							@query="(value) => (query = value)"
 						/>
 						<RunContext
-							v-else
+							v-if="view === 'Context'"
 							:view="context"
 							@focus="(n) => (contextFocus = n)"
 							@select="select"
@@ -143,14 +139,7 @@ import RunTurnList from "@/components/Run/RunTurnList/RunTurnList.vue";
 import RunWaterfall from "@/components/Run/RunWaterfall/RunWaterfall.vue";
 import { useRunActions } from "@/composables/useRunActions";
 import { useRunDetail } from "@/composables/useRunDetail";
-import {
-	contextView,
-	selectedStepNumber,
-	timelineView,
-	waterfallAxis,
-	waterfallLegend,
-	waterfallRows,
-} from "@/utils/runDetailViews";
+import { contextView, selectedStepNumber, timelineView } from "@/utils/runDetailViews";
 
 const VIEWS = [{ label: "Waterfall" }, { label: "Context" }];
 
@@ -177,9 +166,7 @@ const overviewTab = ref("Overview");
 const chart = ref("context");
 const cumulative = ref(false);
 const show = reactive({ user: true, agent: true, tools: true });
-const collapsed = ref({});
 const searching = ref(false);
-const query = ref("");
 const contextFocus = ref(0);
 const expanded = ref(false);
 
@@ -192,11 +179,6 @@ const timeline = computed(() =>
 		cumulative: cumulative.value,
 	}),
 );
-const rows = computed(() =>
-	waterfallRows(model.value, { collapsed: collapsed.value, query: query.value, show }),
-);
-const axis = computed(() => waterfallAxis(model.value));
-const legend = computed(() => waterfallLegend(model.value));
 const context = computed(() =>
 	contextView(
 		model.value,
@@ -211,8 +193,6 @@ watch(selection, () => {
 watch(
 	() => detail.value && detail.value.run.name,
 	() => {
-		collapsed.value = {};
-		query.value = "";
 		searching.value = false;
 		overviewTab.value = "Overview";
 	},
@@ -223,11 +203,6 @@ function stepBy(delta) {
 		selectedStepNumber(model.value, selection.value) ||
 		(delta > 0 ? 0 : model.value.count + 1);
 	select(`s${Math.min(model.value.count, Math.max(1, current + delta))}`);
-}
-
-function toggleSearch() {
-	searching.value = !searching.value;
-	query.value = "";
 }
 
 function openProblems() {

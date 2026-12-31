@@ -1,24 +1,25 @@
 import { dayjs } from "../dayjs.js";
 import { fmtCurrency, fmtDuration, fmtInt } from "./formatters.js";
 import { atifAction, atifStep } from "./runAtif.js";
-import { clock, firstLine, fmtK, NOT_RECORDED, plural, share } from "./runDetail.js";
+import { clock, fact, firstLine, share } from "./runDetail.js";
 import { contextSplit } from "./runDetailViews.js";
+import { fmtK, NOT_RECORDED, plural } from "./runFormat.js";
 
-const fact = (label, value, mono = false, tone = "") => ({ label, value, mono, tone });
-const known = (value, format = String) => (value || value === 0 ? format(value) : NOT_RECORDED);
+const argsShown = (tool) => tool.args || "{}  (no arguments)";
 
 function usageFacts(model, step) {
 	const upTo = model.calls.filter((s) => s.n <= step.n);
 	const tokens = upTo.reduce((sum, s) => sum + s.inp + s.outp, 0);
 	const cost = upTo.reduce((sum, s) => sum + s.cost, 0);
 	const toolMs = step.modelMs ? Math.max(step.durMs - step.modelMs, 0) : null;
+	const thinking = step.raw.thinking_tokens;
 	return [
 		fact("Time", step.timeKnown ? clock(step.start) : NOT_RECORDED),
 		fact("Input tokens", fmtInt(step.inp)),
 		fact("Output tokens", fmtInt(step.outp)),
 		fact("Cache read", fmtInt(step.cacheRead)),
 		fact("Cache write", fmtInt(step.cacheWrite)),
-		fact("Thinking tokens", known(step.raw.thinking_tokens, fmtInt)),
+		fact("Thinking tokens", thinking || thinking === 0 ? fmtInt(thinking) : NOT_RECORDED),
 		fact("Cost (estimated)", step.cost ? fmtCurrency(step.cost) : NOT_RECORDED),
 		fact("Cumulative", `${fmtK(tokens)}, ${fmtCurrency(cost)}`),
 		fact(
@@ -90,9 +91,10 @@ function requestView(model, step, detail) {
 		},
 		user: user ? { text: user.text, size: `${fmtInt(user.text.length)} characters` } : null,
 		history,
-		toolsSeen: [...new Set(model.steps.flatMap((s) => s.tools.map((t) => t.name)))].map(
-			(name) => ({ name, called: called.has(name) }),
-		),
+		toolsSeen: [...new Set(model.tools.map((t) => t.name))].map((name) => ({
+			name,
+			called: called.has(name),
+		})),
 		memory: run.recall_query
 			? {
 					query: run.recall_query,
@@ -135,11 +137,10 @@ function stepDetail(model, step, detail) {
 		toolCards: step.tools.map((t) => ({
 			id: t.id,
 			name: t.name,
-			status: t.status,
-			bad: t.failed,
-			denied: t.denied,
+			label: t.label,
+			theme: t.theme,
 			callId: t.callId,
-			args: t.args || "{}  (no arguments)",
+			args: argsShown(t),
 			out: `${fmtInt(t.outChars)} characters returned`,
 		})),
 		raw: JSON.stringify(atifStep(model, step), null, 2),
@@ -149,12 +150,7 @@ function stepDetail(model, step, detail) {
 
 function toolDetail(model, step, tool) {
 	const facts = [
-		fact(
-			"Status",
-			tool.failed ? "Failed" : tool.status,
-			false,
-			tool.failed ? "red" : tool.denied ? "amber" : "green",
-		),
+		fact("Status", tool.label, false, tool.theme),
 		fact("Tool source", tool.source || NOT_RECORDED, true),
 		fact("Tool call id", tool.callId || NOT_RECORDED, true),
 		fact("Output", `${fmtInt(tool.outChars)} characters`),
@@ -170,7 +166,7 @@ function toolDetail(model, step, tool) {
 		meta: "Time not recorded",
 		tabs: ["Call", "Raw"],
 		error: tool.failed ? { code: "TOOL_ERROR", message: tool.result } : null,
-		args: tool.args || "{}  (no arguments)",
+		args: argsShown(tool),
 		result: tool.result || "(empty result)",
 		artifact: tool.artifact,
 		artifactFile: tool.artifactFile,
@@ -196,12 +192,7 @@ function childDetail(child) {
 			fact("Agent", child.agent),
 			fact("Reason", child.reason),
 			fact("Started by", child.via || "No matching tool call"),
-			fact(
-				"Status",
-				child.status,
-				false,
-				child.status === "Error" ? "red" : child.status === "Success" ? "green" : "blue",
-			),
+			fact("Status", child.status, false, child.theme),
 			fact(
 				"Tokens",
 				child.linked > 0
@@ -226,7 +217,7 @@ function waitDetail(model) {
 		note: "Only the total time waiting for people is saved for a run today. It is drawn at the longest pause between steps.",
 		facts: [
 			fact("Task", wait.task || NOT_RECORDED),
-			fact("Waited", fmtDuration(wait.durMs), false, "amber"),
+			fact("Waited", fmtDuration(wait.durMs), false, "orange"),
 			fact(
 				"Waiting from",
 				wait.from === null ? NOT_RECORDED : dayjs(wait.from).format("D MMM, HH:mm:ss"),

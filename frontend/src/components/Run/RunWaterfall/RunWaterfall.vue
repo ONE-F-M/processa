@@ -2,13 +2,12 @@
 	<div>
 		<div v-if="searching" class="border-b border-gray-100 px-3 py-2.5">
 			<TextInput
+				v-model="query"
 				type="search"
 				size="md"
 				placeholder="Filter by tool, model or text"
 				aria-label="Filter steps"
-				:model-value="query"
 				:debounce="200"
-				@update:model-value="(value) => emit('query', value)"
 			>
 				<template #prefix>
 					<Icon icon="lucide:search" class="h-4 w-4 text-gray-500" />
@@ -59,7 +58,7 @@
 			]"
 			:aria-pressed="row.kind === 'group' ? undefined : row.id === selection"
 			:aria-expanded="row.kind === 'group' ? !row.closed : undefined"
-			@click="row.kind === 'group' ? emit('toggle', row.id) : emit('select', row.id)"
+			@click="row.kind === 'group' ? toggle(row.id) : emit('select', row.id)"
 		>
 			<span class="flex min-w-0 items-center gap-2" :class="INDENTS[row.indent]">
 				<Icon
@@ -111,7 +110,7 @@
 		<p v-if="!rows.length" class="px-4 py-5 text-sm text-gray-500">
 			No steps match this filter.
 		</p>
-		<p v-if="timesMissing" class="px-4 pt-2.5 text-xs leading-[18px] text-gray-500">
+		<p v-if="model.timesMissing" class="px-4 pt-2.5 text-xs leading-[18px] text-gray-500">
 			Model call times were not saved for some steps, so those steps have no bars.
 		</p>
 		<div class="flex flex-wrap gap-x-4 gap-y-1.5 px-4 py-2.5 text-xs text-gray-600">
@@ -133,7 +132,8 @@
 <script setup>
 import { Icon } from "@iconify/vue";
 import { TextInput } from "frappe-ui";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import { waterfallAxis, waterfallLegend, waterfallRows } from "@/utils/runDetailViews";
 
 const GRID =
 	"grid-cols-[minmax(0,1fr)_3.25rem] md:grid-cols-[minmax(0,1fr)_3.5rem_4.5rem_minmax(0,1.1fr)]";
@@ -159,17 +159,36 @@ const ICONS = {
 const ICON_TONES = { wait: "text-amber-700", child: "text-cyan-700", sub: "text-gray-500" };
 
 const props = defineProps({
-	rows: { type: Array, required: true },
-	axis: { type: Array, required: true },
-	legend: { type: Array, required: true },
+	model: { type: Object, required: true },
+	show: { type: Object, required: true },
 	selection: { type: String, default: "" },
 	searching: { type: Boolean, default: false },
-	query: { type: String, default: "" },
-	timesMissing: { type: Boolean, default: false },
 });
-const emit = defineEmits(["select", "toggle", "query"]);
+const emit = defineEmits(["select"]);
+const collapsed = ref({});
+const query = ref("");
 
-const found = computed(() => props.rows.filter((row) => row.kind !== "group").length);
+const rows = computed(() =>
+	waterfallRows(props.model, {
+		collapsed: collapsed.value,
+		query: query.value,
+		show: props.show,
+	}),
+);
+const axis = computed(() => waterfallAxis(props.model));
+const legend = computed(() => waterfallLegend(props.model));
+const found = computed(() => rows.value.filter((row) => row.kind !== "group").length);
+
+watch(
+	() => props.searching,
+	() => {
+		query.value = "";
+	},
+);
+
+function toggle(id) {
+	collapsed.value[id] = !collapsed.value[id];
+}
 
 function iconOf(row) {
 	if (row.kind === "group") return row.closed ? "lucide:chevron-right" : "lucide:chevron-down";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { atifStep, atifTrajectory } from "../../src/utils/runAtif.js";
-import { buildRunModel, NOT_RECORDED } from "../../src/utils/runDetail.js";
+import { buildRunModel } from "../../src/utils/runDetail.js";
 import {
 	contextView,
 	firstSelection,
@@ -8,6 +8,7 @@ import {
 	timelineView,
 	waterfallRows,
 } from "../../src/utils/runDetailViews.js";
+import { NOT_RECORDED } from "../../src/utils/runFormat.js";
 import { selectionDetail } from "../../src/utils/runStepDetail.js";
 
 const SHOW = { user: true, agent: true, tools: true };

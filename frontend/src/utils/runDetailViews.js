@@ -1,5 +1,6 @@
 import { fmtDuration, fmtInt } from "./formatters.js";
-import { clock, firstLine, fmtK, plural, share } from "./runDetail.js";
+import { clock, firstLine, share } from "./runDetail.js";
+import { fmtK, plural } from "./runFormat.js";
 
 const pct = (value) => `${value}%`;
 
@@ -23,6 +24,7 @@ export function firstSelection(model) {
 }
 
 const xOf = (model, n) => (model.count > 1 ? 0.03 + (0.94 * (n - 1)) / (model.count - 1) : 0.5);
+const xAt = (model, n) => (xOf(model, n) * 1000).toFixed(1);
 
 function kindShown(step, show) {
 	return step.kind === "prompt" ? show.user : show.agent;
@@ -35,25 +37,23 @@ export function timelineView(model, { chart, selection, show, cumulative }) {
 	const top = isContext ? model.peak.tokens : model.maxCall;
 	const yMax = Math.max(top * 1.12, 1);
 	const left = (n) => pct(xOf(model, n) * 100);
+	const topOf = (tokens) => pct(100 - (tokens / yMax) * 100);
 	const sized = model.models.filter((s) => s.inp > 0);
-	const path = sized.map(
-		(s) => `${(xOf(model, s.n) * 1000).toFixed(1)},${(120 - (s.inp / yMax) * 120).toFixed(1)}`,
-	);
+	const path = sized.map((s) => `${xAt(model, s.n)},${(120 - (s.inp / yMax) * 120).toFixed(1)}`);
 	const line = path.length ? `M${path.join(" L")}` : "";
-	const first = sized.length ? (xOf(model, sized[0].n) * 1000).toFixed(1) : "0";
-	const last = sized.length ? (xOf(model, sized[sized.length - 1].n) * 1000).toFixed(1) : "0";
+	const first = sized.length ? xAt(model, sized[0].n) : "0";
+	const last = sized.length ? xAt(model, sized[sized.length - 1].n) : "0";
 	return {
 		isContext,
 		label: isContext
 			? "Run timeline: context size by step"
 			: "Run timeline: tokens per call by step",
-		current,
 		line,
 		area: line ? `${line} L${last},120 L${first},120 Z` : "",
 		cumulative: isContext && cumulative ? cumulativePath(model) : "",
-		cumulativeLabel: `Cumulative ${fmtK(model.cumTotal)}`,
+		cumulativeLabel: `Cumulative ${fmtK(model.counts.stepTokens)}`,
 		yTop: fmtK(Math.round(top)),
-		peakTop: pct(((120 - (top / yMax) * 120) / 120) * 100),
+		peakTop: topOf(top),
 		peakLabel: isContext
 			? `Peak ${fmtK(model.peak.tokens)}, step ${model.peak.n}`
 			: `Largest call ${fmtK(model.maxCall)}`,
@@ -66,7 +66,7 @@ export function timelineView(model, { chart, selection, show, cumulative }) {
 					.map((s) => ({
 						id: s.id,
 						left: left(s.n),
-						top: pct(((120 - (s.inp / yMax) * 120) / 120) * 100),
+						top: topOf(s.inp),
 						on: current === s.n,
 						failed: s.failed,
 						label: `Step ${s.n}, ${fmtInt(s.inp)} tokens in context`,
@@ -119,7 +119,7 @@ function cumulativePath(model) {
 	let running = 0;
 	const points = model.steps.map((step) => {
 		running += step.kind === "prompt" ? 0 : step.inp + step.outp;
-		return `${(xOf(model, step.n) * 1000).toFixed(1)},${(120 - (running / Math.max(model.cumTotal, 1)) * 112).toFixed(1)}`;
+		return `${xAt(model, step.n)},${(120 - (running / Math.max(model.counts.stepTokens, 1)) * 112).toFixed(1)}`;
 	});
 	return points.length ? `M${points.join(" L")}` : "";
 }
@@ -279,9 +279,10 @@ export function waterfallRows(model, { collapsed, query, show }) {
 		}
 		if (closed && !q) continue;
 		for (const step of turn.members) {
-			if (model.wait && model.wait.n === step.n)
-				rows.push(...[waitRow(model.wait)].filter(matches));
-			if (kindShown(step, show)) rows.push(...[stepRow(model, step)].filter(matches));
+			const own = [];
+			if (model.wait && model.wait.n === step.n) own.push(waitRow(model.wait));
+			if (kindShown(step, show)) own.push(stepRow(model, step));
+			rows.push(...own.filter(matches));
 			if (show.tools)
 				rows.push(...step.tools.flatMap((tool) => toolRows(step, tool)).filter(matches));
 		}
@@ -297,7 +298,6 @@ export function waterfallAxis(model) {
 }
 
 export function waterfallLegend(model) {
-	const tools = model.steps.flatMap((s) => s.tools);
 	const legend = [
 		{ tone: "model", label: "Model call" },
 		{ tone: "tool", label: "Tool call (a tick, its time is not recorded)" },
@@ -306,7 +306,7 @@ export function waterfallLegend(model) {
 	if (model.calls.some((s) => s.kind === "sub"))
 		legend.push({ tone: "sub", label: "Model call made by a tool" });
 	if (model.wait && model.wait.n) legend.push({ tone: "wait", label: "Waiting for a person" });
-	if (tools.some((t) => t.child)) legend.push({ tone: "child", label: "Linked run" });
+	if (model.tools.some((t) => t.child)) legend.push({ tone: "child", label: "Linked run" });
 	legend.push({ tone: "turn", label: "Turn" });
 	return legend;
 }

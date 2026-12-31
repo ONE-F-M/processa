@@ -2,6 +2,7 @@ import { frappeRequest } from "frappe-ui";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { frappeRealtime } from "@/composables/useDiagramCollaboration";
+import { errorText } from "@/utils/evalFormat";
 import { buildRunModel } from "@/utils/runDetail";
 import { firstSelection } from "@/utils/runDetailViews";
 import { selectionDetail } from "@/utils/runStepDetail";
@@ -57,7 +58,7 @@ export function useRunDetail() {
 			const answer = await fetchDetail(name);
 			if (route.params.run === name) detail.value = answer;
 		} catch (e) {
-			if (route.params.run === name) error.value = e.message || String(e);
+			if (route.params.run === name) error.value = errorText(e, String(e));
 		} finally {
 			loading.value = false;
 		}
@@ -70,7 +71,7 @@ export function useRunDetail() {
 			preloaded = { name, detail: await fetchDetail(name) };
 			await router.push({ path: `/processa/runs/${name}` });
 		} catch (e) {
-			turnErrors[name] = e.message || String(e);
+			turnErrors[name] = errorText(e, String(e));
 		}
 	}
 

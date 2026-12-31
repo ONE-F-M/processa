@@ -86,9 +86,7 @@
 	</div>
 	<div class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-2 text-[13px] text-gray-500 md:px-10">
 		<span>
-			<span class="font-medium text-gray-900">{{
-				run.agent_configuration || run.bpmn_label
-			}}</span>
+			<span class="font-medium text-gray-900">{{ agent }}</span>
 			agent
 		</span>
 		<span class="font-mono text-xs">{{ run.model || detail.agent_model }}</span>
@@ -139,20 +137,17 @@ import { Icon } from "@iconify/vue";
 import { Badge, Button, Dropdown } from "frappe-ui";
 import { computed } from "vue";
 import { dayjs } from "@/dayjs";
-import { STATUS_THEMES } from "@/utils/runDetail";
+import { agentLabel, STATUS_THEMES } from "@/utils/runFormat";
 
 const props = defineProps({
 	detail: { type: Object, required: true },
 	actions: { type: Object, required: true },
+	parentAgent: { type: String, default: "" },
 });
 
 const run = computed(() => props.detail.run);
 const parent = computed(() => props.detail.parent);
-const parentAgent = computed(() =>
-	parent.value
-		? parent.value.agent_configuration || parent.value.bpmn_label || parent.value.name
-		: "",
-);
+const agent = computed(() => agentLabel(run.value));
 const title = computed(
 	() => run.value.bpmn_label || run.value.agent_configuration || run.value.name,
 );
@@ -161,7 +156,7 @@ const started = computed(() =>
 );
 const menu = computed(() => {
 	const { actions } = props;
-	const options = [{ label: "Copy run id", onClick: actions.copyRunId }];
+	const options = [{ label: "Copy run id", onClick: () => actions.copyText(run.value.name) }];
 	if (!actions.isSystemManager.value) return options;
 	return [
 		...options,

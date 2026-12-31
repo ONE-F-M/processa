@@ -34,9 +34,7 @@
 			>
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="font-mono text-[13px] font-medium">{{ card.name }}</span>
-					<Badge :theme="card.bad ? 'red' : card.denied ? 'orange' : 'green'">{{
-						card.bad ? "Failed" : card.status
-					}}</Badge>
+					<Badge :theme="card.theme">{{ card.label }}</Badge>
 					<span class="grow"></span>
 					<Button class="rounded-full" @click="emit('select', card.id)"
 						>Open tool call</Button

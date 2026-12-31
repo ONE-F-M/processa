@@ -107,9 +107,7 @@
 						<span class="flex min-w-0 flex-col gap-0.5">
 							<span class="flex flex-wrap items-center gap-1.5">
 								<span class="text-[13px] font-medium">{{ child.agent }}</span>
-								<Badge :theme="STATUS_THEMES[child.status] || 'gray'">{{
-									child.status
-								}}</Badge>
+								<Badge :theme="child.theme">{{ child.status }}</Badge>
 							</span>
 							<span class="text-xs text-gray-500">
 								<span class="font-mono">{{ child.id }}</span
@@ -161,7 +159,7 @@ import RunFactList from "@/components/Run/RunFactList/RunFactList.vue";
 import RunProblems from "@/components/Run/RunProblems/RunProblems.vue";
 import RunTranscript from "@/components/Run/RunTranscript/RunTranscript.vue";
 import { atifTrajectory } from "@/utils/runAtif";
-import { plural, STATUS_THEMES } from "@/utils/runDetail";
+import { plural } from "@/utils/runFormat";
 import { transcriptView } from "@/utils/runDetailViews";
 
 const props = defineProps({
