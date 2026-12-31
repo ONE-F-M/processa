@@ -561,3 +561,4 @@ processa.patches.v1_0.prosally_answers_unnamed_overlap_questions #29-12-2026 an 
 processa.patches.v1_0.prosally_skips_only_the_change_it_cannot_make #29-12-2026 an approved edit keeps every change that can be made
 processa.patches.v1_0.prosally_keeps_configured_steps_on_a_plain_map #29-12-2026 a small edit on a non-executable map keeps configured steps and their settings
 processa.patches.v1_0.prosally_sends_a_script_step_to_logix #30-12-2026 a script request for one named step goes to Logix
+processa.patches.v1_0.prosally_never_assumes_the_kind #01-01-2027 a new process is not drawn until the person says whether it is executable
