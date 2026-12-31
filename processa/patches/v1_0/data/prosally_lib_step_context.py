@@ -13,34 +13,24 @@ def _ns():
 
 def script_step_output(conversation, process_model, message, asked):
 	"""The reply to a script request for one named step; a script task is handed to Logix."""
-	import difflib
-	from xml.etree import ElementTree as ET
-
 	from frappe import _
 
 	from processa.a2a import step_jobs
 
-	asked = asked.strip()
-	xml = frappe.db.get_value("BPMN Process Model", process_model, "bpmn_xml") if process_model else ""
-	if not (xml or "").strip():
-		return _script_reply(
-			_("Save the map first. Then I can send {0} to Logix.").format(asked or _("the step"))
-		)
-	if not asked:
-		return _script_reply(_("Which step do you want the script for?"))
-	named = [e for e in ET.fromstring(xml.strip().encode()).iter() if e.get("name")]
-	tasks = {e.get("name"): e.get("id") for e in named if _type_of(e).endswith("Task")}
-	name = next((n for n in tasks if n.lower() == asked.lower()), None)
-	if not name:
-		close = difflib.get_close_matches(asked, list(tasks))
-		lines = "".join("\n- " + n for n in close)
-		return _script_reply(
-			_('I can\'t find a step called "{0}" on the saved map.').format(asked)
-			+ (_(" These are the closest:") + lines + "\n\n" if close else " ")
-			+ _("Which step do you mean?"),
-			[_request_for(message, asked, n) for n in close],
-		)
-	context = build_step_context(process_model, tasks[name])
+	name, element_id, reply = _find_step(
+		process_model,
+		message,
+		asked,
+		{
+			"action_intent": "SCRIPT_FOR_STEP",
+			"unsaved": _("Save the map first. Then I can send {0} to Logix."),
+			"no_step": _("Which step do you want the script for?"),
+			"fallback": _("Write the script for {0}"),
+		},
+	)
+	if reply:
+		return reply
+	context = build_step_context(process_model, element_id)
 	if context["element_type"] != "ScriptTask":
 		return _script_reply(
 			_("{0} is a {1} and cannot hold a script.").format(name, context["element_type"])
@@ -63,23 +53,101 @@ def script_step_output(conversation, process_model, message, asked):
 	return _script_reply(_("Sending {0} to Logix").format(name))
 
 
-def _request_for(message, asked, name):
-	"""message with the asked step swapped for name in any case, or a plain request naming it."""
-	import re
+def form_step_output(conversation, process_model, message, asked):
+	"""The reply to a form request for one named step; a user task is handed to Docu."""
+	from frappe import _
+
+	from processa.a2a import step_jobs
+	from processa.api.a2a import allowed_roles_for, user_may_use_agent
+
+	name, element_id, reply = _find_step(
+		process_model,
+		message,
+		asked,
+		{
+			"action_intent": "FORM_FOR_STEP",
+			"unsaved": _("Save the map first. Then I can send {0} to Docu."),
+			"no_step": _("Which step do you want the form for?"),
+			"fallback": _("Add a form for {0}"),
+		},
+	)
+	if reply:
+		return reply
+	context = build_step_context(process_model, element_id)
+	if context["element_type"] != "UserTask":
+		return _form_reply(_("{0} is a {1} and cannot hold a form.").format(name, context["element_type"]))
+	docu = frappe.db.get_value(
+		"AI Agent Configuration",
+		{"agent_id": "docu_agent"},
+		["name", "lifecycle_status", "needs_attention_reason"],
+		as_dict=True,
+	)
+	if docu is None or docu.lifecycle_status != "Live":
+		reason = _("it is not set up on this site")
+		if docu:
+			reason = docu.needs_attention_reason or docu.lifecycle_status
+		return _form_reply(_("Docu is not available: {0}. Ask an administrator.").format(reason))
+	if not user_may_use_agent(docu.name, frappe.flags.get("requesting_user")):
+		roles = " or ".join(sorted(allowed_roles_for(docu.name)))
+		return _form_reply(_("You need the {0} role to have forms drafted.").format(roles))
+	sender = frappe.db.get_value("AI Agent Configuration", {"agent_id": "prosally_agent"}, "name")
+	try:
+		step_jobs.delegate_step(conversation, "docu_agent", context, message, None, sender)
+	except frappe.ValidationError as e:
+		return _form_reply(str(e))
+	return _form_reply(_("Sending {0} to Docu").format(name))
+
+
+def _find_step(process_model, message, asked, kind):
+	"""The asked task as (name, element id, None), or (None, None, the reply that stops the request)."""
+	import difflib
+	from xml.etree import ElementTree as ET
 
 	from frappe import _
 
+	intent = kind["action_intent"]
+	asked = asked.strip()
+	xml = frappe.db.get_value("BPMN Process Model", process_model, "bpmn_xml") if process_model else ""
+	if not (xml or "").strip():
+		text = kind["unsaved"].format(asked or _("the step"))
+		return None, None, _script_reply(text, action_intent=intent)
+	if not asked:
+		return None, None, _script_reply(kind["no_step"], action_intent=intent)
+	named = [e for e in ET.fromstring(xml.strip().encode()).iter() if e.get("name")]
+	tasks = {e.get("name"): e.get("id") for e in named if _type_of(e).endswith("Task")}
+	name = next((n for n in tasks if n.lower() == asked.lower()), None)
+	if name:
+		return name, tasks[name], None
+	close = difflib.get_close_matches(asked, list(tasks))
+	lines = "".join("\n- " + n for n in close)
+	text = (
+		_('I can\'t find a step called "{0}" on the saved map.').format(asked)
+		+ (_(" These are the closest:") + lines + "\n\n" if close else " ")
+		+ _("Which step do you mean?")
+	)
+	options = [_request_for(message, asked, n, kind["fallback"]) for n in close]
+	return None, None, _script_reply(text, options, intent)
+
+
+def _request_for(message, asked, name, fallback):
+	"""message with the asked step swapped for name in any case, or the fallback sentence naming it."""
+	import re
+
 	swapped = re.sub(re.escape(asked), lambda _match: name, message, count=1, flags=re.IGNORECASE)
-	return _("Write the script for {0}").format(name) if swapped == message else swapped
+	return fallback.format(name) if swapped == message else swapped
 
 
-def _script_reply(text, options=None):
+def _script_reply(text, options=None, action_intent="SCRIPT_FOR_STEP"):
 	return {
 		"intent": "CLARIFY",
-		"action_intent": "SCRIPT_FOR_STEP",
+		"action_intent": action_intent,
 		"response": text,
 		"options": options or [],
 	}
+
+
+def _form_reply(text):
+	return _script_reply(text, action_intent="FORM_FOR_STEP")
 
 
 def build_step_context(process_model, element_id):

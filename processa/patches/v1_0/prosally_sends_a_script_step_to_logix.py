@@ -62,7 +62,7 @@ def execute():
 		add_eval_case(agent, process_model)
 
 
-def approve_scripts(process_model: str) -> None:
+def approve_scripts(process_model: str, reason: str = REASON) -> None:
 	model = frappe.db.get_value(
 		"BPMN Process Model", process_model, ["bpmn_xml", "process_name"], as_dict=True
 	)
@@ -70,7 +70,7 @@ def approve_scripts(process_model: str) -> None:
 		return
 	for task_id, name in task_scripts(model.bpmn_xml).items():
 		if name in (CLASSIFY, prosally_step_context_library.LIBRARY):
-			_approve(model.process_name, task_id, name, REASON)
+			_approve(model.process_name, task_id, name, reason)
 
 
 def add_eval_case(agent: str, process_model: str) -> None:
