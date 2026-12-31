@@ -39,6 +39,12 @@ def _usage_tokens(response) -> tuple:
 	)
 
 
+def _thinking_tokens(response) -> int | None:
+	"""Reasoning tokens the provider reported, already inside completion tokens; None when it reported none."""
+	details = getattr(getattr(response, "usage", None), "completion_tokens_details", None)
+	return getattr(details, "reasoning_tokens", 0) or None
+
+
 def _build_tool_def(tool: ToolSpec) -> dict:
 	return {
 		"type": "function",
@@ -156,6 +162,8 @@ class OpenAIAdapter(BaseLLMAdapter):
 			cache_read_tokens=cache_read,
 			cache_write_tokens=cache_write,
 			response_id=getattr(response, "id", None) or "",
+			stop_reason=choice.finish_reason or "",
+			thinking_tokens=_thinking_tokens(response),
 		)
 
 
