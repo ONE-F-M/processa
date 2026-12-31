@@ -362,6 +362,9 @@ def create_ai_run(
 	job = get_current_job()
 	queue_wait = job.started_at - job.enqueued_at if job and job.started_at and job.enqueued_at else None
 
+	parent_run, parent_call_id = current_run_name(), frappe.flags.get(CURRENT_CALL_FLAG) or None
+	if not parent_run:
+		parent_run, parent_call_id = _delegating_run(instance)
 	run = frappe.get_doc({
 		"doctype": "AI Agent Run",
 		"instance": instance.name,
@@ -396,7 +399,9 @@ def create_ai_run(
 		# its parent, which made a turn a flat list of runs that happened near
 		# each other instead of the tree it actually is.
 		"prompt_hash": snapshot_prompt(getattr(config, "system_prompt", ""), agent_configuration),
-		"parent_run": current_run_name() or _delegating_run(instance),
+		"parent_run": parent_run,
+		"parent_call_id": parent_call_id,
+		"parent_reason": "subagent" if parent_run else "",
 	})
 	try:
 		run.insert(ignore_permissions=True)
@@ -661,6 +666,7 @@ def attach_resolved_call(step_name: str, run, name: str, arguments, result: str,
 # and are already recorded — can never be counted twice. No scope, no step.
 _SUB_CALL_FLAG = "bpmn_ai_sub_call"
 CURRENT_RUN_FLAG = "bpmn_ai_current_run"
+CURRENT_CALL_FLAG = "bpmn_ai_current_call"
 # The 1-based number of the loop turn whose tools are running right now. Set by
 # the step loop before it executes a turn's tool calls; read here so a sub-call
 # step records which turn made it. None outside a tool loop.
@@ -689,8 +695,8 @@ def parse_sub_call(content: str) -> dict | None:
 	}
 
 
-def _delegating_run(instance) -> str | None:
-	"""The run that delegated this one, for a run started by an A2A Task.
+def _delegating_run(instance) -> tuple:
+	"""The run that delegated this one and its tool call id, for a run started by an A2A Task.
 
 	A delegated run executes in its own request, so the in-request flag
 	current_run_name() reads is empty and the chain would break at every
@@ -698,14 +704,15 @@ def _delegating_run(instance) -> str | None:
 	the two sides meet.
 	"""
 	if getattr(instance, "context_doctype", "") != "A2A Task":
-		return None
+		return None, None
 	task = getattr(instance, "context_docname", None)
 	if not task:
-		return None
+		return None, None
 	try:
-		return frappe.db.get_value("A2A Task", task, "caller_agent_run") or None
+		caller = frappe.db.get_value("A2A Task", task, ["caller_agent_run", "caller_call_id"])
 	except Exception:
-		return None
+		return None, None
+	return (caller[0] or None, caller[1] or None) if caller else (None, None)
 
 
 def current_run_name() -> str | None:

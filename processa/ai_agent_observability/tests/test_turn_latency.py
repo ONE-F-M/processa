@@ -15,7 +15,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from processa.processa_engine.agent_runtime.step_loop import run_agent_loop
 from processa.processa_engine.agent_runtime.llm_types import StepResult, StepToolCall, ToolSpec
-from processa.ai_agent_observability.observability import sum_step_metrics, record_ai_step
+from processa.ai_agent_observability.observability import CURRENT_CALL_FLAG, sum_step_metrics, record_ai_step
 from processa.ai_agent_observability.report.ai_turn_latency.ai_turn_latency import break_down
 
 T0 = datetime(2026, 10, 1, 10, 0, 0)
@@ -68,6 +68,32 @@ class TestModelTimeIsStoredApart(FrappeTestCase):
 		self.assertGreaterEqual(tool_turn.model_latency_ms, 30)
 		self.assertGreaterEqual(tool_turn.latency_ms - tool_turn.model_latency_ms, 60)
 		self.assertLess(final_turn.latency_ms - final_turn.model_latency_ms, 30)
+
+
+class TestTheCurrentCallIsKeptOnlyWhileItsToolRuns(FrappeTestCase):
+	def test_each_tool_sees_its_own_call_id_and_the_earlier_value_is_put_back(self):
+		seen = []
+
+		def lookup(**kwargs):
+			seen.append(frappe.flags.get(CURRENT_CALL_FLAG))
+			return "done"
+
+		frappe.flags[CURRENT_CALL_FLAG] = "caller_call"
+		self.addCleanup(frappe.flags.pop, CURRENT_CALL_FLAG, None)
+		calls = [StepToolCall(id=call_id, name="lookup", arguments={}) for call_id in ("c1", "c2")]
+		adapter = SlowAdapter([StepResult(content="", tool_calls=calls), StepResult(content="answer")])
+		asyncio.run(
+			run_agent_loop(
+				adapter,
+				system="sys",
+				user="go",
+				tools=[ToolSpec(fn=lookup, name="lookup", description="a read")],
+				max_tokens=100,
+				max_turns=5,
+			)
+		)
+		self.assertEqual(seen, ["c1", "c2"])
+		self.assertEqual(frappe.flags.get(CURRENT_CALL_FLAG), "caller_call")
 
 
 class TestRunLatencyCountsEachMillisecondOnce(FrappeTestCase):

@@ -313,6 +313,9 @@ def _create_sandbox_ai_agent_run(run, payload: dict) -> str | None:
 		# plain top-level Service Task rather than an ai_agent tool call —
 		# there is no caller run to attach to in that case.
 		"parent_run": run.caller_agent_run,
+		"parent_call_id": run.caller_call_id,
+		"parent_reason": "subagent" if run.caller_agent_run else "",
+		"retry_of": frappe.db.get_value("Agent Sandbox Run", run.retry_of, "ai_agent_run") if run.retry_of else None,
 	})
 	try:
 		agent_run.insert(ignore_permissions=True)

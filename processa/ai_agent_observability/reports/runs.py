@@ -18,7 +18,7 @@ _RUN_FIELDS = [
 	"name", "status", "model", "agent_configuration", "bpmn_id", "bpmn_label",
 	"instance", "parent_run", "started_at", "duration_ms", "total_prompt_tokens",
 	"total_completion_tokens", "total_tokens", "estimated_cost", "error_code",
-	"error_message", "prompt_hash",
+	"error_message", "prompt_hash", "parent_call_id", "parent_reason", "retry_of",
 ]
 
 _STEP_FIELDS = [
@@ -95,13 +95,9 @@ def _add_rollup(into: dict, other: dict) -> None:
 
 
 def _run_node(run: dict, depth: int) -> dict:
-	"""One run with its steps and the runs its tools started, nested under
-	the step whose tool call started them.
-
-	A child is attached to the first step still holding an unmatched call to
-	the tool that started it, in order. A child that matches no step (older
-	data, or a run started outside a tool call) is listed after the steps.
-	"""
+	"""One run with its steps and the runs its tools started, nested under the step that started them.
+	A child with a parent_call_id goes under the step holding that tool call id, or stays unplaced.
+	A child without one goes under the first step with an unmatched call to the tool that started it."""
 	steps = _step_rows(run["name"]) if depth > 0 else []
 	children = _child_runs(run["name"]) if depth > 0 else []
 	# The runs below arrive without their steps. A reader opens one at a time,
@@ -114,14 +110,29 @@ def _run_node(run: dict, depth: int) -> dict:
 
 	called_as = _tool_names_of_children(run["name"], children)
 	unplaced = list(child_nodes)
+	holders = {}
+	for step in steps:
+		for call_id in {c.get("tool_call_id") for c in step["tool_calls"]}:
+			holders.setdefault(call_id, []).append(step)
+	# A call id held by two steps names neither, so that child is placed by tool name.
+	by_tool_name = []
+	for node in child_nodes:
+		call_id = node["run"].get("parent_call_id")
+		found = holders.get(call_id, []) if call_id else []
+		if len(found) == 1:
+			found[0]["child_runs"].append(node)
+			unplaced.remove(node)
+		elif found or not call_id:
+			by_tool_name.append(node)
 	for step in steps:
 		for tool_name in step["tool_names"]:
 			match = next(
-				(n for n in unplaced if called_as.get(n["run"]["name"]) == tool_name), None
+				(n for n in by_tool_name if called_as.get(n["run"]["name"]) == tool_name), None
 			)
 			if match is not None:
 				step["child_runs"].append(match)
 				unplaced.remove(match)
+				by_tool_name.remove(match)
 
 	return {
 		"run": run,
@@ -278,7 +289,8 @@ _LIST_RUN_FIELDS = (
 )
 
 _DETAIL_RUN_FIELDS = _LIST_RUN_FIELDS + (
-	"process_model", "parent_run", "prompt_hash", "element_type", "eval_case", "eval_run",
+	"process_model", "parent_run", "parent_call_id", "parent_reason", "retry_of", "prompt_hash",
+	"element_type", "eval_case", "eval_run",
 	"backend", "provider", "error_message", "retry_count", "max_retries", "suspended_at",
 	"total_cache_write_tokens", "total_input_cost", "total_output_cost", "total_cache_read_cost",
 	"total_cache_write_cost", "completion_basis", "final_output", "no_terminal_tool",

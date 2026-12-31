@@ -19,6 +19,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
@@ -26,6 +28,7 @@ from processa.processa_engine.agent_runtime.step_loop import run_agent_loop
 from processa.processa_engine.agent_runtime.llm_types import ToolSpec
 from processa.ai_agent_skills.tools.shape_tools import ToolDeferred, execute_shape
 from processa.a2a.client_ops import A2A_WAITING_KEY
+from processa.processa_engine.runtime import remote_waits
 
 MARKER = {"a2a_task": "A2A-TEST-1", "label": "Delegated to Slow Agent", "remote_task_id": None}
 
@@ -166,3 +169,16 @@ class TestCallerTaskIdIsNotTheStringNone(FrappeTestCase):
 		self.assertIsNone(_caller_task_id(None))
 		real = frappe._dict(id="3b36f70c-e46c-5ebe-a2d4-3eb69560c9fc")
 		self.assertEqual(_caller_task_id(real), "3b36f70c-e46c-5ebe-a2d4-3eb69560c9fc")
+
+
+class TestTheBoundTaskKeepsTheCallId(FrappeTestCase):
+	def test_the_call_id_in_the_marker_is_written_on_the_a2a_task(self):
+		written = {}
+		marker = {"a2a_task": "A2A-TEST-1", "run": "RUN-1", "call_id": "call_7"}
+		with (
+			patch.object(frappe.db, "set_value", lambda doctype, name, values, **kwargs: written.update(values)),
+			patch.object(remote_waits, "log_task"),
+		):
+			task = frappe._dict(id="wf-1", task_spec=frappe._dict(bpmn_id="work"))
+			remote_waits.bind_a2a_wait(frappe._dict(name="INST-1"), task, marker)
+		self.assertEqual((written["caller_agent_run"], written["caller_call_id"]), ("RUN-1", "call_7"))

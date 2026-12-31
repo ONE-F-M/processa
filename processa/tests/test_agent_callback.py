@@ -453,6 +453,50 @@ class TestSandboxAiAgentRun(CallbackCase):
 		self.assertEqual(agent_run.goal_completion, "Not Achieved")
 
 
+class TestSandboxAiAgentRunLinks(CallbackCase):
+	def _agent_run(self):
+		doc = frappe.get_doc(
+			{
+				"doctype": "AI Agent Run",
+				"bpmn_id": "callback_probe",
+				"status": "Suspended",
+				"started_at": frappe.utils.now_datetime(),
+			}
+		).insert()
+		self.addCleanup(frappe.db.delete, "AI Agent Run", {"name": doc.name})
+		return doc.name
+
+	def _recorded(self, run):
+		payload = {"agent_usage": {"input_tokens": 1, "output_tokens": 1}}
+		name = cb._create_sandbox_ai_agent_run(frappe.get_doc("Agent Sandbox Run", run.name), payload)
+		self.addCleanup(frappe.db.delete, "AI Agent Run", {"name": name})
+		return frappe.get_doc("AI Agent Run", name)
+
+	def test_the_run_names_the_caller_and_the_tool_call_that_started_it(self):
+		caller = self._agent_run()
+		run = self._run()
+		run.db_set({"caller_agent_run": caller, "caller_call_id": "call_7"}, update_modified=False)
+		recorded = self._recorded(run)
+		self.assertEqual(
+			(recorded.parent_run, recorded.parent_reason, recorded.parent_call_id), (caller, "subagent", "call_7")
+		)
+
+	def test_a_retry_links_to_the_run_of_the_first_attempt(self):
+		first_agent_run = self._agent_run()
+		first = self._run(state="failed")
+		first.db_set("ai_agent_run", first_agent_run, update_modified=False)
+		retry = self._run()
+		retry.db_set("retry_of", first.name, update_modified=False)
+		self.assertEqual(self._recorded(retry).retry_of, first_agent_run)
+
+	def test_a_retry_of_an_attempt_that_saved_no_run_links_to_nothing(self):
+		first = self._run(state="failed")
+		retry = self._run()
+		retry.db_set("retry_of", first.name, update_modified=False)
+		recorded = self._recorded(retry)
+		self.assertFalse(recorded.retry_of or recorded.parent_reason)
+
+
 class TestRetryOnTestFailure(CallbackCase):
 	"""report_result()'s automatic once-only retry on status == "tests_failed"
 	— a flaky test should not throw away a correct change. Every real

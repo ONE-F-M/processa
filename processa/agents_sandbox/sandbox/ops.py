@@ -1223,6 +1223,7 @@ def retry_dispatch(original_run, delay: int = 0) -> bool:
 		"caller_instance": original_run.caller_instance,
 		"caller_wf_task_id": original_run.caller_wf_task_id,
 		"caller_agent_run": original_run.caller_agent_run,
+		"caller_call_id": original_run.caller_call_id,
 		"work_item_description": original_run.work_item_description,
 		"retry_of": original_run.name,
 	})

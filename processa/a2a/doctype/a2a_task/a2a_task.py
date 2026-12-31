@@ -36,6 +36,7 @@ class A2ATask(Document):
 		bpmn_id: DF.Data | None
 		callback_token: DF.Password | None
 		caller_agent_run: DF.Link | None
+		caller_call_id: DF.Data | None
 		caller_instance: DF.Link | None
 		caller_wf_task_id: DF.Data | None
 		client: DF.Link | None

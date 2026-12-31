@@ -25,6 +25,7 @@
   "caller_wf_task_id",
   "column_break_caller",
   "caller_agent_run",
+  "caller_call_id",
   "resume_enqueued",
   "section_payload",
   "work_item_description",
@@ -131,6 +132,12 @@
    "label": "Caller Agent Run",
    "options": "AI Agent Run",
    "search_index": 1
+  },
+  {
+   "fieldname": "caller_call_id",
+   "fieldtype": "Data",
+   "label": "Caller Call Id",
+   "read_only": 1
   },
   {
    "default": "0",
@@ -341,7 +348,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-10 18:00:00.000000",
+ "modified": "2026-12-31 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Agents Sandbox",
  "name": "Agent Sandbox Run",

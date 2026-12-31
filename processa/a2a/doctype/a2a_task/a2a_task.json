@@ -29,6 +29,7 @@
   "caller_instance",
   "caller_wf_task_id",
   "caller_agent_run",
+  "caller_call_id",
   "wf_task_id",
   "bpmn_id",
   "pending_human_task",
@@ -213,6 +214,12 @@
    "options": "AI Agent Run",
    "read_only": 1,
    "description": "The suspended agent run WAITING on this task — set when an agent delegated from inside a tool call, so there is no parked Service Task to resume. Distinct from `agent_run`, which is the run DOING the work and is what derives this task's state."
+  },
+  {
+   "fieldname": "caller_call_id",
+   "fieldtype": "Data",
+   "label": "Caller Call Id",
+   "read_only": 1
   },
   {
    "description": "Spiff task UUID of the parked Service Task (Outbound only).",
@@ -415,7 +422,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-02 09:00:00.000000",
+ "modified": "2026-12-31 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "A2A",
  "name": "A2A Task",

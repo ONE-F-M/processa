@@ -39,6 +39,8 @@ class AIAgentRun(Document):
 		model: DF.Data | None
 		no_terminal_tool: DF.Check
 		origin: DF.Literal["production", "eval"]
+		parent_call_id: DF.Data | None
+		parent_reason: DF.Data | None
 		parent_run: DF.Link | None
 		pending_human_task: DF.Data | None
 		process_model: DF.Link | None
@@ -47,6 +49,7 @@ class AIAgentRun(Document):
 		queue_wait_ms: DF.Int
 		recall_query: DF.SmallText | None
 		retry_count: DF.Int
+		retry_of: DF.Link | None
 		started_at: DF.Datetime
 		status: DF.Literal["Running", "Suspended", "Success", "Error"]
 		suspended_at: DF.Datetime | None
