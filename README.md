@@ -394,6 +394,7 @@ Intent Classifier
     │       ▼
     │   Clarifier  ──► focused question + option buttons
     │
+    ├─ FEEDBACK    ──► acknowledgement, diagram untouched
     └─ IRRELEVANT  ──► polite redirect
 ```
 
@@ -408,6 +409,7 @@ The intents below are defined in the classifier prompt, which patches seed into 
 | `MODIFY_EXISTING` | User wants to add/remove/change a specific part | Confirms, then changes the existing diagram |
 | `AMBIGUOUS` | Multiple valid interpretations | Asks a clarifying question with options |
 | `INCOMPLETE` | Clear intent but missing details | Asks for the missing information |
+| `FEEDBACK` | Comments on earlier work, with no change asked for | Thanks, repeats each point, says what it will do differently |
 | `IRRELEVANT` | Nothing to do with process modelling | Redirects politely |
 
 ### Key Files
