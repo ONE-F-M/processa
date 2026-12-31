@@ -319,9 +319,9 @@ def _create_sandbox_ai_agent_run(run, payload: dict) -> str | None:
 		"parent_call_id": run.caller_call_id,
 		"parent_reason": "subagent" if run.caller_agent_run else "",
 		"retry_of": first_attempt_run,
-		"tools_hash": snapshot_tools(payload.get("agent_tools") or [], "Dev Agent"),
 	})
 	try:
+		agent_run.tools_hash = snapshot_tools(payload.get("agent_tools") or [], "Dev Agent")
 		agent_run.insert(ignore_permissions=True)
 		trace = payload.get("agent_trace") or []
 		_record_sandbox_trace(agent_run, trace)

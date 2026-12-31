@@ -178,7 +178,13 @@ class TestAChildRunNamesTheCallThatStartedIt(RunFixture):
 
 	def _created(self, instance=None):
 		config = SimpleNamespace(
-			backend="direct_api", provider_name=None, model="m", effort="", max_retries=0, system_prompt=""
+			backend="direct_api",
+			provider_name=None,
+			model="m",
+			effort="",
+			max_retries=0,
+			system_prompt="",
+			tools=None,
 		)
 		run = obs.create_ai_run(instance or frappe._dict(name=None), "attribution_probe", "task", config)
 		self.addCleanup(frappe.db.delete, "AI Agent Run", {"name": run.name})

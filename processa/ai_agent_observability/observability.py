@@ -294,7 +294,7 @@ def snapshot_tools(tools: list, agent_configuration: str | None = None) -> str:
 				"tools_hash": digest,
 				"tools": text,
 				"tool_count": len(entries),
-				"agent_configuration": agent_configuration or None,
+				"agent_configuration": agent_configuration,
 				"first_seen_at": now_datetime(),
 			}).insert(ignore_permissions=True)  # written by the run, which has no user of its own
 	except frappe.DuplicateEntryError:
@@ -377,7 +377,7 @@ def create_ai_run(
 
 	offered_tools = [
 		{"name": t.name, "description": t.description, "input_schema": build_parameter_schema(t)}
-		for t in getattr(config, "tools", None) or []
+		for t in config.tools or []
 	]
 	parent_run, parent_call_id = current_run_name(), current_call_id()
 	if not parent_run:
