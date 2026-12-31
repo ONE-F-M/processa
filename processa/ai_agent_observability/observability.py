@@ -379,7 +379,7 @@ def create_ai_run(
 		{"name": t.name, "description": t.description, "input_schema": build_parameter_schema(t)}
 		for t in config.tools or []
 	]
-	parent_run, parent_call_id = current_run_name(), frappe.flags.get(CURRENT_CALL_FLAG) or None
+	parent_run, parent_call_id = current_run_name(), frappe.flags.get(CURRENT_CALL_FLAG)
 	if not parent_run:
 		parent_run, parent_call_id = _delegating_run(instance)
 	run = frappe.get_doc({
@@ -730,7 +730,7 @@ def _delegating_run(instance) -> tuple:
 		caller = frappe.db.get_value("A2A Task", task, ["caller_agent_run", "caller_call_id"])
 	except Exception:
 		return None, None
-	return (caller[0] or None, caller[1] or None) if caller else (None, None)
+	return (caller[0] or None, caller[1]) if caller else (None, None)
 
 
 def current_run_name() -> str | None:
