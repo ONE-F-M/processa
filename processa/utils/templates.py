@@ -16,12 +16,18 @@ from jinja2.utils import Cycler, Joiner, Namespace
 APPROVED = (
 	"_",
 	"frappe.db.get_value",
+	"frappe.utils.fmt_money",
+	"frappe.utils.format_date",
 	"frappe.utils.format_datetime",
+	"frappe.utils.formatdate",
+	"frappe.utils.get_url",
 	"frappe.utils.get_url_to_form",
 	"frappe.utils.now",
 	"frappe.utils.now_datetime",
 	"frappe.utils.nowdate",
 )
+# Document methods a template may call: both only read the record it was given.
+DOC_METHODS = ("get", "get_formatted")
 _PLAIN_TYPES = (str, int, float, Decimal, list, tuple, dict, set, date, datetime, timedelta, LoopContext, Cycler)
 _SAFE_GLOBALS = (range, safe_range, dict, Namespace, Cycler, Joiner)
 
@@ -50,7 +56,7 @@ class ApprovedEnvironment(SandboxedEnvironment):
 			return True
 		owner = getattr(obj, "__self__", None)
 		if isinstance(owner, BaseDocument):
-			return obj.__name__ == "get"
+			return obj.__name__ in DOC_METHODS
 		return isinstance(owner, _PLAIN_TYPES) and super().is_safe_callable(obj)
 
 
@@ -89,7 +95,7 @@ def refused_calls(text: str) -> list[str]:
 			continue
 		name = ".".join([node.name, *reversed(parts)])
 		if (node.name == "frappe" and name not in APPROVED) or (
-			node.name in ("doc", "instance") and len(parts) == 1 and parts[0] != "get"
+			node.name in ("doc", "instance") and len(parts) == 1 and parts[0] not in DOC_METHODS
 		):
 			refused.append(name)
 	return refused
@@ -109,7 +115,7 @@ def _namespace():
 			)
 		return frappe.db.get_value(doctype, filters, fieldname, as_dict=as_dict)
 
-	utils = ("format_datetime", "get_url_to_form", "now", "now_datetime", "nowdate")
+	utils = [name.removeprefix("frappe.utils.") for name in APPROVED if name.startswith("frappe.utils.")]
 	return frappe._dict(
 		db=frappe._dict(get_value=get_value),
 		session=frappe._dict(user=frappe.session.user),
