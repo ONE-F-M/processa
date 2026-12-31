@@ -14,7 +14,6 @@ from processa.patches.v1_0.prosally_scope_modify_to_subprocess import apply_edit
 from processa.patches.v1_0.prosally_sends_a_script_step_to_logix import CLASSIFY
 from processa.patches.v1_0.prosally_turns_a_step_into_a_subprocess import edit_prompt
 from processa.patches.v1_0.seed_prosally_baseline_suite import AGENT_ID, BASE_ASSERTIONS, SHAPE, SUITE_TITLE
-from processa.patches.v1_0.seed_prosally_route_and_constraint_cases import _calls
 
 MARKER = "BUILD_ALL"
 CASE_TITLE = "An applied map gets a work plan and one question for the unclear step"
@@ -34,10 +33,7 @@ if _plan:
 elif call:
 """,
 )
-ALLOWED = (
-	'frozenset({"DIAGNOSE", "SCRIPT_FOR_STEP"})',
-	'frozenset({"DIAGNOSE", "SCRIPT_FOR_STEP", "BUILD_ALL"})',
-)
+ALLOWED = ('"DIAGNOSE", "SCRIPT_FOR_STEP"', '"DIAGNOSE", "SCRIPT_FOR_STEP", "BUILD_ALL"')
 BRANCH = (
 	'    elif intent == "SCRIPT_FOR_STEP":\n',
 	"""    elif intent == "BUILD_ALL":
@@ -115,5 +111,5 @@ def add_eval_case(agent: str, process_model: str) -> None:
 			{"assertion_type": "regex", "value": "what should Notify Employee do"},
 		],
 	)
-	case.set("expected_tool_calls", _calls("classify_intent"))
+	case.set("expected_tool_calls", [{"call_order": 1, "tool_name": "classify_intent"}])
 	case.insert(ignore_permissions=True)  # patch: seeded eval case
