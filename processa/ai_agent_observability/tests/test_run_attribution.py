@@ -214,12 +214,12 @@ class TestAChildRunNamesTheCallThatStartedIt(RunFixture):
 
 
 class TestToolsOfferedAreIdentified(RunFixture):
-	def _tools(self, description="Read one record"):
+	def _tools(self):
 		marker = frappe.generate_hash(length=8)
 		return [
 			{
 				"name": f"read_{marker}",
-				"description": description,
+				"description": "Read one record",
 				"input_schema": {"type": "object"},
 				"fn": "dropped",
 			},

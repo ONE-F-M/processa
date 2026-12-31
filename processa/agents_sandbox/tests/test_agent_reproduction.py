@@ -249,3 +249,11 @@ class TestTheSandboxRunKeepsItsTools(ReproCase):
 
 	def test_a_payload_without_agent_tools_leaves_the_hash_empty(self):
 		self.assertFalse(self._tools_hash({}))
+
+	def test_a_snapshot_that_fails_does_not_stop_the_settle(self):
+		from processa.api import agent_callback as cb
+
+		run = _run("run_tests", state="running", instance=None)
+		payload = {"agent_usage": {"input_tokens": 1, "output_tokens": 1}, "agent_tools": [{"name": "edit_file"}]}
+		with patch.object(cb, "snapshot_tools", side_effect=frappe.ValidationError):
+			self.assertIsNone(cb._create_sandbox_ai_agent_run(run, payload))
