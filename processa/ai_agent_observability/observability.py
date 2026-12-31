@@ -25,7 +25,7 @@ from frappe.utils import cint, flt, get_datetime, now_datetime
 from rq import get_current_job
 
 from processa.processa_engine.agent_runtime.executor import ErrorCode, ExecutorConfig, ExecutorResult
-from processa.processa_engine.agent_runtime.llm_types import effort_label
+from processa.processa_engine.agent_runtime.llm_types import build_parameter_schema, effort_label
 from processa.ai_agent_observability.pricing import compute_token_cost
 
 # Max size for final_output stored on the Run (64 KB)
@@ -248,19 +248,8 @@ def _turn_correlation_id():
 
 
 def snapshot_prompt(system_prompt: str, agent_configuration: str | None = None) -> str:
-	"""Fingerprint a system prompt, storing the text once (WI-002190).
-
-	Returns the hash to stamp on the run, or "" when there is no prompt.
-
-	The prompt was recorded nowhere before this: no Step is ever written with
-	role "system", and AI Agent Run held the model and the configuration but
-	never the text. So when a prompt changed, nothing said which runs used
-	which version, and the results either side could not be compared.
-
-	Content addressed, so an unchanged prompt costs one row no matter how many
-	thousand runs use it, and "compare these two versions" is a group-by on a
-	short string instead of on several kilobytes of text.
-	"""
+	"""Fingerprint a system prompt and store its text once per version.
+	Returns the hash to stamp on the run, or "" when there is no prompt."""
 	text = (system_prompt or "").strip()
 	if not text:
 		return ""
@@ -287,6 +276,30 @@ def snapshot_prompt(system_prompt: str, agent_configuration: str | None = None) 
 			title="AI Observability: prompt snapshot not stored",
 			message=frappe.get_traceback(),
 		)
+	return digest
+
+
+def snapshot_tools(tools: list, agent_configuration: str | None = None) -> str:
+	"""Fingerprint the tools a run was offered and store the list once per version.
+	Returns the hash to stamp on the run, or "" when there are no tools."""
+	entries = [{key: tool.get(key) for key in ("name", "description", "input_schema")} for tool in tools]
+	if not entries:
+		return ""
+	text = json.dumps(entries, sort_keys=True)
+	digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+	try:
+		if not frappe.db.exists("AI Tool Snapshot", digest):
+			frappe.get_doc({
+				"doctype": "AI Tool Snapshot",
+				"tools_hash": digest,
+				"tools": text,
+				"tool_count": len(entries),
+				"agent_configuration": agent_configuration or None,
+				"first_seen_at": now_datetime(),
+			}).insert(ignore_permissions=True)  # written by the run, which has no user of its own
+	except frappe.DuplicateEntryError:
+		# Two runs starting together agree on the list, so the row that landed first is the one wanted.
+		pass
 	return digest
 
 
@@ -362,6 +375,10 @@ def create_ai_run(
 	job = get_current_job()
 	queue_wait = job.started_at - job.enqueued_at if job and job.started_at and job.enqueued_at else None
 
+	offered_tools = [
+		{"name": t.name, "description": t.description, "input_schema": build_parameter_schema(t)}
+		for t in getattr(config, "tools", None) or []
+	]
 	parent_run, parent_call_id = current_run_name(), current_call_id()
 	if not parent_run:
 		parent_run, parent_call_id = _delegating_run(instance)
@@ -399,6 +416,7 @@ def create_ai_run(
 		# its parent, which made a turn a flat list of runs that happened near
 		# each other instead of the tree it actually is.
 		"prompt_hash": snapshot_prompt(getattr(config, "system_prompt", ""), agent_configuration),
+		"tools_hash": snapshot_tools(offered_tools, agent_configuration),
 		"parent_run": parent_run,
 		"parent_call_id": parent_call_id,
 		"parent_reason": "subagent" if parent_run else "",
