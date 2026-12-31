@@ -66,7 +66,7 @@
 // Greeting and composer placeholder come from the prosally_agent
 // configuration; the process-specific line rides as
 // host-context, exactly as the old hardcoded greeting composed it.
-import { computed, provide, ref } from "vue";
+import { computed, provide, ref, watch } from "vue";
 import { Button } from "frappe-ui";
 import { Icon } from "@iconify/vue";
 import AgentChatPanel from "@/components/Chat/AgentChatPanel/AgentChatPanel.vue";
@@ -83,6 +83,7 @@ const props = defineProps({
 	getScopeId: { type: Function, default: null },
 	getLintIssues: { type: Function, default: null },
 	linkScript: { type: Function, default: () => false },
+	saveStatus: { type: String, default: "" },
 });
 
 const cards = useProsAllyCards({
@@ -147,6 +148,7 @@ function onConversation(name) {
 }
 
 function onTurnSent() {
+	planAfterSave.value = false;
 	confirmedAction.value = "";
 	answering.value = true;
 }
@@ -191,6 +193,16 @@ async function withCanvasXml() {
 
 const chat = ref(null);
 
+// An applied diagram is planned once the editor has saved it.
+const planAfterSave = ref(false);
+watch(
+	() => props.saveStatus,
+	(status) => {
+		if (!planAfterSave.value || status !== "Saved") return;
+		chat.value?.send(__("Plan the work for every step"), { confirmed_action: "BUILD_ALL" });
+	},
+);
+
 function ask(text) {
 	return chat.value?.send(text);
 }
@@ -211,6 +223,7 @@ function onCardAction(event) {
 	}
 	emit("bpmn-generated", value.bpmn_xml);
 	confirm();
+	planAfterSave.value = true;
 }
 </script>
 

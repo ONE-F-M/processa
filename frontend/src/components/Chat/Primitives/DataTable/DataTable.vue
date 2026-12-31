@@ -14,7 +14,12 @@
 				<tbody>
 					<tr v-for="(row, i) in rows" :key="i">
 						<td v-for="col in columns" :key="col.key" :style="{ textAlign: col.align || 'left' }">
-							{{ row[col.key] }}
+							<Badge
+								v-if="col.badge"
+								:label="String(row[col.key])"
+								:theme="row[`${col.key}_theme`] || 'gray'"
+							/>
+							<template v-else>{{ row[col.key] }}</template>
 						</td>
 						<td v-if="rowAction" class="prim-dt-act">
 							<ActionButton :label="rowAction.label" @press="$emit('row-action', rowAction.action, row)" />
@@ -35,6 +40,7 @@ defineProps({
 	rowAction: { type: Object, default: null }, // {label, action}
 });
 defineEmits(["row-action"]);
+import { Badge } from "frappe-ui";
 import ActionButton from "../ActionButton/ActionButton.vue";
 </script>
 <style scoped>

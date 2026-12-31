@@ -82,6 +82,171 @@ def _script_reply(text, options=None):
 	}
 
 
+def work_plan_output(conversation, turn, confirmed):
+	"""The work plan for the map on the canvas, or the plan after an answer; None when the turn is neither."""
+	message = (turn.get("user_text") or "").strip()
+	if confirmed == "BUILD_ALL":
+		return _plan_reply(_new_plan(conversation, turn), "")
+	plan = None if confirmed else _open_plan(conversation)
+	if not plan or not message:
+		return None
+	step = next(s for s in plan["steps"] if s["status"] == "Needs your answer")
+	step["brief"] += "\n\nThe person's answer:\n" + message
+	step["status"] = _first_status(step["needs"], plan["steps"])
+	return _plan_reply(plan, step["step"])
+
+
+def _new_plan(conversation, turn):
+	"""Every step of the canvas map that still needs a form or a script, forms first, at most 20."""
+	from xml.etree import ElementTree as ET
+
+	xml = (turn.get("current_xml") or "").strip()
+	root = ET.fromstring(xml.encode()) if xml else ET.Element("definitions")
+	parents = {child: parent for parent in root.iter() for child in parent}
+	found = [(e, _needs(e, parents.get(e))) for e in root.iter()]
+	found = sorted([f for f in found if f[1]], key=lambda f: f[1] != "Form")
+	said = _said(conversation, turn)
+	steps = []
+	for element, needs in found[:20]:
+		name = element.get("name") or element.get("id")
+		step = {"element_id": element.get("id"), "step": name, "needs": needs}
+		step["agent"] = "Docu" if needs == "Form" else "Logix"
+		step["brief"] = _step_brief(root, element, needs, said, turn, [s["step"] for s in steps])
+		steps.append(step)
+	for step in steps:
+		clear = _is_said(step["step"], said)
+		step["status"] = _first_status(step["needs"], steps) if clear else "Needs your answer"
+	process = next((e.get("name") for e in root.iter(_ns()["bpmn"] + "process") if e.get("name")), "")
+	return {"process": turn.get("process_name") or process, "steps": steps, "left": len(found) - len(steps)}
+
+
+def _needs(element, parent):
+	"""Form for a user task with no form, Script for a script task with no script, else an empty string."""
+	ns = _ns()
+	if parent is not None and parent.get(ns["scriptLibrary"]) == "true":
+		return ""
+	if element.tag == ns["bpmn"] + "userTask" and not element.get(ns["targetDoctype"]):
+		return "Form"
+	if element.tag == ns["bpmn"] + "scriptTask" and not element.get(ns["serverScript"]):
+		return "Script"
+	return ""
+
+
+def _said(conversation, turn):
+	"""What the person wrote in this chat and the company documents found for it, as one text."""
+	messages = frappe.get_all(
+		"Chat Message",
+		filters={"conversation": conversation, "message_type": "User"},
+		order_by="creation asc",
+		pluck="text",
+	)
+	documents = [d.get("title", "") + "\n" + d.get("excerpt", "") for d in turn.get("dms_documents") or []]
+	return "\n".join([m for m in [*messages, turn.get("user_text"), *documents] if m])
+
+
+def _step_brief(root, element, needs, said, turn, earlier):
+	"""What the agent of one step is told: the step, its neighbours, what was said and the files."""
+	before = ", ".join(n["name"] for n in _neighbours(root, element, "targetRef", "sourceRef"))
+	after = ", ".join(n["name"] for n in _neighbours(root, element, "sourceRef", "targetRef"))
+	lines = [
+		("Propose the form for the step " if needs == "Form" else "Write the script for the step ")
+		+ (element.get("name") or element.get("id"))
+		+ ".",
+		"It comes after: " + (before or "nothing") + ". It goes to: " + (after or "nothing") + ".",
+		"What the person said and the company documents found:\n" + said,
+	]
+	if turn.get("files"):
+		lines.append("Files attached in this chat: " + ", ".join(turn["files"]))
+	if needs == "Script" and earlier:
+		lines.append("Use the fields of the forms proposed for these earlier steps: " + ", ".join(earlier))
+	return "\n\n".join(lines)
+
+
+def _is_said(name, said):
+	"""True when every word of the step name longer than three letters is in what was said."""
+	import re
+
+	# ponytail: word match on the step name; ask the classifier model if this asks too often or too rarely.
+	words = [w for w in re.findall(r"[a-z]+", name.lower()) if len(w) > 3]
+	return bool(words) and all(w in said.lower() for w in words)
+
+
+def _first_status(needs, steps):
+	return "Waits for forms" if needs == "Script" and any(s["needs"] == "Form" for s in steps) else "Queued"
+
+
+def _open_plan(conversation):
+	"""The work plan of the last ProsAlly reply when one of its steps still needs an answer, else None."""
+	last = frappe.get_all(
+		"Chat Message",
+		filters={"conversation": conversation, "message_type": "Bot"},
+		fields=["metadata"],
+		order_by="creation desc",
+		limit=1,
+	)
+	result = frappe.parse_json(last[0].metadata or "{}").get("agent_result") if last else None
+	plan = (result or {}).get("work_plan")
+	if plan and any(s["status"] == "Needs your answer" for s in plan["steps"]):
+		return plan
+	return None
+
+
+def _plan_reply(plan, answered):
+	"""The reply and the work plan table for plan; answered names the step whose question was just answered."""
+	from frappe import _
+
+	steps = plan["steps"]
+	if not steps:
+		text = _("Every step already has its form or script.")
+		return {"intent": "CLARIFY", "action_intent": "BUILD_ALL", "response": text, "options": []}
+	lines = [
+		_("{0} is queued.").format(answered)
+		if answered
+		else _(
+			"The map is saved. {0} steps need a form or a script. I am sending them to Docu and Logix now."
+		).format(len(steps))
+	]
+	if plan["left"] and not answered:
+		lines.append(_("{0} more steps are left for the next pass.").format(plan["left"]))
+	can_script = frappe.has_permission("Server Script", "create", user=frappe.flags.get("requesting_user"))
+	if not can_script and any(s["needs"] == "Script" for s in steps):
+		lines.append(
+			_("Scripts will be drafted, but only someone who can create Server Scripts can apply them.")
+		)
+	unclear = next((s["step"] for s in steps if s["status"] == "Needs your answer"), None)
+	if unclear:
+		lines.append(_("One question first: what should {0} do? Nothing in our chat says.").format(unclear))
+	return {
+		"intent": "CLARIFY",
+		"action_intent": "BUILD_ALL",
+		"response": "\n\n".join(lines),
+		"options": [],
+		"table": _plan_table(plan),
+		"work_plan": plan,
+	}
+
+
+def _plan_table(plan):
+	from frappe import _
+
+	themes = {"Needs your answer": "orange"}
+	columns = [("step", _("Step")), ("needs", _("Needs")), ("agent", _("Agent")), ("status", _("Status"))]
+	return {
+		"title": _("Work plan: {0}").format(plan["process"]),
+		"columns": [{"key": key, "label": label, "badge": key == "status"} for key, label in columns],
+		"rows": [
+			{
+				"step": s["step"],
+				"needs": _(s["needs"]),
+				"agent": s["agent"],
+				"status": _(s["status"]),
+				"status_theme": themes.get(s["status"], "gray"),
+			}
+			for s in plan["steps"]
+		],
+	}
+
+
 def build_step_context(process_model, element_id):
 	"""The delegation context for one step: the editor's process_context plus its script or form."""
 	from xml.etree import ElementTree as ET
