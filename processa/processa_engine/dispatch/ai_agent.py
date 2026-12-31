@@ -367,7 +367,7 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 	if resume_payload:
 		try:
 			run = frappe.get_doc("AI Agent Run", resume_run)
-			from processa.ai_agent_observability.observability import CURRENT_RUN_FLAG, attach_resolved_call, record_ai_step
+			from processa.ai_agent_observability.observability import CURRENT_RUN_FLAG, attach_resolved_call, record_ai_step, tool_call_status
 
 			# The resume runs in a new job, so sub-calls such as compaction need the run named again.
 			frappe.flags[CURRENT_RUN_FLAG] = run.name
@@ -394,7 +394,7 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 						"tool_source": "diagram_task",
 						"arguments": pending.get("arguments") or {},
 						"result": human_result,
-						"status": "Success",
+						"status": tool_call_status(human_result),
 					}],
 				)
 		except Exception:

@@ -108,7 +108,13 @@
 						:selected-bpmn-id="selectedBpmnId"
 						@select="onHistorySelect"
 					/>
-					<ElementInspector :selected-node="selectedNode" :process-instance-name="instanceId" :task-labels="taskLabels" :open-ai-run-tick="aiRunTick" />
+					<ElementInspector
+						:selected-node="selectedNode"
+						:selected-call="shownCall"
+						:process-instance-name="instanceId"
+						:task-labels="taskLabels"
+						:open-ai-run-tick="aiRunTick"
+					/>
 					<PendingActions
 						:active-tasks="activeTasks"
 						:completing-task="completingTask"
@@ -169,6 +175,8 @@ const TASK_STATE_LABELS = {
 	1: "Future", 2: "Likely", 4: "Maybe", 8: "Waiting",
 	16: "Ready", 32: "Started", 64: "Completed", 128: "Error", 256: "Cancelled",
 }
+
+const CALL_STATE_LABELS = { Error: "Error", Denied: "Refused" }
 
 function getStateLabel(s) {
 	return TASK_STATE_LABELS[s] || "Unknown"
@@ -297,6 +305,8 @@ const taskList = computed(() => {
 			const aiVisitIdx = {} // bpmnId → agent-task visits emitted so far
 			// bpmnId → dedicated-run visits consumed so far, across all parent visits.
 			const toolVisitIdx = {}
+			// bpmnId → calls so far that started something, to pair each with its A2A Task.
+			const startedIdx = {}
 			for (let i = 0; i < nodes.length; i++) {
 				const n = nodes[i]
 				flat.push(n)
@@ -337,6 +347,8 @@ const taskList = computed(() => {
 						toolVisitIdx[call.tool_name] = ownVisit + 1
 						const ownRun = ownRuns[ownVisit] || {}
 						const ownRunName = ownRun.runName || null
+						const startedVisit = startedIdx[call.tool_name] || 0
+						if (call.status !== "Denied") startedIdx[call.tool_name] = startedVisit + 1
 						flat.push({
 							id: `${n.id}::aicall::${ci}`,
 							bpmnId: null,
@@ -349,8 +361,10 @@ const taskList = computed(() => {
 							callStatus: call.status,
 							argsPreview: call.args_preview,
 							resultPreview: call.result_preview,
+							result: call.result,
+							startedVisit,
 							depth: n.depth || 0,
-							stateLabel: call.status === "Error" ? "Error" : "Completed",
+							stateLabel: CALL_STATE_LABELS[call.status] || "Completed",
 							// The dedicated run's own start time when one exists, else the parent's.
 							timestamp: (ownRun.startedAt || slot.startedAt) ? new Date(ownRun.startedAt || slot.startedAt) : (n.timestamp || null),
 							// A tool call has no workflow `data` — show what it carried instead.
@@ -413,6 +427,14 @@ const selectedNode = computed(() => {
 })
 
 
+
+// A shape picked on the diagram shows its latest call that did not succeed.
+const shownCall = computed(() => {
+	if (selectedCall.value) return selectedCall.value
+	if (selectedNodeId.value || !selectedBpmnId.value) return null
+	const calls = taskList.value.filter((n) => n.toolBpmnId === selectedBpmnId.value)
+	return [...calls].reverse().find((n) => n.callStatus !== "Success") || calls.at(-1) || null
+})
 
 // ── AI Agent tool calls ──
 // Tool calls made by an AI Agent Task run inside the LLM loop, not as engine
@@ -492,6 +514,7 @@ async function loadAiToolCalls() {
 					status: c.status,
 					args_preview: preview(c.tool_args),
 					result_preview: preview(c.tool_result),
+					result: c.tool_result,
 				})
 			})
 		// One slot per run in start order — including empty slots for runs
@@ -546,7 +569,7 @@ const aiCalledTools = computed(() => {
 				if (shapes.size && !shapes.has(c.tool_name)) continue
 				const entry = map[c.tool_name] || (map[c.tool_name] = { status: c.status, count: 0 })
 				entry.count += 1
-				if (c.status === "Error") entry.status = "Error"
+				if (c.status === "Error" || (c.status === "Denied" && entry.status !== "Error")) entry.status = c.status
 			}
 		}
 	}
@@ -643,7 +666,11 @@ async function retryAiTasks() {
 
 // ── Selection handlers ──
 
+// The tool call picked in the history; its agent task stays the selected node.
+const selectedCall = ref(null)
+
 function onHistorySelect(node) {
+	selectedCall.value = node.isAiToolCall ? node : null
 	if (node.isAiToolCall) {
 		// An AI call row selects its agent task and opens the AI Run tab —
 		// the call's full trace lives there, not in engine task data.
@@ -657,11 +684,13 @@ function onHistorySelect(node) {
 }
 
 function onDiagramSelect(bpmnId) {
+	selectedCall.value = null
 	selectedBpmnId.value = bpmnId
 	selectedNodeId.value = null
 }
 
 function clearSelection() {
+	selectedCall.value = null
 	selectedBpmnId.value = null
 	selectedNodeId.value = null
 }

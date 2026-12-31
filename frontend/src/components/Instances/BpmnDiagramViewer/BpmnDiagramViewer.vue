@@ -39,6 +39,14 @@
 				<div class="w-2.5 h-2.5 rounded-sm bg-white border border-gray-400"></div>
 				<span class="font-bold uppercase">Pending</span>
 			</div>
+			<div class="flex items-center gap-1.5">
+				<div class="w-2.5 h-2.5 rounded-sm bg-[#fee2e2] border border-[#dc2626]"></div>
+				<span class="font-bold uppercase">Failed</span>
+			</div>
+			<div class="flex items-center gap-1.5">
+				<div class="w-2.5 h-2.5 rounded-sm bg-[#ffedd5] border border-[#ea580c]"></div>
+				<span class="font-bold uppercase">Refused</span>
+			</div>
 			<div class="flex items-center gap-1.5 ml-2" title="How many times the token passed through this element">
 				<span class="font-bold uppercase text-gray-400 text-[9px]">Heat:</span>
 				<div class="flex items-center gap-1">
@@ -370,7 +378,7 @@ function applyHighlights() {
 	overlays.remove({ type: "token-badge" })
 
 		// Clear stale highlight markers before re-applying
-		const staticHighlightMarkers = new Set(["highlight-done", "highlight-active", "highlight-ai-called", "highlight-ai-error", "highlight-ai-waiting", "highlight-ai-human"])
+		const staticHighlightMarkers = new Set(["highlight-done", "highlight-active", "highlight-ai-called", "highlight-ai-error", "highlight-ai-denied", "highlight-ai-waiting", "highlight-ai-human"])
 		const dynamicHighlightPrefixes = ["heatmap-", "highlight-flow-"]
 		for (const element of elementRegistry.getAll()) {
 			const gfx = elementRegistry.getGraphics(element)
@@ -486,10 +494,12 @@ function applyHighlights() {
 			try {
 				const status = typeof info === "string" ? info : info?.status
 				const count = (typeof info === "object" && info?.count) || 0
-				const repeated = count > 1 && status !== "Error"
+				const repeated = count > 1 && status !== "Error" && status !== "Denied"
 				if (status === "Error") {
 					// An error stays red: what went wrong outranks how often it ran.
 					canvas.addMarker(bpmnId, "highlight-ai-error")
+				} else if (status === "Denied") {
+					canvas.addMarker(bpmnId, "highlight-ai-denied")
 				} else if (repeated) {
 					canvas.addMarker(bpmnId, `heatmap-${heatFor(count).level}`)
 				} else {
@@ -660,6 +670,9 @@ function applyHighlights() {
 }
 .highlight-ai-error:not(.djs-connection) .djs-visual > :nth-child(1) {
 	stroke: #dc2626 !important; fill: #fee2e2 !important; stroke-width: 2px !important;
+}
+.highlight-ai-denied:not(.djs-connection) .djs-visual > :nth-child(1) {
+	stroke: #ea580c !important; fill: #ffedd5 !important; stroke-width: 2px !important;
 }
 .highlight-ai-waiting:not(.djs-connection) .djs-visual > :nth-child(1) {
 	stroke: #2563eb !important; fill: #dbeafe !important; stroke-width: 2.5px !important;

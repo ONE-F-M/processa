@@ -32,9 +32,9 @@
 					     steps; the AI chip marks the provenance. -->
 					<template v-if="node.isAiToolCall">
 						<Icon
-							:icon="node.callStatus === 'Error' ? 'lucide:alert-circle' : 'lucide:check-circle-2'"
+							:icon="callStyle(node).icon"
 							class="w-4 h-4 shrink-0"
-							:class="node.callStatus === 'Error' ? 'text-red-500' : 'text-green-500'"
+							:class="callStyle(node).text"
 						/>
 						<span
 							class="truncate"
@@ -43,7 +43,7 @@
 						>{{ node.name }}</span>
 						<span
 							class="ml-auto shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded"
-							:class="node.callStatus === 'Error' ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-blue-50 text-blue-600 border border-blue-200'"
+							:class="callStyle(node).chip"
 							:title="aiCallTooltip(node)"
 						>AI</span>
 					</template>
@@ -81,6 +81,16 @@ function isSelected(node) {
 	if (props.selectedNodeId) return props.selectedNodeId === node.id
 	if (props.selectedBpmnId) return props.selectedBpmnId === node.bpmnId
 	return false
+}
+
+const CALL_STYLES = {
+	Success: { icon: "lucide:check-circle-2", text: "text-green-500", chip: "bg-blue-50 text-blue-600 border border-blue-200" },
+	Error: { icon: "lucide:alert-circle", text: "text-red-500", chip: "bg-red-50 text-red-600 border border-red-200" },
+	Denied: { icon: "lucide:ban", text: "text-orange-500", chip: "bg-orange-50 text-orange-600 border border-orange-200" },
+}
+
+function callStyle(node) {
+	return CALL_STYLES[node.callStatus] || CALL_STYLES.Success
 }
 
 function aiCallTooltip(node) {

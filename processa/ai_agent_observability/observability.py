@@ -642,7 +642,7 @@ def attach_resolved_call(step_name: str, run, name: str, arguments, result: str,
 			"tool_result": result,
 			"tool_artifact": artifact,
 			"artifact_file": artifact_file,
-			"status": "Success",
+			"status": tool_call_status(result),
 		},
 	)
 	step.save(ignore_permissions=True)
@@ -1062,7 +1062,7 @@ def tool_call_status(result) -> str:
 	text = str(result or "")
 	if text.startswith("Blocked by policy:"):
 		return "Denied"
-	if text.startswith(("Error calling", "Unknown tool:")):
+	if text.startswith(("Error calling", "Unknown tool:", "The other agent did not complete this")):
 		return "Error"
 	# WI-002195 argument validation refuses the call before the script runs;
 	# WI-002190 wants that failure on the step, so it has to classify as one.
@@ -1077,9 +1077,31 @@ def tool_call_status(result) -> str:
 			body = json.loads(text)
 		except ValueError:
 			return "Success"
+		delegation = _delegation_status(body)
+		if delegation:
+			return delegation
 		if isinstance(body, dict) and body.get("error"):
 			return "Denied" if body.get("error") == "not_permitted" else "Error"
 	return "Success"
+
+
+_DELEGATION_STATUS = {
+	"refused": "Denied",
+	"not-started": "Denied",
+	"failed": "Error",
+	"canceled": "Error",
+	"rejected": "Error",
+	"timed-out": "Error",
+}
+
+
+def _delegation_status(body) -> str | None:
+	"""Status of a delegation that did not succeed, bare or under its result variable."""
+	if isinstance(body, dict) and len(body) == 1:
+		body = next(iter(body.values()))
+	if not isinstance(body, dict) or not ("reason" in body or "a2a_task" in body):
+		return None
+	return _DELEGATION_STATUS.get(str(body.get("state")))
 
 
 def _existing_steps(run_name: str) -> list:
