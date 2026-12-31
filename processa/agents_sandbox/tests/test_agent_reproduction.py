@@ -232,3 +232,28 @@ class TestTheCommitIsRecorded(ReproCase):
 
 			cb._settle(run, {"status": "tests_failed", "failing_tests": ["t"], "commit": "f" * 40, "correlation_id": run.name})
 		self.assertEqual(frappe.db.get_value("Agent Sandbox Run", run.name, "commit_sha"), "f" * 40)
+
+
+class TestTheSandboxRunKeepsItsTools(ReproCase):
+	def _tools_hash(self, payload):
+		from processa.api import agent_callback as cb
+
+		run = _run("run_tests", state="running", instance=None)
+		name = cb._create_sandbox_ai_agent_run(run, {"agent_usage": {"input_tokens": 1, "output_tokens": 1}, **payload})
+		return frappe.db.get_value("AI Agent Run", name, "tools_hash")
+
+	def test_a_payload_with_agent_tools_gives_the_run_a_tools_hash(self):
+		tools = [{"name": "edit_file", "description": "Edit one file", "input_schema": {"type": "object"}}]
+		digest = self._tools_hash({"agent_tools": tools})
+		self.assertEqual(frappe.parse_json(frappe.db.get_value("AI Tool Snapshot", digest, "tools")), tools)
+
+	def test_a_payload_without_agent_tools_leaves_the_hash_empty(self):
+		self.assertFalse(self._tools_hash({}))
+
+	def test_a_snapshot_that_fails_does_not_stop_the_settle(self):
+		from processa.api import agent_callback as cb
+
+		run = _run("run_tests", state="running", instance=None)
+		payload = {"agent_usage": {"input_tokens": 1, "output_tokens": 1}, "agent_tools": [{"name": "edit_file"}]}
+		with patch.object(cb, "snapshot_tools", side_effect=frappe.ValidationError):
+			self.assertIsNone(cb._create_sandbox_ai_agent_run(run, payload))

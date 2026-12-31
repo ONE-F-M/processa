@@ -36,7 +36,7 @@ from datetime import datetime
 import frappe
 
 from processa.ai_agent_security import identity
-from processa.ai_agent_observability.observability import record_ai_step
+from processa.ai_agent_observability.observability import record_ai_step, snapshot_tools
 from processa.processa_engine.agent_runtime.job_limits import AI_AGENT_JOB_TIMEOUT
 from processa.agents_sandbox.doctype.agent_sandbox_run.agent_sandbox_run import bounded_error
 
@@ -318,6 +318,7 @@ def _create_sandbox_ai_agent_run(run, payload: dict) -> str | None:
 		"retry_of": frappe.db.get_value("Agent Sandbox Run", run.retry_of, "ai_agent_run") if run.retry_of else None,
 	})
 	try:
+		agent_run.tools_hash = snapshot_tools(payload.get("agent_tools") or [], "Dev Agent")
 		agent_run.insert(ignore_permissions=True)
 		trace = payload.get("agent_trace") or []
 		_record_sandbox_trace(agent_run, trace)

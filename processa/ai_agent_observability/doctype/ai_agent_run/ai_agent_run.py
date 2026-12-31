@@ -54,6 +54,7 @@ class AIAgentRun(Document):
 		status: DF.Literal["Running", "Suspended", "Success", "Error"]
 		suspended_at: DF.Datetime | None
 		tool_calls: DF.Code | None
+		tools_hash: DF.Data | None
 		total_cache_read_cost: DF.Currency
 		total_cache_read_tokens: DF.Int
 		total_cache_write_cost: DF.Currency

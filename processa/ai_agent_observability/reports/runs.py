@@ -289,7 +289,7 @@ _LIST_RUN_FIELDS = (
 )
 
 _DETAIL_RUN_FIELDS = _LIST_RUN_FIELDS + (
-	"process_model", "parent_run", "parent_call_id", "parent_reason", "retry_of", "prompt_hash",
+	"process_model", "parent_run", "parent_call_id", "parent_reason", "retry_of", "prompt_hash", "tools_hash",
 	"element_type", "eval_case", "eval_run",
 	"backend", "provider", "error_message", "retry_count", "max_retries", "suspended_at",
 	"total_cache_write_tokens", "total_input_cost", "total_output_cost", "total_cache_read_cost",
@@ -513,6 +513,10 @@ def get_run_detail(run_name: str) -> dict:
 			"AI Agent Run", run.parent_run, ["name", "agent_configuration", "bpmn_label"], as_dict=True
 		)
 
+	tools_offered = None
+	if run.tools_hash:
+		tools_offered = frappe.parse_json(frappe.db.get_value("AI Tool Snapshot", run.tools_hash, "tools"))
+
 	agent_model = None
 	if run.agent_configuration:
 		agent_model = frappe.db.get_value("AI Agent Configuration", run.agent_configuration, "ai_model")
@@ -525,5 +529,6 @@ def get_run_detail(run_name: str) -> dict:
 		"parent": parent,
 		"tree": tree,
 		"system_prompt": system_prompt,
+		"tools_offered": tools_offered,
 		"siblings": siblings,
 	}

@@ -13,6 +13,7 @@
   "parent_call_id",
   "retry_of",
   "prompt_hash",
+  "tools_hash",
   "bpmn_id",
   "bpmn_label",
   "element_type",
@@ -126,6 +127,14 @@
    "read_only": 1,
    "search_index": 1,
    "description": "Fingerprint of the system prompt this run used. Resolves to an AI Prompt Snapshot."
+  },
+  {
+   "fieldname": "tools_hash",
+   "fieldtype": "Data",
+   "label": "Tools Hash",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "Fingerprint of the tools this run was offered. Resolves to an AI Tool Snapshot."
   },
   {
    "description": "The element ID on the diagram (e.g. Activity_1a2b3c)",
@@ -462,7 +471,7 @@
   ]
  ],
  "links": [],
- "modified": "2026-12-31 12:00:00.000000",
+ "modified": "2026-12-31 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Observability",
  "name": "AI Agent Run",

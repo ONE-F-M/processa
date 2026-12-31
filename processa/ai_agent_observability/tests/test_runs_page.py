@@ -608,3 +608,21 @@ class TestADelegatedRunNestsUnderItsStep(RunsPageFixture):
 
 		self.assertEqual(node["steps"][0]["child_runs"], [])
 		self.assertEqual([c["run"]["name"] for c in node["unplaced_children"]], [child.name])
+
+
+class TestTheRunPageGetsTheToolsOffered(RunsPageFixture):
+	def test_a_run_with_a_tools_hash_returns_its_own_list_and_one_without_returns_none(self):
+		from processa.ai_agent_observability.reports import runs as run_reports
+
+		marker = frappe.generate_hash(length=8)
+		before = [{"name": f"lookup_{marker}", "description": "Look one up", "input_schema": {}}]
+		after = [{"name": f"lookup_{marker}", "description": "Look one up by id", "input_schema": {}}]
+		details = []
+		for tools in (before, after, []):
+			digest = obs.snapshot_tools(tools)
+			self.addCleanup(frappe.db.delete, "AI Tool Snapshot", {"name": digest})
+			run = self._run()
+			run.db_set("tools_hash", digest, update_modified=False)
+			details.append(run_reports.get_run_detail(run.name))
+		self.assertEqual([d["tools_offered"] for d in details], [before, after, None])
+		self.assertIn("system_prompt", details[2])

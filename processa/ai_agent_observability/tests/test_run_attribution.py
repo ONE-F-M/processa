@@ -24,6 +24,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from processa.ai_agent_observability import observability as obs
+from processa.processa_engine.agent_runtime.llm_types import ToolSpec
 
 
 class RunFixture(FrappeTestCase):
@@ -177,7 +178,13 @@ class TestAChildRunNamesTheCallThatStartedIt(RunFixture):
 
 	def _created(self, instance=None):
 		config = SimpleNamespace(
-			backend="direct_api", provider_name=None, model="m", effort="", max_retries=0, system_prompt=""
+			backend="direct_api",
+			provider_name=None,
+			model="m",
+			effort="",
+			max_retries=0,
+			system_prompt="",
+			tools=None,
 		)
 		run = obs.create_ai_run(instance or frappe._dict(name=None), "attribution_probe", "task", config)
 		self.addCleanup(frappe.db.delete, "AI Agent Run", {"name": run.name})
@@ -204,3 +211,74 @@ class TestAChildRunNamesTheCallThatStartedIt(RunFixture):
 	def test_a_run_with_no_parent_has_no_reason_call_or_retry(self):
 		run = self._created()
 		self.assertFalse(run.parent_run or run.parent_reason or run.parent_call_id or run.retry_of)
+
+
+class TestToolsOfferedAreIdentified(RunFixture):
+	def _tools(self):
+		marker = frappe.generate_hash(length=8)
+		return [
+			{
+				"name": f"read_{marker}",
+				"description": "Read one record",
+				"input_schema": {"type": "object"},
+				"fn": "dropped",
+			},
+			{
+				"name": f"write_{marker}",
+				"description": "Write one record",
+				"input_schema": {"type": "object"},
+			},
+		]
+
+	def _snapshot(self, tools):
+		digest = obs.snapshot_tools(tools, None)
+		self.addCleanup(frappe.db.delete, "AI Tool Snapshot", {"name": digest})
+		return digest
+
+	def test_the_same_list_twice_is_one_hash_and_one_row_in_the_order_offered(self):
+		tools = self._tools()
+		digest = self._snapshot(tools)
+		self.assertEqual(self._snapshot(tools), digest)
+		self.assertEqual(frappe.db.count("AI Tool Snapshot", {"tools_hash": digest}), 1)
+		saved = frappe.parse_json(frappe.db.get_value("AI Tool Snapshot", digest, "tools"))
+		self.assertEqual([t["name"] for t in saved], [t["name"] for t in tools])
+		self.assertEqual(sorted(saved[0]), ["description", "input_schema", "name"])
+		self.assertEqual(frappe.db.get_value("AI Tool Snapshot", digest, "tool_count"), 2)
+
+	def test_a_changed_description_is_a_different_version(self):
+		tools = self._tools()
+		changed = [{**tools[0], "description": "Read one record and its children"}, tools[1]]
+		first, second = self._snapshot(tools), self._snapshot(changed)
+		self.assertNotEqual(first, second)
+		self.assertTrue(frappe.db.exists("AI Tool Snapshot", second))
+
+	def test_no_tools_is_not_a_version(self):
+		before = frappe.db.count("AI Tool Snapshot")
+		self.assertEqual(obs.snapshot_tools([]), "")
+		self.assertEqual(frappe.db.count("AI Tool Snapshot"), before)
+
+	def test_a_run_created_with_tools_names_their_snapshot(self):
+		marker = frappe.generate_hash(length=8)
+		tools = [
+			ToolSpec(
+				fn=lambda **kw: "", name=f"lookup_{marker}", description="Look one up", parameters={"id": {}}
+			),
+			ToolSpec(fn=lambda **kw: "", name=f"finalize_{marker}", description="End the turn"),
+		]
+		config = SimpleNamespace(
+			backend="direct_api",
+			provider_name=None,
+			model="m",
+			effort="",
+			max_retries=0,
+			system_prompt="",
+			tools=tools,
+		)
+		run = obs.create_ai_run(frappe._dict(name=None), "attribution_probe", "task", config)
+		self.addCleanup(frappe.db.delete, "AI Agent Run", {"name": run.name})
+		digest = frappe.db.get_value("AI Agent Run", run.name, "tools_hash")
+		self.addCleanup(frappe.db.delete, "AI Tool Snapshot", {"name": digest})
+		saved = frappe.parse_json(frappe.db.get_value("AI Tool Snapshot", digest, "tools"))
+		self.assertEqual([t["name"] for t in saved], [f"lookup_{marker}", f"finalize_{marker}"])
+		self.assertEqual(saved[0]["description"], "Look one up")
+		self.assertEqual(saved[0]["input_schema"]["properties"], {"id": {"type": "string"}})
