@@ -182,7 +182,8 @@ async function withCanvasXml() {
 		return {
 			current_xml: ((await props.getCanvasXml()) || "").trim(),
 			scope_id: props.getScopeId ? props.getScopeId() : "",
-			lint_issues: props.getLintIssues ? await props.getLintIssues() : [],
+			// A failed lint check must not cost the turn its diagram.
+			lint_issues: props.getLintIssues ? await props.getLintIssues().catch(() => []) : [],
 		};
 	} catch {
 		return {};

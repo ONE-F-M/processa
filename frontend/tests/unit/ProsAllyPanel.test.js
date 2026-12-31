@@ -14,11 +14,11 @@ const panel = source("ProsAlly/ProsAllyPanel/ProsAllyPanel.vue")
 const chat = source("Chat/AgentChatPanel/AgentChatPanel.vue")
 
 // The panel's choice/turn handlers, lifted from the real <script setup>.
-function mountLogic() {
+function mountLogic(extraProps = {}) {
 	const script = panel.match(/<script setup>([\s\S]*?)<\/script>/)[1]
 	const body = script
 		.replace(/^import .*$/gm, "")
-		.replace(/const props = defineProps\([\s\S]*?\n\}\);/, "const props = { processName: 'P', diagramName: 'D', getCanvasXml: null };")
+		.replace(/const props = defineProps\([\s\S]*?\n\}\);/, "const props = { processName: 'P', diagramName: 'D', getCanvasXml: null, ...extraProps };")
 		.replace(/const emit = defineEmits\(.*\);/, "const emit = () => {};")
 	const factory = new Function(
 		"ref",
@@ -30,13 +30,14 @@ function mountLogic() {
 		"useProsAllyCards",
 		"CARD_HOST",
 		"useProsAllyThreads",
-		`${body}\nreturn { confirmedAction, turnContext, onChoice, onTurnSent, onTurnComplete, answering };`,
+		"extraProps",
+		`${body}\nreturn { confirmedAction, turnContext, onChoice, onTurnSent, onTurnComplete, answering, withCanvasXml };`,
 	)
 	const ref = (value) => ({ value })
 	const computed = (fn) => ({ get value() { return fn() } })
 	const resumed = () => ({ conversation: ref(""), ready: ref(true) })
 	const threads = () => ({ threads: ref([]), loading: ref(false), error: ref(""), hasMore: ref(false), reload() {}, loadMore() {} })
-	const logic = factory(ref, computed, {}, () => {}, resumed, () => {}, () => ({ host: {} }), Symbol("host"), threads)
+	const logic = factory(ref, computed, {}, () => {}, resumed, () => {}, () => ({ host: {} }), Symbol("host"), threads, extraProps)
 	return logic
 }
 
@@ -104,7 +105,7 @@ test("choice buttons wrap inside the panel on a 390px phone and never cover the 
 
 test("each turn carries the lint findings the editor shows", () => {
 	assert.match(panel, /getLintIssues: \{ type: Function, default: null \}/)
-	assert.match(panel, /lint_issues: props\.getLintIssues \? await props\.getLintIssues\(\) : \[\]/)
+	assert.match(panel, /lint_issues: props\.getLintIssues \? await props\.getLintIssues\(\)\.catch\(\(\) => \[\]\) : \[\]/)
 	const editor = source("Editor/BpmnProsAlly/BpmnProsAlly.vue")
 	assert.equal(editor.match(/:get-lint-issues="getLintIssues"/g).length, 2)
 	assert.match(source("../composables/Editor/useEditorLint.js"), /flattenLintIssues\(linting\._formatIssues\(await linting\.lint\(\)\)\)/)
@@ -114,4 +115,10 @@ test("ProsAllyPanel exposes ask, which sends through the chat panel", () => {
 	assert.match(panel, /defineExpose\(\{ ask \}\)/)
 	assert.match(panel, /chat\.value\?\.send\(text\)/)
 	assert.match(panel, /<AgentChatPanel\s+ref="chat"/)
+})
+
+test("a failing lint check still sends the open diagram", async () => {
+	const lint = async () => { throw new Error("lint failed") }
+	const m = mountLogic({ getCanvasXml: async () => "<definitions/>", getLintIssues: lint })
+	assert.equal((await m.withCanvasXml()).current_xml, "<definitions/>")
 })
