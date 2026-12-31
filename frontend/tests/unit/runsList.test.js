@@ -63,7 +63,7 @@ describe("toRunRow", () => {
 		const figures = toRunRow({ ...RUN, estimated_cost: null }).figures;
 		expect(figures.find((f) => f.label === "Cost")).toEqual({
 			label: "Cost",
-			value: "n/a",
+			value: "Not recorded",
 			muted: true,
 		});
 	});

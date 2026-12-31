@@ -5,7 +5,7 @@
 			trouble.text
 		}}</span>
 	</span>
-	<span v-else-if="showNone" class="text-gray-500">None</span>
+	<span v-else class="text-gray-500">None</span>
 </template>
 
 <script setup>
@@ -13,6 +13,5 @@ import { Icon } from "@iconify/vue";
 
 defineProps({
 	trouble: { type: Object, default: null },
-	showNone: { type: Boolean, default: true },
 });
 </script>

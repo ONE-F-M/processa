@@ -64,6 +64,17 @@ def _run(adapter, tools, max_turns=10, resume=None, user="do the thing"):
 	)
 
 
+def _resume_from(suspension, human_result="approved"):
+	return {
+		"transcript": suspension.transcript,
+		"trace": suspension.trace,
+		"pending_call": suspension.pending_call,
+		"deferred_results": suspension.deferred_results,
+		"turns_used": suspension.turns_used,
+		"human_result": human_result,
+	}
+
+
 class TestStepLoopAutomatic(FrappeTestCase):
 	def test_on_turn_gets_each_turn_before_the_next_model_call(self):
 		adapter = FakeStepAdapter(
@@ -344,17 +355,7 @@ class TestStaticContextIsFrozen(FrappeTestCase):
 		self.assertIsNotNone(suspension)
 
 		resuming = FakeStepAdapter([StepResult(content="done", prompt_tokens=5, completion_tokens=1)])
-		_run(
-			resuming,
-			[_auto_tool(), _human_tool()],
-			resume={
-				"transcript": suspension.transcript,
-				"pending_call": suspension.pending_call,
-				"deferred_results": suspension.deferred_results,
-				"turns_used": suspension.turns_used,
-				"human_result": "approved",
-			},
-		)
+		_run(resuming, [_auto_tool(), _human_tool()], resume=_resume_from(suspension))
 
 		self.assertEqual(suspending.seen_systems + resuming.seen_systems, ["sys", "sys"])
 
@@ -370,17 +371,7 @@ class TestStaticContextIsFrozen(FrappeTestCase):
 		_, suspension = _run(suspending, [_human_tool()])
 
 		resuming = FakeStepAdapter([StepResult(content="done")])
-		_run(
-			resuming,
-			[_human_tool()],
-			resume={
-				"transcript": suspension.transcript,
-				"pending_call": suspension.pending_call,
-				"deferred_results": suspension.deferred_results,
-				"turns_used": suspension.turns_used,
-				"human_result": "approved",
-			},
-		)
+		_run(resuming, [_human_tool()], resume=_resume_from(suspension))
 
 		resumed = resuming.seen_transcripts[0]
 		self.assertEqual(resumed[: len(suspension.transcript)], suspension.transcript)

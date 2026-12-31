@@ -90,7 +90,7 @@
 					<Tooltip v-if="row.cost" :text="row.ownCost" :disabled="!row.ownCost">
 						<span>{{ row.cost }}</span>
 					</Tooltip>
-					<span v-else class="text-gray-500">Not recorded</span>
+					<span v-else class="text-gray-500">{{ NOT_RECORDED }}</span>
 				</td>
 				<td class="whitespace-nowrap py-2 pl-2 pr-4 text-right">
 					<Tooltip :text="row.agentTime" :disabled="!row.agentTime">
@@ -105,6 +105,7 @@
 <script setup>
 import { Badge, Checkbox, Tooltip } from "frappe-ui";
 import RunsTrouble from "@/components/Runs/RunsTrouble/RunsTrouble.vue";
+import { NOT_RECORDED } from "@/utils/runFormat";
 
 const COLUMNS = [
 	{ label: "Started", class: "w-[11%]" },

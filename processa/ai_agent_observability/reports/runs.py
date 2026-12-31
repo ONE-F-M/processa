@@ -295,13 +295,6 @@ _RUN_ORDERS = {
 }
 
 
-def percentile(values: list, share: float) -> int:
-	if not values:
-		return 0
-	values = sorted(values)
-	return cint(values[min(len(values) - 1, int(len(values) * share))])
-
-
 def _runs_conditions(Run, Inst, Step, Call, *, agent_configuration=None, status=None, origin="production",
                      user=None, model=None, instance=None, from_date=None, to_date=None,
                      errors_only=0, search=None) -> list:
@@ -324,10 +317,7 @@ def _runs_conditions(Run, Inst, Step, Call, *, agent_configuration=None, status=
 		conditions.append(fn.Date(Run.started_at) <= getdate(to_date))
 	if cint(errors_only):
 		failed_steps = frappe.qb.from_(Step).select(Step.run).where(Step.error_code.isnotnull()).distinct()
-		failed_calls = (
-			frappe.qb.from_(Call).join(Step).on(Call.parent == Step.name)
-			.select(Step.run).where(Call.status == "Error").distinct()
-		)
+		failed_calls = _failed_calls(Step, Call).select(Step.run).distinct()
 		conditions.append(
 			(Run.status == "Error") | Run.name.isin(failed_steps) | Run.name.isin(failed_calls)
 		)
@@ -357,7 +347,7 @@ def list_runs(
 	page_length: int = 25,
 ) -> dict:
 	"""A page of top-level runs for /processa/runs, with the runs per day for the same filter.
-	Each run carries its step, tool call, failed step and failed tool call counts, the person
+	Each run carries its step, failed step and failed tool call counts, the person
 	who started its instance, and the tokens and cost of the whole tree its tools started."""
 	page_length = min(max(cint(page_length) or 25, 1), RUNS_PAGE_MAX)
 	start = max(cint(start), 0)
@@ -373,18 +363,8 @@ def list_runs(
 	)
 
 	steps_of = frappe.qb.from_(Step).select(fn.Count("*")).where(Step.run == Run.name)
-	failed_of = (
-		frappe.qb.from_(Step).select(fn.Count("*"))
-		.where(Step.run == Run.name).where(Step.error_code.isnotnull())
-	)
-	calls_of = (
-		frappe.qb.from_(Call).join(Step).on(Call.parent == Step.name)
-		.select(fn.Count("*")).where(Step.run == Run.name)
-	)
-	failed_calls_of = (
-		frappe.qb.from_(Call).join(Step).on(Call.parent == Step.name)
-		.select(fn.Count("*")).where(Step.run == Run.name).where(Call.status == "Error")
-	)
+	failed_of = steps_of.where(Step.error_code.isnotnull())
+	failed_calls_of = _failed_calls(Step, Call).select(fn.Count("*")).where(Step.run == Run.name)
 	from pypika import Order
 
 	query = (
@@ -393,8 +373,7 @@ def list_runs(
 			*[Run[f] for f in _LIST_RUN_FIELDS],
 			Inst.initiated_by.as_("user"),
 			Inst.context_doctype, Inst.context_docname,
-			steps_of.as_("steps"), failed_of.as_("failed_steps"), calls_of.as_("tool_calls"),
-			failed_calls_of.as_("tool_errors"),
+			steps_of.as_("steps"), failed_of.as_("failed_steps"), failed_calls_of.as_("tool_errors"),
 		)
 	)
 	if order == "steps":
@@ -421,9 +400,11 @@ def list_runs(
 		"total": sum(d["success"] + d["error"] + d["other"] for d in days),
 		"errors": sum(d["error"] for d in days),
 		"days": days,
-		"start": start,
-		"page_length": page_length,
 	}
+
+
+def _failed_calls(Step, Call):
+	return frappe.qb.from_(Call).join(Step).on(Call.parent == Step.name).where(Call.status == "Error")
 
 
 def _runs_per_day(Run, Inst, conditions: list) -> list:

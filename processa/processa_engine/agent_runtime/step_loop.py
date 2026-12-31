@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 import time
 
 import frappe
@@ -55,24 +55,7 @@ _FORCED_TOOL_REFUSED = (
 	"tool_choice is {0}, but the model answered in plain text twice instead of calling a tool."
 )
 
-_TURN_RECORD_FIELDS = {
-	"role",
-	"content",
-	"tool_calls",
-	"prompt_tokens",
-	"completion_tokens",
-	"cache_read_tokens",
-	"cache_write_tokens",
-	"latency_ms",
-	"model_latency_ms",
-	"turn_no",
-	"started_at",
-	"ended_at",
-	"response_id",
-	"stop_reason",
-	"thinking",
-	"thinking_tokens",
-}
+_TURN_RECORD_FIELDS = {f.name for f in fields(TurnRecord)}
 
 _EDIT_TOOLS = frozenset({"edit_file", "write_file", "apply_edits", "delete_file"})
 _BUDGET_WARN_SHARE = 0.75
@@ -323,11 +306,6 @@ async def _step_with_retries(
 			attempt += 1
 
 
-def _thinking_text(blocks: list) -> str:
-	"""The readable thinking of one model call; redacted blocks carry no text."""
-	return "\n\n".join(b["thinking"] for b in blocks if b.get("type") == "thinking" and b.get("thinking"))
-
-
 def _fire_tool_event(on_tool_event, phase, tool_name):
 	"""Invoke the caller's tool-event callback, never letting it break the turn."""
 	if on_tool_event is None:
@@ -415,6 +393,14 @@ async def _run_turns(
 		turns_used += 1
 		last_prompt_tokens = step.prompt_tokens
 		publish_reasoning(getattr(step, "thinking", None))
+		call_facts = {
+			"response_id": step.response_id,
+			"stop_reason": step.stop_reason,
+			"thinking": "\n\n".join(
+				b["thinking"] for b in step.thinking if b.get("type") == "thinking" and b.get("thinking")
+			),
+			"thinking_tokens": step.thinking_tokens,
+		}
 
 		if not step.tool_calls:
 			trace.append(
@@ -430,10 +416,7 @@ async def _run_turns(
 					turn_no=turns_used,
 					started_at=_turn_started_at,
 					ended_at=_now_iso(),
-					response_id=step.response_id,
-					stop_reason=step.stop_reason,
-					thinking=_thinking_text(step.thinking),
-					thinking_tokens=step.thinking_tokens,
+					**call_facts,
 				)
 			)
 			if on_turn:
@@ -479,10 +462,7 @@ async def _run_turns(
 			model_latency_ms=_model_ms,
 			turn_no=turns_used,
 			started_at=_turn_started_at,
-			response_id=step.response_id,
-			stop_reason=step.stop_reason,
-			thinking=_thinking_text(step.thinking),
-			thinking_tokens=step.thinking_tokens,
+			**call_facts,
 		)
 		frappe.flags[SUB_CALL_TURN_FLAG] = turns_used
 		results = []
