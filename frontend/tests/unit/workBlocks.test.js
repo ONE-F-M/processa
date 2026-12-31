@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
 	applyRecord,
+	blockFromEntry,
 	clock,
 	collapseFinished,
 	delegatedBlock,
@@ -111,4 +112,16 @@ test("times read as 0:29, 340 ms, 1.2 s and 34 s", () => {
 	assert.equal(duration(1200), "1.2 s");
 	assert.equal(duration(34000), "34 s");
 	assert.equal(duration(null), "");
+});
+
+test("ProsAlly's stored block reloads with the task it ran", () => {
+	const block = blockFromEntry({
+		task: "own-1",
+		agent: "prosally_agent",
+		state: "completed",
+		timestamp: "2026-01-01 10:00:00",
+		event_log: [{ kind: "tool_start", toolCallId: "c1", toolCallName: "generate_process" }],
+	});
+	assert.equal(block.title, "Drawing the process");
+	assert.equal(block.state, "done");
 });

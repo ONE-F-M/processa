@@ -3,6 +3,24 @@
 
 const AGENT_NAMES = { prosally_agent: "ProsAlly", logix_agent: "Logix", docu_agent: "Docu" };
 
+const __ = (s) => (typeof window !== "undefined" && typeof window.__ === "function" ? window.__(s) : s);
+
+export const OWN_AGENT = "prosally_agent";
+
+// What ProsAlly's own block is doing, read from the tool it runs.
+const OWN_TASKS = {
+	generate_process: "Drawing the process",
+	modify_process: "Changing the process",
+	read_process_map: "Reading a process map",
+	get_process_links: "Reading the process links",
+	search_dms_documents: "Searching documents",
+	delegate_step: "Handing a step over",
+};
+
+export function ownTitle() {
+	return __("Working on your request");
+}
+
 export function agentName(agentId) {
 	return AGENT_NAMES[agentId] || agentId || "";
 }
@@ -42,6 +60,7 @@ const FAILED_STATES = ["failed", "timed-out", "rejected", "canceled"];
 export function blockFromEntry(entry) {
 	const startedAt = Date.parse((entry.timestamp || "").replace(" ", "T")) || Date.now();
 	const block = delegatedBlock({ task: entry.task, agent: entry.agent, step: entry.step, brief: entry.brief }, startedAt);
+	if (entry.agent === OWN_AGENT) block.title = ownTitle();
 	for (const record of entry.event_log || []) applyRecord(block, record);
 	if (block.state === "working" && entry.state === "completed") {
 		applyRecord(block, { kind: "status", state: "done", elapsedMs: entry.elapsed_ms });
@@ -71,6 +90,7 @@ export function applyRecord(block, record) {
 		if (record.state !== "working") block.note = "";
 	} else if (kind === "tool_start") {
 		toolRow(block, record.toolCallId, record.toolCallName);
+		if (block.agent === OWN_AGENT && OWN_TASKS[record.toolCallName]) block.title = __(OWN_TASKS[record.toolCallName]);
 	} else if (kind === "tool_end") {
 		const row = toolRow(block, record.toolCallId, record.toolCallName);
 		row.state = "done";

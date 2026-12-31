@@ -80,10 +80,36 @@ def publish_tool_event(phase: str, call_id: str, name: str, result: str = "", el
 	"""Publish the start or the end of one tool call; the end carries a short result summary and the time."""
 	event = {"type": TOOL_START_EVENT, "toolCallId": call_id, "toolCallName": name}
 	if phase == "end":
-		lines = (result or "").strip().splitlines()
-		summary = shorten(lines[0], SUMMARY_CHARS, placeholder="...") if lines else ""
+		summary = result_summary(result)
 		event = {**event, "type": TOOL_END_EVENT, "summary": summary, "elapsedMs": cint(elapsed_ms)}
 	emit(event)
+
+
+def result_summary(result: str) -> str:
+	"""A tool result as one short line of plain text, never raw JSON."""
+	text = (result or "").strip()
+	if text.startswith(("{", "[")):
+		try:
+			text = _describe(json.loads(text))
+		except ValueError:
+			text = frappe._("done")
+	lines = text.strip().splitlines()
+	return shorten(lines[0], SUMMARY_CHARS, placeholder="...") if lines else ""
+
+
+def _describe(data) -> str:
+	if isinstance(data, list):
+		return frappe._("{0} items").format(len(data))
+	for key in ("error", "summary", "message"):
+		if isinstance(data.get(key), str) and data[key].strip():
+			return data[key]
+	for key, value in data.items():
+		if isinstance(value, list) and value:
+			return f"{len(value)} {key.replace('_', ' ')}"
+	for key in ("status", "intent"):
+		if isinstance(data.get(key), str) and data[key].strip():
+			return data[key].replace("_", " ").lower()
+	return frappe._("done")
 
 
 def publish_reasoning(blocks: list) -> None:

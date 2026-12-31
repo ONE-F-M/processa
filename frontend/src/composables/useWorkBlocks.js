@@ -4,12 +4,17 @@
 import { onBeforeUnmount, onMounted, reactive, watch } from "vue";
 import { cardItems } from "@/utils/delegatedCards";
 import { stampNow } from "@/utils/showsTime";
-import { applyRecord, collapseFinished, delegatedBlock, newBlock, recordFromStream } from "@/utils/workBlocks";
+import {
+	OWN_AGENT,
+	applyRecord,
+	collapseFinished,
+	delegatedBlock,
+	newBlock,
+	ownTitle,
+	recordFromStream,
+} from "@/utils/workBlocks";
 
 const DELEGATED_EVENT = "processa_delegated_event";
-const OWN_AGENT = "prosally_agent";
-
-const __ = (window.__ && typeof window.__ === "function") ? window.__ : (s) => s;
 
 export function useWorkBlocks({ items, conversationName, busy, status, errorMessage, agentId, scrollDown }) {
 	const enabled = agentId === OWN_AGENT;
@@ -43,7 +48,7 @@ export function useWorkBlocks({ items, conversationName, busy, status, errorMess
 		const record = recordFromStream(event);
 		if (!record) return;
 		if (!own) {
-			own = reactive(newBlock({ id: `own-${Date.now()}`, agent: OWN_AGENT, title: __("Working on your request") }));
+			own = reactive(newBlock({ id: `own-${Date.now()}`, agent: OWN_AGENT, title: ownTitle() }));
 			add(own);
 		}
 		applyRecord(own, record);

@@ -16,7 +16,7 @@ import frappe
 from frappe import _
 from werkzeug.wrappers import Response
 
-from processa.ai_agent_conversations.agui.stream import agent_event_stream
+from processa.ai_agent_conversations.agui.stream import WORK_BLOCK_AGENT, agent_event_stream
 
 
 @frappe.whitelist()
@@ -224,15 +224,33 @@ def conversation_history(conversation: str, limit: int = 30, before: str = None)
 	chain = [conversation]
 	messages = load_history(conversation, limit=min(cint(limit) or 30, 100), before=before, chain=chain)
 	notes = _chain_notes(chain, messages)
+	own_work = []
 	for message in messages:
 		metadata = message.pop("metadata", None) or {}
+		if metadata.get("work_log"):
+			own_work.append(_own_work_entry(message, metadata["work_log"]))
 		message["events"] = _replayed_events(metadata) if message["role"] == "assistant" else []
 		message["notes"] = notes.get(message["message"], [])
 	if not messages:
 		return messages
 	end = frappe.db.get_value("Chat Message", before, "creation") if before else None
 	work = work_entries(chain, messages[0]["timestamp"], end)
-	return sorted(messages + work, key=lambda entry: get_datetime(entry["timestamp"]))
+	# The sort is stable, so an own-turn block stays ahead of the reply that shares its time.
+	return sorted(own_work + messages + work, key=lambda entry: get_datetime(entry["timestamp"]))
+
+
+def _own_work_entry(message: dict, work_log: dict) -> dict:
+	"""The stored steps of ProsAlly's own turn, in the shape of a delegated step's work entry."""
+	return {
+		"role": "work",
+		"task": f"own-{message['message']}",
+		"agent": WORK_BLOCK_AGENT,
+		"state": "completed",
+		"elapsed_ms": work_log.get("elapsed_ms"),
+		"event_log": work_log.get("event_log") or [],
+		"proposals": [],
+		"timestamp": message["timestamp"],
+	}
 
 
 def _chain_notes(chain: list, messages: list) -> dict:
