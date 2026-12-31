@@ -141,7 +141,7 @@ class TestStepRecording(RunsPageFixture):
 
 
 class TestListRuns(RunsPageFixture):
-	def test_lists_top_level_runs_with_counts_and_tiles(self):
+	def test_lists_top_level_runs_with_counts_and_days(self):
 		parent = self._run(agent_latency_ms=5000, estimated_cost=0.5, total_tokens=1000)
 		child = self._run(parent_run=parent.name, estimated_cost=0.25, total_tokens=500)
 		obs.record_ai_step(parent, 1, "user", "hi")
@@ -164,18 +164,59 @@ class TestListRuns(RunsPageFixture):
 		self.assertNotIn(child.name, names)
 		row = next(r for r in page["runs"] if r.name == parent.name)
 		self.assertEqual(row.steps, 2)
-		self.assertEqual(row.tool_calls, 2)
+		self.assertEqual(row.agent_latency_ms, 5000)
 		self.assertEqual(row.failed_steps, 1)
+		self.assertEqual(row.tool_errors, 1)
 		self.assertEqual(row.child_runs, 1)
 		self.assertAlmostEqual(row.tree_estimated_cost, 0.75, places=4)
 		self.assertEqual(row.tree_total_tokens, 1500)
 		self.assertEqual(row.user, "Administrator")
 
-		summary = page["summary"]
-		self.assertEqual(summary["runs"], page["total"])
-		self.assertGreaterEqual(summary["error_runs"], 1)
-		self.assertGreaterEqual(summary["steps"], 2)
-		self.assertGreater(summary["median_latency_ms"], 0)
+	def test_runs_per_day_split_by_how_they_ended(self):
+		yesterday = add_to_date(now_datetime(), days=-1)
+		self._run()
+		self._run(status="Error", error_code="TIMEOUT")
+		self._run(status="Running", ended_at=None)
+		self._run(started_at=yesterday)
+		self._run(parent_run=self._run(started_at=yesterday).name)
+
+		page = list_runs(instance=self.instance, origin="all", page_length=50)
+		by_day = {d["day"]: d for d in page["days"]}
+		today = by_day[str(now_datetime().date())]
+		self.assertEqual((today["success"], today["error"], today["other"]), (1, 1, 1))
+		self.assertEqual(by_day[str(yesterday.date())]["success"], 2)
+		self.assertEqual([d["day"] for d in page["days"]], sorted(by_day))
+		self.assertEqual(page["total"], 5)
+		self.assertEqual(page["errors"], 1)
+
+	def test_errors_only_keeps_a_run_whose_tool_call_failed(self):
+		clean = self._run()
+		failed_call = self._run()
+		obs.record_ai_step(
+			failed_call,
+			1,
+			"tool",
+			"",
+			tool_calls=[{"name": "a", "arguments": {}, "result": "boom", "status": "Error"}],
+		)
+		self.assertFalse(frappe.db.get_value("AI Agent Step", {"run": failed_call.name}, "error_code"))
+		names = [
+			r.name
+			for r in list_runs(instance=self.instance, origin="all", errors_only=1, page_length=50)["runs"]
+		]
+		self.assertIn(failed_call.name, names)
+		self.assertNotIn(clean.name, names)
+
+	def test_search_matches_the_agent_and_the_error_code(self):
+		by_agent = self._run()
+		frappe.db.set_value("AI Agent Run", by_agent.name, "agent_configuration", "Needle Finder Agent")
+		by_code = self._run(status="Error", error_code="NEEDLE_EXCEEDED")
+		self._run()
+		names = {
+			r.name
+			for r in list_runs(instance=self.instance, origin="all", search="needle", page_length=50)["runs"]
+		}
+		self.assertEqual(names, {by_agent.name, by_code.name})
 
 	def test_errors_only_keeps_runs_with_a_failed_step_or_error_status(self):
 		clean = self._run()
@@ -271,6 +312,27 @@ class TestRunDetail(RunsPageFixture):
 		self.assertEqual(detail["tree"]["steps"][1]["tool_calls"][0]["tool_name"], "lookup")
 		self.assertEqual([s.name for s in detail["siblings"]], [first.name, second.name])
 		self.assertEqual(detail["siblings"][0]["final_output"], "first answer")
+
+	def test_detail_returns_the_model_time_effort_queue_wait_and_cost_split(self):
+		run = self._run(effort="high", queue_wait_ms=1200)
+		obs.record_ai_step(run, 1, "assistant", "done", latency_ms=900, model_latency_ms=700)
+		frappe.db.set_value("AI Agent Step", {"run": run.name}, {"input_cost": 0.002, "effort": "high"})
+
+		detail = get_run_detail(run.name)
+		self.assertEqual(detail["run"].effort, "high")
+		self.assertEqual(detail["run"].queue_wait_ms, 1200)
+		step = detail["tree"]["steps"][0]
+		self.assertEqual(step.model_latency_ms, 700)
+		self.assertEqual(step.effort, "high")
+		self.assertAlmostEqual(step.input_cost, 0.002, places=6)
+		self.assertIsNone(detail["parent"])
+
+	def test_a_child_run_names_the_run_that_started_it(self):
+		parent = self._run(bpmn_label="Route the incident")
+		child = self._run(parent_run=parent.name)
+		caller = get_run_detail(child.name)["parent"]
+		self.assertEqual(caller.name, parent.name)
+		self.assertEqual(caller.bpmn_label, "Route the incident")
 
 	def test_a_child_run_reads_as_one_turn_and_names_its_caller(self):
 		parent = self._run(final_output="the turn")

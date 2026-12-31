@@ -520,7 +520,7 @@ processa.patches.v1_0.testing_agent_reads_given_when_then_criteria #12-12-2026 t
 processa.patches.v1_0.record_tested_commit_and_retest_moved_head #10-12-2026 the Work Item records the tested commit, the comments show it short, and the Software Development map compares the PR head with it before Pending Review and tests again once when it moved
 processa.patches.v1_0.testing_agent_failed_criteria_carry_screenshot_and_trace #12-12-2026 a failed criterion carries its failing step, screenshot and trace into the PR comment, and the map skips the upload when no spec ran
 processa.patches.v1_0.testing_agent_says_why_it_stopped_and_who_acts #13-12-2026 a run that stops says its last step and why from the run records, an unmet criterion gets a reason_detail, a failed prepare_site is environment, and the Work Item comment names the assignee and the next step
-processa.patches.v1_0.prosally_step_context_library #21-12-2026 the ProsAlly Libraries box gets a library that builds the step context for Logix and Docu from a saved map
+processa.patches.v1_0.prosally_step_context_library #31-12-2026 the ProsAlly Libraries box gets a library that builds the step context for Logix and Docu from a saved map
 processa.patches.v1_0.expose_logix_and_docu_over_a2a #19-12-2026 Logix and Docu Agent are exposed over A2A so ProsAlly can delegate a step to them
 processa.patches.v1_0.docu_schema_writer_proposes_instead_of_reporting_changes #19-12-2026 the Docu Schema Writer is told to describe a DocType change as a proposal, not as done
 processa.patches.v1_0.agents_publish_stage_progress_and_thinking #19-12-2026 Logix and Docu stage scripts publish a progress line when their model call starts, and ProsAlly and Docu Agent think longer
@@ -561,3 +561,4 @@ processa.patches.v1_0.prosally_answers_unnamed_overlap_questions #29-12-2026 an 
 processa.patches.v1_0.prosally_skips_only_the_change_it_cannot_make #29-12-2026 an approved edit keeps every change that can be made
 processa.patches.v1_0.prosally_keeps_configured_steps_on_a_plain_map #29-12-2026 a small edit on a non-executable map keeps configured steps and their settings
 processa.patches.v1_0.prosally_checks_the_change_is_complete #31-12-2026 ProsAlly checks the finished map before claiming the change
+processa.patches.v1_0.prosally_sends_a_script_step_to_logix #30-12-2026 a script request for one named step goes to Logix

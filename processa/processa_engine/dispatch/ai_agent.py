@@ -380,6 +380,7 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 				pending.get("name") or "",
 				pending.get("arguments") or {},
 				human_result,
+				pending.get("id") or "",
 			)
 			if not attached:
 				record_ai_step(
@@ -388,6 +389,7 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 					"tool",
 					human_result,
 					tool_calls=[{
+						"id": pending.get("id") or "",
 						"name": pending.get("name") or "",
 						"tool_source": "diagram_task",
 						"arguments": pending.get("arguments") or {},

@@ -8,6 +8,7 @@
  "field_order": [
   "tool_name",
   "tool_source",
+  "tool_call_id",
   "status",
   "tool_args",
   "tool_result",
@@ -29,6 +30,13 @@
    "in_list_view": 1,
    "label": "Tool Source",
    "options": "diagram_task\nregistry_tool"
+  },
+  {
+   "description": "The id the model gave this call; blank when none was given.",
+   "fieldname": "tool_call_id",
+   "fieldtype": "Data",
+   "label": "Tool Call ID",
+   "read_only": 1
   },
   {
    "default": "Success",
@@ -75,7 +83,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-07-02 00:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Observability",
  "name": "AI Agent Tool Call",
