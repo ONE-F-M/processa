@@ -453,6 +453,7 @@ def record_ai_step(
 	ended_at=None,
 	step_kind: str | None = None,
 	effort: str | None = None,
+	response_id: str | None = None,
 ) -> Optional["frappe.Document"]:
 	"""Record a single AI Agent Step linked to *run*.
 
@@ -523,6 +524,7 @@ def record_ai_step(
 		"ended_at": ended_at,
 		"step_kind": step_kind,
 		"effort": _step_effort(run, role, effort),
+		"response_id": response_id or None,
 		"error_code": error_code or None,
 		"error_message": error_message or None,
 	})
@@ -543,6 +545,7 @@ def record_ai_step(
 			{
 				"tool_name": name,
 				"tool_source": call.get("tool_source") or "",
+				"tool_call_id": call.get("id") or "",
 				"tool_args": args,
 				"tool_result": call.get("result") or call.get("tool_result") or "",
 				"tool_artifact": artifact,
@@ -587,7 +590,7 @@ def latest_ordinary_step(run_name: str) -> str | None:
 	return None
 
 
-def attach_resolved_call(step_name: str, run, name: str, arguments, result: str) -> bool:
+def attach_resolved_call(step_name: str, run, name: str, arguments, result: str, call_id: str = "") -> bool:
 	"""Append a deferred call's resolved answer to the Step that made it,
 	instead of a separate Step carrying none of that turn's own cost.
 
@@ -602,6 +605,7 @@ def attach_resolved_call(step_name: str, run, name: str, arguments, result: str)
 		{
 			"tool_name": name,
 			"tool_source": "diagram_task",
+			"tool_call_id": call_id,
 			"tool_args": _fit_arguments(run, name, arguments),
 			"tool_result": result,
 			"tool_artifact": artifact,
@@ -1178,6 +1182,7 @@ def record_selector_turns(
 	for turn in new_turns:
 		tool_calls = [
 			{
+				"id": call.get("id", ""),
 				"name": call.get("name", ""),
 				"tool_source": source_map.get(call.get("name", ""), ""),
 				"arguments": call.get("arguments") or {},
@@ -1208,6 +1213,7 @@ def record_selector_turns(
 			error_message=error_message,
 			started_at=turn.get("started_at") or None,
 			ended_at=turn.get("ended_at") or None,
+			response_id=turn.get("response_id") or None,
 		)
 		next_index += 1
 		if step is not None:

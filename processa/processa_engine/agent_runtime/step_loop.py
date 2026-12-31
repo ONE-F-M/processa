@@ -68,6 +68,7 @@ _TURN_RECORD_FIELDS = {
 	"turn_no",
 	"started_at",
 	"ended_at",
+	"response_id",
 }
 
 _EDIT_TOOLS = frozenset({"edit_file", "write_file", "apply_edits", "delete_file"})
@@ -421,6 +422,7 @@ async def _run_turns(
 					turn_no=turns_used,
 					started_at=_turn_started_at,
 					ended_at=_now_iso(),
+					response_id=step.response_id,
 				)
 			)
 			if on_turn:
@@ -466,6 +468,7 @@ async def _run_turns(
 			model_latency_ms=_model_ms,
 			turn_no=turns_used,
 			started_at=_turn_started_at,
+			response_id=step.response_id,
 		)
 		frappe.flags[SUB_CALL_TURN_FLAG] = turns_used
 		results = []
@@ -499,7 +502,7 @@ async def _run_turns(
 				)
 				if _invalid:
 					turn_record.tool_calls.append(
-						ToolCallRecord(name=call.name, arguments=call.arguments, result=_invalid)
+						ToolCallRecord(name=call.name, arguments=call.arguments, result=_invalid, id=call.id)
 					)
 					repeated, last_error = _repeated_error(last_error, call.name, _invalid)
 					results.append(
@@ -543,7 +546,7 @@ async def _run_turns(
 					)
 
 			turn_record.tool_calls.append(
-				ToolCallRecord(name=call.name, arguments=call.arguments, result=result)
+				ToolCallRecord(name=call.name, arguments=call.arguments, result=result, id=call.id)
 			)
 			repeated, last_error = _repeated_error(last_error, call.name, result)
 			# Only the model's copy is marked and capped; the ToolCallRecord keeps the raw result.

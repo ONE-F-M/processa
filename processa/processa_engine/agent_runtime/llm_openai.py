@@ -155,6 +155,7 @@ class OpenAIAdapter(BaseLLMAdapter):
 			completion_tokens=completion_tokens,
 			cache_read_tokens=cache_read,
 			cache_write_tokens=cache_write,
+			response_id=getattr(response, "id", None) or "",
 		)
 
 
