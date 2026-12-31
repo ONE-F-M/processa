@@ -131,11 +131,6 @@
       "count": 2
     }
   },
-  "src/pages/Runs.vue": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/pages/Security.vue": {
     "no-unused-vars": {
       "count": 3
