@@ -11,6 +11,12 @@
   "content",
   "step_kind",
   "effort",
+  "response_id",
+  "stop_reason",
+  "provider_stop_reason",
+  "thinking",
+  "thinking_file",
+  "thinking_tokens",
   "column_break_tool",
   "tool_calls",
   "section_break_metrics",
@@ -78,6 +84,49 @@
    "fieldname": "effort",
    "fieldtype": "Data",
    "label": "Effort",
+   "read_only": 1
+  },
+  {
+   "description": "The id the provider gave this response; blank when none was returned.",
+   "fieldname": "response_id",
+   "fieldtype": "Data",
+   "label": "Response ID",
+   "read_only": 1
+  },
+  {
+   "description": "Why the model stopped, as an ATIF stop_reason value; blank when the provider gave none.",
+   "fieldname": "stop_reason",
+   "fieldtype": "Data",
+   "label": "Stop Reason",
+   "read_only": 1
+  },
+  {
+   "description": "The stop reason as the provider returned it.",
+   "fieldname": "provider_stop_reason",
+   "fieldtype": "Data",
+   "label": "Provider Stop Reason",
+   "read_only": 1
+  },
+  {
+   "description": "The model's thinking text for this call; blank when it gave none or the text is in Thinking File.",
+   "fieldname": "thinking",
+   "fieldtype": "Long Text",
+   "label": "Thinking",
+   "read_only": 1
+  },
+  {
+   "description": "Where thinking text too large to keep inline was written.",
+   "fieldname": "thinking_file",
+   "fieldtype": "Link",
+   "label": "Thinking File",
+   "options": "File",
+   "read_only": 1
+  },
+  {
+   "description": "Thinking tokens the provider reported on their own, already inside the completion tokens; blank when it reported none.",
+   "fieldname": "thinking_tokens",
+   "fieldtype": "Data",
+   "label": "Thinking Tokens",
    "read_only": 1
   },
   {
@@ -218,7 +267,7 @@
   ]
  ],
  "links": [],
- "modified": "2026-11-06 12:00:00.000000",
+ "modified": "2026-12-30 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Observability",
  "name": "AI Agent Step",

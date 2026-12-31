@@ -431,6 +431,13 @@ def p95(values: list) -> int:
 	return ordered[max(math.ceil(0.95 * len(ordered)) - 1, 0)]
 
 
+def percentile(values: list, share: float) -> int:
+	if not values:
+		return 0
+	values = sorted(values)
+	return cint(values[min(len(values) - 1, int(len(values) * share))])
+
+
 def _error_timeseries(from_d, to_d, origin: str, filters: dict, grain: str) -> dict:
 	"""Error rate, counted runs and errors per code for every bucket in the range; empty buckets are 0."""
 	Run = DocType("AI Agent Run")
