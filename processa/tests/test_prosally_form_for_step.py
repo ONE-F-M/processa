@@ -31,9 +31,7 @@ CLASSIFIER = """if True:
 
 
 def live_docu(**changes):
-	return frappe._dict(
-		{"name": DOCU, "lifecycle_status": "Live", "needs_attention_reason": None, **changes}
-	)
+	return frappe._dict({"name": DOCU, "lifecycle_status": "Live", "needs_attention_reason": None, **changes})
 
 
 class TestFormStepOutput(FrappeTestCase):
@@ -93,13 +91,17 @@ class TestFormStepOutput(FrappeTestCase):
 			output, calls = self.ask("Check result")
 		self.assertEqual(calls, [])
 		may_use.assert_called_once_with(DOCU, "Guest")
-		self.assertEqual(output["response"], "You need the Reviewer or Site Manager role to have forms drafted.")
+		self.assertEqual(
+			output["response"], "You need the Reviewer or Site Manager role to have forms drafted."
+		)
 
 	def test_docu_that_is_not_live_gives_its_reason_and_nothing_is_handed_over(self):
 		docu = live_docu(lifecycle_status="Needs Attention", needs_attention_reason="its model is disabled")
 		output, calls = self.ask("Check result", docu=docu)
 		self.assertEqual(calls, [])
-		self.assertEqual(output["response"], "Docu is not available: its model is disabled. Ask an administrator.")
+		self.assertEqual(
+			output["response"], "Docu is not available: its model is disabled. Ask an administrator."
+		)
 
 	def test_docu_not_live_without_a_reason_gives_its_status(self):
 		output, _calls = self.ask("Check result", docu=live_docu(lifecycle_status="Draft"))
@@ -134,8 +136,9 @@ class TestFormStepOutput(FrappeTestCase):
 	def ask(self, step: str, model: str | None = None, message: str | None = None, docu=None):
 		"""The reply for a request naming step, and the delegate_step calls it made."""
 		calls = []
-		with self.docu(live_docu() if docu is None else docu), patch(
-			"processa.a2a.step_jobs.delegate_step", lambda *args: calls.append(args)
+		with (
+			self.docu(live_docu() if docu is None else docu),
+			patch("processa.a2a.step_jobs.delegate_step", lambda *args: calls.append(args)),
 		):
 			output = import_script(LIBRARY).form_step_output(
 				"CONV-1", self.model if model is None else model, message or REQUEST.format(step), step
@@ -189,7 +192,8 @@ class TestClassifierEdit(FrappeTestCase):
 		case = get_doc.call_args.args[0]
 		self.assertEqual(case["title"], patch_module.CASE_TITLE)
 		self.assertEqual(
-			case["input_user_prompt"], "Add a form for Apply for Leave with employee, from date, to date and reason"
+			case["input_user_prompt"],
+			"Add a form for Apply for Leave with employee, from date, to date and reason",
 		)
 		regexes = [a["value"] for a in case["assertions"] if a["assertion_type"] == "regex"]
 		self.assertEqual(regexes[-2:], ["Apply for Leave", "Docu"])

@@ -17,21 +17,16 @@ from processa.patches.v1_0.prosally_sends_a_script_step_to_logix import (
 	MAP_XML,
 	SHAPE,
 	SUITE_TITLE,
-	_approve,
-	_calls,
 	apply_edits,
+	approve_scripts,
 	edit_prompt,
-	task_scripts,
 )
 
 MARKER = "FORM_FOR_STEP"
 REASON = "ProsAlly sends a form request for one step to Docu."
 CASE_TITLE = "A form request for one named step goes to Docu, with nothing drawn"
 
-ALLOWED = (
-	'frozenset({"DIAGNOSE", "SCRIPT_FOR_STEP"})',
-	'frozenset({"DIAGNOSE", "SCRIPT_FOR_STEP", "FORM_FOR_STEP"})',
-)
+ALLOWED = ('"DIAGNOSE", "SCRIPT_FOR_STEP"', '"DIAGNOSE", "SCRIPT_FOR_STEP", "FORM_FOR_STEP"')
 BRANCH = (
 	'    elif intent == "SCRIPT_FOR_STEP":\n',
 	"""    elif intent == "FORM_FOR_STEP":
@@ -72,19 +67,8 @@ def execute():
 		edit_prompt(agent, sub_agent_id, (RULE, SCHEMA, NO_SUMMARY), MARKER)
 	frappe.cache.delete_value(f"agent_config:{AGENT_ID}")
 	if process_model:
-		approve_scripts(process_model)
+		approve_scripts(process_model, REASON)
 		add_eval_case(agent, process_model)
-
-
-def approve_scripts(process_model: str) -> None:
-	model = frappe.db.get_value(
-		"BPMN Process Model", process_model, ["bpmn_xml", "process_name"], as_dict=True
-	)
-	if not model.process_name:
-		return
-	for task_id, name in task_scripts(model.bpmn_xml).items():
-		if name in (CLASSIFY, prosally_step_context_library.LIBRARY):
-			_approve(model.process_name, task_id, name, REASON)
 
 
 def add_eval_case(agent: str, process_model: str) -> None:
@@ -109,6 +93,6 @@ def add_eval_case(agent: str, process_model: str) -> None:
 				{"assertion_type": "regex", "value": "Apply for Leave"},
 				{"assertion_type": "regex", "value": "Docu"},
 			],
-			"expected_tool_calls": _calls("classify_intent"),
+			"expected_tool_calls": [{"call_order": 1, "tool_name": "classify_intent"}],
 		}
-	).insert(ignore_permissions=True)
+	).insert(ignore_permissions=True)  # patch: seeded eval case

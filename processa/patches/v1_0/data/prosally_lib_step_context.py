@@ -83,7 +83,9 @@ def form_step_output(conversation, process_model, message, asked):
 		as_dict=True,
 	)
 	if docu is None or docu.lifecycle_status != "Live":
-		reason = docu and (docu.needs_attention_reason or docu.lifecycle_status) or _("it is not set up on this site")
+		reason = _("it is not set up on this site")
+		if docu:
+			reason = docu.needs_attention_reason or docu.lifecycle_status
 		return _form_reply(_("Docu is not available: {0}. Ask an administrator.").format(reason))
 	if not user_may_use_agent(docu.name, frappe.flags.get("requesting_user")):
 		roles = " or ".join(sorted(allowed_roles_for(docu.name)))
