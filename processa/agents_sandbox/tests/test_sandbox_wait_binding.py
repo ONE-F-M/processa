@@ -122,3 +122,12 @@ class TestSandboxWaitBinding(FrappeTestCase):
 			cb._settle(stale, {"status": "prepared"})
 		self.assertEqual(len(self._resumed_with(run.name)), 1)
 		self.assertEqual(frappe.db.get_value("Agent Sandbox Run", run.name, "resume_enqueued"), 1)
+
+	def test_every_attempt_gets_the_id_of_the_tool_call_that_waits(self):
+		original = self._run("failed")
+		retry = self._run("running", retry_of=original.name)
+		marker = {"agent_sandbox_run": original.name, "run": self.agent_run.name, "call_id": "call_7"}
+		with patch.object(frappe, "enqueue", lambda *a, **k: self.jobs.append(k)):
+			bind_agent_sandbox_wait(self.instance, TASK, marker)
+		for name in (original.name, retry.name):
+			self.assertEqual(frappe.db.get_value("Agent Sandbox Run", name, "caller_call_id"), "call_7")

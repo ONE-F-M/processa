@@ -9,6 +9,9 @@
   "process_model",
   "agent_configuration",
   "parent_run",
+  "parent_reason",
+  "parent_call_id",
+  "retry_of",
   "prompt_hash",
   "bpmn_id",
   "bpmn_label",
@@ -95,6 +98,26 @@
    "options": "AI Agent Run",
    "read_only": 1,
    "description": "The run whose tool started this one. Empty for a top-level run."
+  },
+  {
+   "fieldname": "parent_reason",
+   "fieldtype": "Data",
+   "label": "Parent Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "parent_call_id",
+   "fieldtype": "Data",
+   "label": "Parent Call Id",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "retry_of",
+   "fieldtype": "Link",
+   "label": "Retry Of",
+   "options": "AI Agent Run",
+   "read_only": 1
   },
   {
    "fieldname": "prompt_hash",
@@ -439,7 +462,7 @@
   ]
  ],
  "links": [],
- "modified": "2026-12-24 10:00:00.000000",
+ "modified": "2026-12-31 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Agent Observability",
  "name": "AI Agent Run",

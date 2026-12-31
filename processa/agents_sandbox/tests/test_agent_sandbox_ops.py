@@ -581,6 +581,13 @@ class TestRetryPolicy(AgentSandboxCase):
 		self.assertEqual(kwargs["json"]["action"], "run_tests")
 		self.assertEqual(kwargs["json"]["agent_name"], "Dev Agent")
 
+	def test_dispatch_copies_the_call_id_to_the_new_run(self):
+		original = self._run(agent_name="Dev Agent", action="run_tests")
+		original.db_set("caller_call_id", "call_7", update_modified=False)
+		self._dispatch(original)
+		copied = frappe.db.get_value("Agent Sandbox Run", {"retry_of": original.name}, "caller_call_id")
+		self.assertEqual(copied, "call_7")
+
 	def test_dispatch_forwards_the_same_action_and_args_as_the_original(self):
 		original = self._run(agent_name="Dev Agent", action="open_pull_request", args={"summary": "fix it"})
 		_result, mock_post = self._dispatch(original)

@@ -29,6 +29,7 @@ def bind_a2a_wait(instance, task, marker: dict) -> None:
 			{
 				# agent_run is the run doing the work and derives the task's state; the waiting caller goes here.
 				"caller_agent_run": run_name or None,
+				"caller_call_id": marker.get("call_id") or None,
 				"caller_instance": instance.name,
 				# Not caller_wf_task_id, which resumes a parked Service Task directly; this agent resumes by checkpoint.
 				"wf_task_id": str(getattr(task, "id", "") or ""),
@@ -74,6 +75,7 @@ def bind_agent_sandbox_wait(instance, task, marker: dict) -> None:
 				name,
 				{
 					"caller_agent_run": agent_run_name or None,
+					"caller_call_id": marker.get("call_id") or None,
 					"caller_instance": instance.name,
 					"caller_wf_task_id": str(getattr(task, "id", "") or ""),
 				},

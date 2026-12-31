@@ -598,6 +598,7 @@ def dispatch_ai_agent(instance, task, task_cfg: dict, bpmn_id: str, resume_run: 
 			"tool": pending_name,
 			"label": label,
 			"arguments": pending.get("arguments") or {},
+			"call_id": pending.get("id") or "",
 		}
 		deferred_wait = (result.suspension or {}).get("deferred_wait") or {}
 		if deferred_wait.get("a2a_task"):

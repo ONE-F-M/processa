@@ -384,8 +384,8 @@ class TestADelegatedRunKnowsItsCaller(FrappeTestCase):
 			"context_doctype": "A2A Task",
 			"context_docname": "A2A-1",
 		})
-		with patch.object(observability.frappe.db, "get_value", return_value="RUN-PARENT"):
-			self.assertEqual(observability._delegating_run(instance), "RUN-PARENT")
+		with patch.object(observability.frappe.db, "get_value", return_value=("RUN-PARENT", "call_7")):
+			self.assertEqual(observability._delegating_run(instance), ("RUN-PARENT", "call_7"))
 
 	def test_an_instance_that_is_not_a_delegation_has_no_parent(self):
 		from processa.ai_agent_observability import observability
@@ -395,7 +395,7 @@ class TestADelegatedRunKnowsItsCaller(FrappeTestCase):
 			"context_doctype": "Chat Conversation",
 			"context_docname": "CONV-1",
 		})
-		self.assertIsNone(observability._delegating_run(instance))
+		self.assertEqual(observability._delegating_run(instance), (None, None))
 
 	def test_a_task_that_records_no_caller_leaves_the_parent_empty(self):
 		from processa.ai_agent_observability import observability
@@ -406,7 +406,7 @@ class TestADelegatedRunKnowsItsCaller(FrappeTestCase):
 			"context_docname": "A2A-2",
 		})
 		with patch.object(observability.frappe.db, "get_value", return_value=None):
-			self.assertIsNone(observability._delegating_run(instance))
+			self.assertEqual(observability._delegating_run(instance), (None, None))
 
 
 class TestEveryRunNumbersItsStepsFromOne(RunsPageFixture):

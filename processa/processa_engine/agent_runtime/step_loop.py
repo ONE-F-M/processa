@@ -25,7 +25,12 @@ from processa.processa_engine.agent_runtime.llm_types import (
 	TurnRecord,
 )
 from processa.ai_agent_conversations.loop_compaction import compact_transcript, has_turns_to_compact
-from processa.ai_agent_observability.observability import SUB_CALL_TURN_FLAG, tool_call_status, clear_tool_artifacts
+from processa.ai_agent_observability.observability import (
+	CURRENT_CALL_FLAG,
+	SUB_CALL_TURN_FLAG,
+	clear_tool_artifacts,
+	tool_call_status,
+)
 from processa.ai_agent_skills.tools.shape_tools import PAUSE_HELD_FLAG, BudgetExceeded, ToolDeferred
 from processa.processa_engine.agent_runtime.turn_signal import (
 	publish_progress,
@@ -512,6 +517,8 @@ async def _run_turns(
 				_tool_t0 = time.perf_counter()
 				result = ""
 				publish_progress(frappe._("Running {0}").format(call.name.replace("_", " ")), turns_used, max_turns)
+				outer_call = frappe.flags.get(CURRENT_CALL_FLAG)
+				frappe.flags[CURRENT_CALL_FLAG] = call.id
 				try:
 					try:
 						result = str(tool.fn(**call.arguments))
@@ -534,6 +541,7 @@ async def _run_turns(
 					except Exception as exc:
 						result = f"Error calling {call.name}: {exc}"
 				finally:
+					frappe.flags[CURRENT_CALL_FLAG] = outer_call
 					_fire_tool_event(on_tool_event, "end", call.name)
 					publish_tool_event(
 						"end", call.id, call.name, result, int((time.perf_counter() - _tool_t0) * 1000)

@@ -23,7 +23,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from processa.ai_agent_observability import observability as obs
-from processa.ai_agent_observability.reports.runs import _step_rows
+from processa.ai_agent_observability.reports.runs import _step_rows, get_run_detail
 from processa.api.insights import get_recent_runs, get_run_tree
 
 
@@ -283,3 +283,51 @@ class TestRunTree(RunTreeFixture):
 	def test_a_missing_run_is_an_error(self):
 		with self.assertRaises(frappe.DoesNotExistError):
 			get_run_tree("no-such-run")
+
+
+class TestAChildGoesUnderItsToolCall(RunTreeFixture):
+	def _parent_with_two_calls(self):
+		parent = self._run()
+		for index, call_id in ((1, "call_a"), (2, "call_b")):
+			call = {"id": call_id, "name": "write_script", "arguments": {}, "result": "{}"}
+			obs.record_ai_step(parent, index, "tool", "", tool_calls=[call])
+		return parent
+
+	def _placed(self, parent):
+		tree = get_run_detail(parent.name)["tree"]
+		by_step = {s["step_index"]: [c["run"]["name"] for c in s["child_runs"]] for s in tree["steps"]}
+		return by_step, [c["run"]["name"] for c in tree["unplaced_children"]]
+
+	def _child(self, parent, call_id=None):
+		child = self._run(bpmn_id="write_script", parent_run=parent.name)
+		if call_id:
+			child.db_set("parent_call_id", call_id, update_modified=False)
+		return child
+
+	def test_two_runs_of_one_tool_each_sit_under_their_own_call(self):
+		parent = self._parent_with_two_calls()
+		second = self._child(parent, "call_b")
+		first = self._child(parent, "call_a")
+		by_step, unplaced = self._placed(parent)
+		self.assertEqual(by_step, {1: [first.name], 2: [second.name]})
+		self.assertEqual(unplaced, [])
+
+	def test_a_run_started_by_the_later_call_is_not_shown_under_the_earlier_one(self):
+		parent = self._parent_with_two_calls()
+		child = self._child(parent, "call_b")
+		by_step, _unplaced = self._placed(parent)
+		self.assertEqual(by_step, {1: [], 2: [child.name]})
+
+	def test_a_call_id_no_step_holds_leaves_the_run_unplaced(self):
+		parent = self._parent_with_two_calls()
+		child = self._child(parent, "call_gone")
+		by_step, unplaced = self._placed(parent)
+		self.assertEqual(by_step, {1: [], 2: []})
+		self.assertEqual(unplaced, [child.name])
+
+	def test_a_run_with_no_call_id_is_still_placed_by_tool_name(self):
+		parent = self._parent_with_two_calls()
+		child = self._child(parent)
+		by_step, unplaced = self._placed(parent)
+		self.assertEqual(by_step, {1: [child.name], 2: []})
+		self.assertEqual(unplaced, [])

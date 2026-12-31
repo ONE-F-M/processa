@@ -52,6 +52,7 @@ class AgentSandboxRun(Document):
 		attempt: DF.Int
 		bpmn_id: DF.Data | None
 		caller_agent_run: DF.Link | None
+		caller_call_id: DF.Data | None
 		caller_instance: DF.Link | None
 		caller_wf_task_id: DF.Data | None
 		commands: DF.Table[AgentSandboxCommand]
