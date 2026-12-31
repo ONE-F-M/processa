@@ -109,7 +109,7 @@ def add_eval_case(case: dict) -> None:
 		"case_type": "Trajectory",
 		"title": case["title"],
 		"input_user_prompt": case["input_user_prompt"],
-		"input_context": json.dumps({}),
+		"input_context": json.dumps(case.get("context", {})),
 		"assertions": [{"assertion_type": "regex", "value": case["regex"]}],
 		"expected_tool_calls": [{"call_order": 1, "tool_name": "classify_intent", "matcher": "equals"}],
 	}).insert(ignore_permissions=True)
