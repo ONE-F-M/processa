@@ -7,6 +7,7 @@ import { EDITOR_KEY } from "@/composables/Editor/useEditorState";
 const ed = inject(EDITOR_KEY);
 const readonly = toRef(ed.props, "readonly");
 const modelName = toRef(ed.props, "modelName");
+const saveStatus = toRef(ed.props, "saveStatusText");
 
 // Links a script to a step the way the properties panel does: the serverScript attribute and the script property.
 function linkScript(stepId, scriptName) {
@@ -47,6 +48,7 @@ const {
 				:get-canvas-xml="getCanvasXml"
 				:get-scope-id="getOpenSubProcessId"
 				:get-lint-issues="getLintIssues"
+				:save-status="saveStatus"
 				@close="showProsAllyPanel = false"
 				@bpmn-generated="onProsAllyBpmnGenerated"
 			/>
@@ -72,6 +74,7 @@ const {
 				:get-canvas-xml="getCanvasXml"
 				:get-scope-id="getOpenSubProcessId"
 				:get-lint-issues="getLintIssues"
+				:save-status="saveStatus"
 				@close="showProsAllyPanel = false"
 				@bpmn-generated="onProsAllyBpmnGenerated"
 			/>

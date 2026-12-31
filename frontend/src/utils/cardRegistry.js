@@ -23,6 +23,7 @@ export const prosAllyCardRegistry = {
 	"onefm.script_diff": ProsAllyScriptCard,
 	"onefm.doctype_schema": ProsAllyFormCard,
 	"onefm.field_changes": ProsAllyFieldCard,
+	"onefm.table": DataTableCard,
 };
 
 export const cardRegistry = {

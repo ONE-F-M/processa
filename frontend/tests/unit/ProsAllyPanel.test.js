@@ -30,14 +30,17 @@ function mountLogic() {
 		"useProsAllyCards",
 		"CARD_HOST",
 		"useProsAllyThreads",
-		`${body}\nreturn { confirmedAction, turnContext, onChoice, onTurnSent, onTurnComplete, answering };`,
+		"watch",
+		`${body}\nreturn { confirmedAction, turnContext, onChoice, onTurnSent, onTurnComplete, answering, onCardAction, chat };`,
 	)
 	const ref = (value) => ({ value })
 	const computed = (fn) => ({ get value() { return fn() } })
 	const resumed = () => ({ conversation: ref(""), ready: ref(true) })
 	const threads = () => ({ threads: ref([]), loading: ref(false), error: ref(""), hasMore: ref(false), reload() {}, loadMore() {} })
-	const logic = factory(ref, computed, {}, () => {}, resumed, () => {}, () => ({ host: {} }), Symbol("host"), threads)
-	return logic
+	const watchers = []
+	const watch = (_source, callback) => watchers.push(callback)
+	const logic = factory(ref, computed, {}, () => {}, resumed, () => {}, () => ({ host: {} }), Symbol("host"), threads, watch)
+	return { ...logic, watchers }
 }
 
 test("ProsAllyPanel clears confirmed_action when the turn that carried it is sent", () => {
@@ -114,4 +117,31 @@ test("ProsAllyPanel exposes ask, which sends through the chat panel", () => {
 	assert.match(panel, /defineExpose\(\{ ask \}\)/)
 	assert.match(panel, /chat\.value\?\.send\(text\)/)
 	assert.match(panel, /<AgentChatPanel\s+ref="chat"/)
+})
+
+test("an applied diagram is planned once the editor has saved it, and only once", () => {
+	const logic = mountLogic()
+	const sent = []
+	logic.chat.value = { send: (text, context) => { sent.push([text, context]); logic.onTurnSent() } }
+	const saveStatus = logic.watchers[0]
+	saveStatus("Saved")
+	assert.deepEqual(sent, [])
+	logic.onCardAction({ name: "onefm.bpmn_preview", action: "apply-diagram", value: { bpmn_xml: "<x/>" }, confirm() {}, fail() {} })
+	saveStatus("Saving...")
+	assert.deepEqual(sent, [])
+	saveStatus("Saved")
+	saveStatus("Saved")
+	assert.deepEqual(sent, [["Plan the work for every step", { confirmed_action: "BUILD_ALL" }]])
+	const editor = source("Editor/BpmnProsAlly/BpmnProsAlly.vue")
+	assert.equal(editor.match(/:save-status="saveStatus"/g).length, 2)
+	assert.match(editor, /const saveStatus = toRef\(ed\.props, "saveStatusText"\)/)
+})
+
+test("the work plan table shows in the ProsAlly chat with its statuses as badges", () => {
+	const registry = readFileSync(fileURLToPath(new URL("../../src/utils/cardRegistry.js", import.meta.url)), "utf8")
+	const prosAlly = registry.slice(registry.indexOf("prosAllyCardRegistry"), registry.indexOf("export const cardRegistry"))
+	assert.match(prosAlly, /"onefm\.table": DataTableCard/)
+	const table = source("Chat/Primitives/DataTable/DataTable.vue")
+	assert.match(table, /<Badge\s+v-if="col\.badge"/)
+	assert.match(table, /\.prim-dt-scroll \{ overflow-x: auto; \}/)
 })
