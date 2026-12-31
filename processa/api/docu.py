@@ -1153,7 +1153,14 @@ def _customize_single_doctype(name: str, fields: list) -> str:
 	return "customized"
 
 
-FIELD_PROPERTY_TYPES = {"depends_on": "Code", "label": "Data", "hidden": "Check", "reqd": "Check", "read_only": "Check"}
+FIELD_PROPERTY_TYPES = {
+	"depends_on": "Code",
+	"label": "Data",
+	"hidden": "Check",
+	"reqd": "Check",
+	"read_only": "Check",
+	"default": "Text",
+}
 _FLAG_WORDS = {
 	"hidden": ("{0} is now hidden.", "{0} is now visible."),
 	"reqd": ("{0} is now mandatory.", "{0} is now optional."),
@@ -1162,9 +1169,10 @@ _FLAG_WORDS = {
 
 
 def apply_field_properties(doctype: str, changes: list) -> list:
-	"""Set depends_on, label, hidden, reqd or read_only on existing fields and return one plain line per change.
+	"""Set depends_on, label, hidden, reqd, read_only or default on existing fields and return one plain line per change.
 
-	A custom DocType is edited in place; any other DocType gets a Property Setter.
+	A custom DocType is edited in place; any other DocType gets a Property Setter. A dropdown default that is not
+	one of its choices is refused before anything is written.
 	"""
 	if not _may_change_forms():
 		frappe.throw(_("You are not allowed to change forms through Docu."), frappe.PermissionError)
@@ -1175,8 +1183,18 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 	for change in changes:
 		if change.get("property") not in FIELD_PROPERTY_TYPES:
 			frappe.throw(_("I can only show, hide, rename, require or lock a field, not set {0}.").format(change.get("property")))
-		if not meta.get_field(change.get("fieldname")):
+		field = meta.get_field(change.get("fieldname"))
+		if not field:
 			frappe.throw(_("{0} has no field named {1}.").format(doctype, change.get("fieldname")))
+		if change["property"] == "default" and field.fieldtype == "Select":
+			choices = [c.strip() for c in (field.options or "").split("\n") if c.strip()]
+			default = _property_value(change)
+			if default and default not in choices:
+				frappe.throw(
+					_("The default for {0} was not set because {1} is not one of its choices ({2}). Nothing was changed.").format(
+						field.label or field.fieldname, default, ", ".join(choices)
+					)
+				)
 
 	if _propose_only():
 		return [
@@ -1208,10 +1226,10 @@ def apply_field_properties(doctype: str, changes: list) -> list:
 
 
 def _property_value(change: dict):
-	"""The value a field property change stores: text for depends_on and label, 0 or 1 otherwise."""
+	"""The value a field property change stores: text for depends_on, label and default, 0 or 1 otherwise."""
 	value = change.get("value")
-	if change["property"] in ("depends_on", "label"):
-		return (value or "").strip()
+	if change["property"] in ("depends_on", "label", "default"):
+		return frappe.utils.cstr(value).strip()
 	return int(bool(frappe.utils.sbool(value)))
 
 
@@ -1219,6 +1237,8 @@ def _describe_property(meta, fieldname: str, prop: str, value) -> str:
 	label = meta.get_field(fieldname).label or fieldname
 	if prop == "label":
 		return _("{0} is now labelled {1}.").format(label, value)
+	if prop == "default":
+		return _("{0} now defaults to {1}.").format(label, value) if value else _("{0} has no default value.").format(label)
 	if prop != "depends_on":
 		return _(_FLAG_WORDS[prop][0 if value else 1]).format(label)
 	if not value:
