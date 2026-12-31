@@ -383,6 +383,10 @@ def _record_sandbox_trace(agent_run, trace: list) -> None:
 			cache_write_tokens=turn.get("cache_write_tokens", 0),
 			latency_ms=turn.get("latency_ms", 0),
 			tool_calls=tool_calls,
+			response_id=turn.get("response_id") or None,
+			stop_reason=turn.get("stop_reason") or None,
+			thinking=turn.get("thinking") or None,
+			thinking_tokens=turn.get("thinking_tokens"),
 		)
 
 
