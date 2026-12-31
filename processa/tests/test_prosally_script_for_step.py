@@ -7,6 +7,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from processa.patches.v1_0 import prosally_script_step_library_refresh as refresh_patch
 from processa.patches.v1_0 import prosally_sends_a_script_step_to_logix as patch_module
 from processa.patches.v1_0.prosally_scope_modify_to_subprocess import with_edits
 from processa.tests.library import import_script
@@ -133,6 +134,12 @@ class TestClassifierEdit(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Server Script", patch_module.CLASSIFY, "script"), once)
 		self.assertEqual(once.count('elif intent == "SCRIPT_FOR_STEP":'), 1)
 		self.assertEqual(once.count('elif intent == "DIAGNOSE":'), 1)
+
+	def test_the_refresh_patch_brings_the_site_library_up_to_date(self):
+		refresh_patch.execute()
+		frappe.db.set_value("Server Script", LIBRARY, "script", "stale = 1")
+		refresh_patch.execute()
+		self.assertIn("_request_for", frappe.db.get_value("Server Script", LIBRARY, "script"))
 
 	def route(self, intent: str):
 		"""Where the edited classifier sends intent, and the library call it made."""
