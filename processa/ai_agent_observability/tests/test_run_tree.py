@@ -325,6 +325,17 @@ class TestAChildGoesUnderItsToolCall(RunTreeFixture):
 		self.assertEqual(by_step, {1: [], 2: []})
 		self.assertEqual(unplaced, [child.name])
 
+	def test_a_call_id_two_steps_share_places_its_runs_by_tool_name(self):
+		parent = self._run()
+		for index in (1, 2):
+			call = {"id": "write_script::0", "name": "write_script", "arguments": {}, "result": "{}"}
+			obs.record_ai_step(parent, index, "tool", "", tool_calls=[call])
+		first = self._child(parent, "write_script::0")
+		second = self._child(parent, "write_script::0")
+		by_step, unplaced = self._placed(parent)
+		self.assertEqual(sorted(by_step[1] + by_step[2]), sorted([first.name, second.name]))
+		self.assertEqual((len(by_step[1]), len(by_step[2]), unplaced), (1, 1, []))
+
 	def test_a_run_with_no_call_id_is_still_placed_by_tool_name(self):
 		parent = self._parent_with_two_calls()
 		child = self._child(parent)

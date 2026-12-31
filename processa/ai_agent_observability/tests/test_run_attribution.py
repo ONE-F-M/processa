@@ -188,14 +188,18 @@ class TestAChildRunNamesTheCallThatStartedIt(RunFixture):
 		frappe.flags[obs.CURRENT_RUN_FLAG] = parent.name
 		frappe.flags[obs.CURRENT_CALL_FLAG] = "call_1"
 		child = self._created()
-		self.assertEqual((child.parent_run, child.parent_reason, child.parent_call_id), (parent.name, "subagent", "call_1"))
+		self.assertEqual(
+			(child.parent_run, child.parent_reason, child.parent_call_id), (parent.name, "subagent", "call_1")
+		)
 
 	def test_a_run_started_for_an_a2a_task_carries_the_callers_call_id(self):
 		parent = self._run()
 		frappe.flags[obs.CURRENT_CALL_FLAG] = "call_of_another_request"
 		with patch.object(obs, "_delegating_run", return_value=(parent.name, "call_9")):
 			child = self._created()
-		self.assertEqual((child.parent_run, child.parent_reason, child.parent_call_id), (parent.name, "subagent", "call_9"))
+		self.assertEqual(
+			(child.parent_run, child.parent_reason, child.parent_call_id), (parent.name, "subagent", "call_9")
+		)
 
 	def test_a_run_with_no_parent_has_no_reason_call_or_retry(self):
 		run = self._created()

@@ -110,13 +110,20 @@ def _run_node(run: dict, depth: int) -> dict:
 
 	called_as = _tool_names_of_children(run["name"], children)
 	unplaced = list(child_nodes)
-	step_of_call = {c.get("tool_call_id"): step for step in steps for c in step["tool_calls"]}
-	by_tool_name = [n for n in child_nodes if not n["run"].get("parent_call_id")]
+	holders = {}
+	for step in steps:
+		for call_id in {c.get("tool_call_id") for c in step["tool_calls"]}:
+			holders.setdefault(call_id, []).append(step)
+	# A call id held by two steps names neither, so that child is placed by tool name.
+	by_tool_name = []
 	for node in child_nodes:
-		step = None if node in by_tool_name else step_of_call.get(node["run"]["parent_call_id"])
-		if step is not None:
-			step["child_runs"].append(node)
+		call_id = node["run"].get("parent_call_id")
+		found = holders.get(call_id, []) if call_id else []
+		if len(found) == 1:
+			found[0]["child_runs"].append(node)
 			unplaced.remove(node)
+		elif found or not call_id:
+			by_tool_name.append(node)
 	for step in steps:
 		for tool_name in step["tool_names"]:
 			match = next(

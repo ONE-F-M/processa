@@ -462,7 +462,7 @@ class TestSandboxAiAgentRunLinks(CallbackCase):
 				"status": "Suspended",
 				"started_at": frappe.utils.now_datetime(),
 			}
-		).insert(ignore_permissions=True)  # test fixture, no user session
+		).insert()
 		self.addCleanup(frappe.db.delete, "AI Agent Run", {"name": doc.name})
 		return doc.name
 
