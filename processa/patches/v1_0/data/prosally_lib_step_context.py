@@ -28,11 +28,8 @@ def script_step_output(conversation, process_model, message, asked):
 		)
 	if not asked:
 		return _script_reply(_("Which step do you want the script for?"))
-	tasks = {
-		e.get("name"): e.get("id")
-		for e in ET.fromstring(xml.strip().encode()).iter()
-		if e.get("name") and _type_of(e).endswith("Task")
-	}
+	named = [e for e in ET.fromstring(xml.strip().encode()).iter() if e.get("name")]
+	tasks = {e.get("name"): e.get("id") for e in named if _type_of(e).endswith("Task")}
 	name = next((n for n in tasks if n.lower() == asked.lower()), None)
 	if not name:
 		close = difflib.get_close_matches(asked, list(tasks))
