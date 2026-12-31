@@ -6,7 +6,7 @@ the site. Anything without the text to change, or already changed, is left alone
 
 import frappe
 
-AGENT_ID = "prosally"
+AGENT_ID = "prosally_agent"
 SUB_AGENT_ID = "process_generator"
 SKILL = "bpmn-modelling-rules-and-ir-schema"
 IR_LIBRARY = "ProsAlly: Lib IR"
