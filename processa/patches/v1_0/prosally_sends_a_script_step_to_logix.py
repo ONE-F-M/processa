@@ -79,24 +79,22 @@ def add_eval_case(agent: str, process_model: str) -> None:
 		return
 	if frappe.db.exists("AI Eval Case", {"suite": suite, "title": CASE_TITLE}):
 		return
-	case = frappe.new_doc("AI Eval Case")
-	case.suite = suite
-	case.title = CASE_TITLE
-	case.case_type = "Trajectory"
-	case.process_model = process_model
-	case.bpmn_id = SHAPE
-	case.input_user_prompt = (
-		"Write the script for Validate Leave. Reject the request if the leave starts in the past."
-	)
-	case.input_context = json.dumps({"current_xml": MAP_XML})
-	case.set(
-		"assertions",
-		[
-			*BASE_ASSERTIONS,
-			{"assertion_type": "no_tool_call", "value": "generate_process, modify_process"},
-			{"assertion_type": "regex", "value": "Validate Leave"},
-			{"assertion_type": "regex", "value": "Logix"},
-		],
-	)
-	case.set("expected_tool_calls", _calls("classify_intent"))
-	case.insert(ignore_permissions=True)  # patch: seeded eval case
+	frappe.get_doc(
+		{
+			"doctype": "AI Eval Case",
+			"suite": suite,
+			"title": CASE_TITLE,
+			"case_type": "Trajectory",
+			"process_model": process_model,
+			"bpmn_id": SHAPE,
+			"input_user_prompt": "Write the script for Validate Leave. Reject the request if the leave starts in the past.",
+			"input_context": json.dumps({"current_xml": MAP_XML}),
+			"assertions": [
+				*BASE_ASSERTIONS,
+				{"assertion_type": "no_tool_call", "value": "generate_process, modify_process"},
+				{"assertion_type": "regex", "value": "Validate Leave"},
+				{"assertion_type": "regex", "value": "Logix"},
+			],
+			"expected_tool_calls": _calls("classify_intent"),
+		}
+	).insert(ignore_permissions=True)  # patch: seeded eval case

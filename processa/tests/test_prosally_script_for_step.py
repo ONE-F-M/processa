@@ -65,9 +65,20 @@ class TestScriptStepOutput(FrappeTestCase):
 		self.assertEqual(calls, [])
 		self.assertEqual(output["response"], "Save the map first. Then I can send Add up to Logix.")
 
-	def test_the_linked_script_is_read_as_the_person_and_goes_in_the_brief(self):
+	def test_a_step_typed_in_another_case_is_swapped_in_the_option_and_a_step_not_typed_is_named(self):
+		output, _calls = self.ask("Ad upp", message=REQUEST.format("ad UPP"))
+		self.assertEqual(output["options"], [REQUEST.format("Add up")])
+		output, _calls = self.ask("Ad upp", message="Script that step")
+		self.assertEqual(output["options"], ["Write the script for Add up"])
+
+	def test_a_request_that_names_no_step_is_asked_which_step(self):
+		output, calls = self.ask("")
+		self.assertEqual(calls, [])
+		self.assertEqual(output["response"], "Which step do you want the script for?")
+
+	def test_the_brief_is_the_request_alone_when_the_person_can_read_the_linked_script(self):
 		_output, calls = self.ask("Add up")
-		self.assertIn("Current script Fixture Total Script:\ntotal = 1 + 1", calls[0][3])
+		self.assertEqual(calls[0][3], REQUEST.format("Add up"))
 
 	def test_a_script_the_person_cannot_read_stops_the_hand_over(self):
 		frappe.flags.requesting_user = "Guest"
@@ -84,12 +95,12 @@ class TestScriptStepOutput(FrappeTestCase):
 			output = import_script(LIBRARY).script_step_output("CONV-1", self.model, "x", "Add up")
 		self.assertEqual(output["response"], "Logix is not live.")
 
-	def ask(self, step: str, model: str | None = None):
+	def ask(self, step: str, model: str | None = None, message: str | None = None):
 		"""The reply for a request naming step, and the delegate_step calls it made."""
 		calls = []
 		with patch("processa.a2a.step_jobs.delegate_step", lambda *args: calls.append(args)):
 			output = import_script(LIBRARY).script_step_output(
-				"CONV-1", self.model if model is None else model, REQUEST.format(step), step
+				"CONV-1", self.model if model is None else model, message or REQUEST.format(step), step
 			)
 		return output, calls
 

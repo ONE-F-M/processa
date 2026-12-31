@@ -26,8 +26,13 @@ def script_step_output(conversation, process_model, message, asked):
 		return _script_reply(
 			_("Save the map first. Then I can send {0} to Logix.").format(asked or _("the step"))
 		)
-	named = [e for e in ET.fromstring(xml.strip().encode()).iter() if e.get("name")]
-	tasks = {e.get("name"): e.get("id") for e in named if _type_of(e).endswith("Task")}
+	if not asked:
+		return _script_reply(_("Which step do you want the script for?"))
+	tasks = {
+		e.get("name"): e.get("id")
+		for e in ET.fromstring(xml.strip().encode()).iter()
+		if e.get("name") and _type_of(e).endswith("Task")
+	}
 	name = next((n for n in tasks if n.lower() == asked.lower()), None)
 	if not name:
 		close = difflib.get_close_matches(asked, list(tasks))
@@ -36,14 +41,13 @@ def script_step_output(conversation, process_model, message, asked):
 			_('I can\'t find a step called "{0}" on the saved map.').format(asked)
 			+ (_(" These are the closest:") + lines + "\n\n" if close else " ")
 			+ _("Which step do you mean?"),
-			[message.replace(asked, n, 1) for n in close],
+			[_request_for(message, asked, n) for n in close],
 		)
 	context = build_step_context(process_model, tasks[name])
 	if context["element_type"] != "ScriptTask":
 		return _script_reply(
 			_("{0} is a {1} and cannot hold a script.").format(name, context["element_type"])
 		)
-	brief = message
 	script = context["current_script"]
 	if script and frappe.db.exists("Server Script", script):
 		if not frappe.has_permission(
@@ -54,14 +58,22 @@ def script_step_output(conversation, process_model, message, asked):
 					script, name
 				)
 			)
-		code = frappe.db.get_value("Server Script", script, "script")
-		brief += "\n\nCurrent script " + script + ":\n" + code
 	sender = frappe.db.get_value("AI Agent Configuration", {"agent_id": "prosally_agent"}, "name")
 	try:
-		step_jobs.delegate_step(conversation, "logix_agent", context, brief, None, sender)
+		step_jobs.delegate_step(conversation, "logix_agent", context, message, None, sender)
 	except frappe.ValidationError as e:
 		return _script_reply(str(e))
 	return _script_reply(_("Sending {0} to Logix").format(name))
+
+
+def _request_for(message, asked, name):
+	"""message with the asked step swapped for name in any case, or a plain request naming it."""
+	import re
+
+	from frappe import _
+
+	swapped = re.sub(re.escape(asked), lambda _match: name, message, count=1, flags=re.IGNORECASE)
+	return _("Write the script for {0}").format(name) if swapped == message else swapped
 
 
 def _script_reply(text, options=None):
