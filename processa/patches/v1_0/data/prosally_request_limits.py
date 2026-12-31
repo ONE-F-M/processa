@@ -30,10 +30,11 @@ def clear_parts_beside(current_xml: str, text: str, missing: str) -> bool:
 	"""Whether another part of the message names something on the diagram, apart from the missing name."""
 	import re
 
-	names = [_squash(name) for kind, name in element_names(current_xml).values() if name and kind != "sequenceFlow"]
+	names = [
+		_squash(name) for kind, name in element_names(current_xml).values() if name and kind != "sequenceFlow"
+	]
 	return any(
-		_squash(missing) not in _squash(part) and any(len(name) > 3 and name in _squash(part) for name in names)
+		_squash(missing) not in _squash(part)
+		and any(len(name) > 3 and name in _squash(part) for name in names)
 		for part in re.split(r"\n+|(?<=[.!;])\s+|(?=\([a-z0-9]\))", text)
 	)
-
-

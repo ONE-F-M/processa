@@ -18,7 +18,8 @@ class TestProsallyKeepsLimitsOutOfTheRequest(FrappeTestCase):
 	def setUp(self):
 		self.stage = import_script("ProsAlly: Lib Stage Replies")
 		functions = (DATA / fix.FUNCTIONS).read_text()
-		exec(functions, self.stage.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(functions, self.stage.__dict__)
 
 	def test_a_do_not_line_is_left_out_and_the_edits_stay(self):
 		message = "Rename 'Close as Resolved' to 'Close'. Do not re-add any 'Closing Note present?' gateway."
@@ -29,11 +30,15 @@ class TestProsallyKeepsLimitsOutOfTheRequest(FrappeTestCase):
 		self.assertNotIn(GHOST, asked)
 
 	def test_an_ask_that_follows_a_limit_in_the_same_sentence_stays(self):
-		self.assertEqual(self.stage.without_limits("Without moving anything, rename A to B."), "rename A to B.")
+		self.assertEqual(
+			self.stage.without_limits("Without moving anything, rename A to B."), "rename A to B."
+		)
 		self.assertEqual(self.stage.without_limits("Do not touch the lanes, but rename A."), "rename A.")
 
 	def test_a_message_of_limits_only_is_answered_without_an_offer(self):
-		output = self.stage.only_limits_output("No, do not add that gateway. Never add 'Closing Note present?'.")
+		output = self.stage.only_limits_output(
+			"No, do not add that gateway. Never add 'Closing Note present?'."
+		)
 
 		self.assertEqual(output["options"], [])
 		self.assertNotIn("add", output["response"].lower())
@@ -43,4 +48,8 @@ class TestProsallyKeepsLimitsOutOfTheRequest(FrappeTestCase):
 		both = "(a) rename 'Close as Resolved' (b) remove 'Closing Note present?'"
 
 		self.assertTrue(self.stage.clear_parts_beside(XML, both, GHOST))
-		self.assertFalse(self.stage.clear_parts_beside(XML, "Connect 'Close as Resolved' to 'Closing Note present?'", GHOST))
+		self.assertFalse(
+			self.stage.clear_parts_beside(
+				XML, "Connect 'Close as Resolved' to 'Closing Note present?'", GHOST
+			)
+		)

@@ -9,7 +9,7 @@ from processa.patches.v1_0.prosally_scope_modify_to_subprocess import apply_edit
 from processa.patches.v1_0.prosally_turns_a_step_into_a_subprocess import AGENT_ID, edit_prompt
 
 FUNCTIONS = "prosally_request_limits.py"
-TOOL = "ProsAlly – Tool Classify Intent v2"
+TOOL = "ProsAlly \u2013 Tool Classify Intent v2"
 
 SKIP = """    skipped = ""
     _asked_for = _stage_lib.without_limits(message)
@@ -74,7 +74,11 @@ def execute():
 	functions = (DATA / FUNCTIONS).read_text().lstrip()
 	anchor = "def _squash("
 	apply_edits(
-		"Server Script", "ProsAlly: Lib Stage Replies", "script", ((anchor, functions + anchor),), "def without_limits("
+		"Server Script",
+		"ProsAlly: Lib Stage Replies",
+		"script",
+		((anchor, functions + anchor),),
+		"def without_limits(",
 	)
 	apply_edits("Server Script", TOOL, "script", TOOL_EDITS, "only_limits_output")
 	edit_prompt(agent, "intent_classifier", ((CLASSIFIER_ANCHOR, CLASSIFIER_NEW),), "is never the request")
