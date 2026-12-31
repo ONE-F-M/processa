@@ -9,7 +9,7 @@ from processa.ai_agent_observability import observability as obs
 from processa.ai_agent_observability.tests import test_run_tree
 from processa.processa_engine.agent_runtime.llm_types import StepResult, StepToolCall
 from processa.tests import test_agent_callback
-from processa.tests.test_ai_step_loop import FakeStepAdapter, _auto_tool, _human_tool, _run
+from processa.tests.test_ai_step_loop import FakeStepAdapter, _auto_tool, _human_tool, _resume_from, _run
 
 
 def _saved(run_name):
@@ -55,16 +55,10 @@ class TestLoopKeepsTheIds(FrappeTestCase):
 			]
 		)
 		_completion, suspension = _run(paused, [_auto_tool(), _human_tool()])
-		resume = {
-			"transcript": suspension.transcript,
-			"trace": suspension.trace,
-			"pending_call": suspension.pending_call,
-			"deferred_results": suspension.deferred_results,
-			"turns_used": suspension.turns_used,
-			"human_result": "approved",
-		}
 		resumed = FakeStepAdapter([StepResult(content="done", response_id="msg_2")])
-		completion, _suspension = _run(resumed, [_auto_tool(), _human_tool()], resume=resume)
+		completion, _suspension = _run(
+			resumed, [_auto_tool(), _human_tool()], resume=_resume_from(suspension)
+		)
 
 		self.assertEqual([t.response_id for t in completion.trace], ["msg_1", "msg_2"])
 		self.assertEqual(completion.trace[0].tool_calls[0]["id"], "toolu_1")
@@ -110,20 +104,25 @@ class TestStepsSaveTheIds(test_run_tree.RunTreeFixture):
 		self.assertEqual(_saved(run.name)[0].call_ids, ["toolu_h"])
 
 
+def _report(case, trace):
+	"""Post a finished sandbox run carrying trace; returns the name of the AI Agent Run it saved."""
+	run = case._run()
+	case._post(
+		{
+			"correlation_id": run.name,
+			"status": "tests_passed",
+			"pr_url": "https://github.com/o/r/pull/9",
+			"agent_model": "claude-haiku-4-5-20251001",
+			"agent_trace": trace,
+			"agent_usage": {"input_tokens": 10, "output_tokens": 5},
+		}
+	)
+	return frappe.db.get_value("Agent Sandbox Run", run.name, "ai_agent_run")
+
+
 class TestSandboxStepsSaveTheIds(test_agent_callback.CallbackCase):
 	def _report(self, trace):
-		run = self._run()
-		self._post(
-			{
-				"correlation_id": run.name,
-				"status": "tests_passed",
-				"pr_url": "https://github.com/o/r/pull/9",
-				"agent_model": "claude-haiku-4-5-20251001",
-				"agent_trace": trace,
-				"agent_usage": {"input_tokens": 10, "output_tokens": 5},
-			}
-		)
-		return _saved(frappe.db.get_value("Agent Sandbox Run", run.name, "ai_agent_run"))
+		return _saved(_report(self, trace))
 
 	def test_ids_in_the_sandbox_trace_are_saved(self):
 		steps = self._report(

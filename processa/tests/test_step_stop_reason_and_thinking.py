@@ -9,7 +9,8 @@ from processa.ai_agent_observability import observability as obs
 from processa.ai_agent_observability.tests import test_run_tree
 from processa.processa_engine.agent_runtime.llm_types import StepResult, StepToolCall
 from processa.tests import test_agent_callback
-from processa.tests.test_ai_step_loop import FakeStepAdapter, _auto_tool, _human_tool, _run
+from processa.tests.test_ai_step_loop import FakeStepAdapter, _auto_tool, _human_tool, _resume_from, _run
+from processa.tests.test_step_call_ids import _report
 
 FIELDS = ["stop_reason", "provider_stop_reason", "thinking", "thinking_file", "thinking_tokens"]
 THOUGHT = {"type": "thinking", "thinking": "plan the lookup", "signature": "sig"}
@@ -49,16 +50,10 @@ class TestLoopKeepsStopReasonAndThinking(FrappeTestCase):
 			]
 		)
 		_completion, suspension = _run(paused, [_auto_tool(), _human_tool()])
-		resume = {
-			"transcript": suspension.transcript,
-			"trace": suspension.trace,
-			"pending_call": suspension.pending_call,
-			"deferred_results": suspension.deferred_results,
-			"turns_used": suspension.turns_used,
-			"human_result": "approved",
-		}
 		resumed = FakeStepAdapter([StepResult(content="done", stop_reason="end_turn")])
-		completion, _suspension = _run(resumed, [_auto_tool(), _human_tool()], resume=resume)
+		completion, _suspension = _run(
+			resumed, [_auto_tool(), _human_tool()], resume=_resume_from(suspension)
+		)
 
 		self.assertEqual([t.stop_reason for t in completion.trace], ["tool_use", "end_turn"])
 		self.assertEqual(completion.trace[0].thinking, "plan the lookup")
@@ -113,18 +108,7 @@ class TestStepsSaveStopReasonAndThinking(test_run_tree.RunTreeFixture):
 
 class TestSandboxStepsSaveTheStopReason(test_agent_callback.CallbackCase):
 	def _report(self, turn):
-		run = self._run()
-		self._post(
-			{
-				"correlation_id": run.name,
-				"status": "tests_passed",
-				"pr_url": "https://github.com/o/r/pull/9",
-				"agent_model": "claude-haiku-4-5-20251001",
-				"agent_trace": [{"role": "assistant", "content": "done", "tool_calls": [], **turn}],
-				"agent_usage": {"input_tokens": 10, "output_tokens": 5},
-			}
-		)
-		return _saved(frappe.db.get_value("Agent Sandbox Run", run.name, "ai_agent_run"))[0]
+		return _saved(_report(self, [{"role": "assistant", "content": "done", "tool_calls": [], **turn}]))[0]
 
 	def test_a_stop_reason_in_the_sandbox_trace_is_saved(self):
 		step = self._report({"stop_reason": "end_turn"})

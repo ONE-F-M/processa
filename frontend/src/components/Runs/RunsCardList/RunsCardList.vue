@@ -23,7 +23,7 @@
 			<div class="mt-0.5 truncate text-xs text-gray-500">{{ row.model }}</div>
 			<div class="truncate text-xs text-gray-500">{{ row.user }}</div>
 			<div v-if="row.trouble" class="mt-2">
-				<RunsTrouble :trouble="row.trouble" :show-none="false" />
+				<RunsTrouble :trouble="row.trouble" />
 			</div>
 			<dl class="mt-2.5 grid grid-cols-4 gap-2 text-xs text-gray-500">
 				<div v-for="figure in row.figures" :key="figure.label">

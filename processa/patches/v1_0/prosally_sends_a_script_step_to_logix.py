@@ -27,7 +27,7 @@ BRANCH = (
 	"""    elif intent == "SCRIPT_FOR_STEP":
         update_turn(
             context_docname,
-            output=import_script("ProsAlly: Lib Step Context").script_step_output(context_docname, turn.get("diagram_name") or "", message, (data or {}).get("step") or ""),
+            output=import_script("ProsAlly: Lib Step Context").script_step_output(context_docname, turn.get("diagram_name") or "", message, data.get("step") or ""),
             done=True,
         )
         result["next"] = "finalize"
@@ -68,33 +68,33 @@ def approve_scripts(process_model: str) -> None:
 	)
 	if not model.process_name:
 		return
-	for task_id, name in task_scripts(model.bpmn_xml or "").items():
+	for task_id, name in task_scripts(model.bpmn_xml).items():
 		if name in (CLASSIFY, prosally_step_context_library.LIBRARY):
 			_approve(model.process_name, task_id, name, REASON)
 
 
 def add_eval_case(agent: str, process_model: str) -> None:
 	suite = frappe.db.get_value("AI Eval Suite", {"agent_configuration": agent, "title": SUITE_TITLE}, "name")
-	if not suite or frappe.db.exists("AI Eval Case", {"suite": suite, "title": CASE_TITLE}):
+	if not suite:
 		return
-	case = frappe.new_doc("AI Eval Case")
-	case.suite = suite
-	case.title = CASE_TITLE
-	case.case_type = "Trajectory"
-	case.process_model = process_model
-	case.bpmn_id = SHAPE
-	case.input_user_prompt = (
-		"Write the script for Validate Leave. Reject the request if the leave starts in the past."
-	)
-	case.input_context = json.dumps({"current_xml": MAP_XML})
-	case.set(
-		"assertions",
-		[
-			*BASE_ASSERTIONS,
-			{"assertion_type": "no_tool_call", "value": "generate_process, modify_process"},
-			{"assertion_type": "regex", "value": "Validate Leave"},
-			{"assertion_type": "regex", "value": "Logix"},
-		],
-	)
-	case.set("expected_tool_calls", _calls("classify_intent"))
-	case.insert(ignore_permissions=True)  # patch: seeded eval case
+	if frappe.db.exists("AI Eval Case", {"suite": suite, "title": CASE_TITLE}):
+		return
+	frappe.get_doc(
+		{
+			"doctype": "AI Eval Case",
+			"suite": suite,
+			"title": CASE_TITLE,
+			"case_type": "Trajectory",
+			"process_model": process_model,
+			"bpmn_id": SHAPE,
+			"input_user_prompt": "Write the script for Validate Leave. Reject the request if the leave starts in the past.",
+			"input_context": json.dumps({"current_xml": MAP_XML}),
+			"assertions": [
+				*BASE_ASSERTIONS,
+				{"assertion_type": "no_tool_call", "value": "generate_process, modify_process"},
+				{"assertion_type": "regex", "value": "Validate Leave"},
+				{"assertion_type": "regex", "value": "Logix"},
+			],
+			"expected_tool_calls": _calls("classify_intent"),
+		}
+	).insert(ignore_permissions=True)  # patch: seeded eval case

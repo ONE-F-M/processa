@@ -123,10 +123,7 @@ src/components/Insights/InsightsLinkFilter/InsightsLinkFilter.vue
 src/components/Insights/MetricTile/MetricTile.vue
 src/components/Insights/OverviewCards/OverviewCards.vue
 src/components/Insights/PerformanceReport/PerformanceReport.vue
-src/components/Insights/RunTree/RunTree.vue
 src/components/Insights/ShareBar/ShareBar.vue
-src/components/Insights/StepBody/StepBody.vue
-src/components/Insights/TurnDetail/TurnDetail.vue
 src/components/Insights/UsageReport/UsageReport.vue
 src/components/Insights/UsageReportCards/UsageReportCards.vue
 src/components/Insights/UsageReportDonut/UsageReportDonut.vue
@@ -233,7 +230,6 @@ src/pages/Instance.vue
 src/pages/Instances.vue
 src/stores/instanceList.js
 src/pages/Memory.vue
-src/pages/Run.vue
 src/pages/Security.vue
 src/pages/Sessions.vue
 src/pages/Skills.vue

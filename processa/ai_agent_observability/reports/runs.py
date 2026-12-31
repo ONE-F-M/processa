@@ -24,7 +24,15 @@ _RUN_FIELDS = [
 _STEP_FIELDS = [
 	"name", "step_index", "role", "step_kind", "content", "latency_ms", "started_at", "ended_at",
 	"prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_write_tokens", "cost",
-	"error_code", "error_message",
+	"error_code", "error_message", "model_latency_ms", "effort",
+	"input_cost", "output_cost", "cache_read_cost", "cache_write_cost",
+]
+
+# Read only when the DocType has the field.
+_RECORDED_STEP_FIELDS = ("response_id", "stop_reason", "provider_stop_reason", "thinking", "thinking_tokens")
+_TOOL_CALL_FIELDS = [
+	"parent", "tool_name", "tool_source", "tool_args", "tool_result", "status",
+	"outcome", "tool_artifact", "artifact_file",
 ]
 
 TREE_MAX_DEPTH = 4
@@ -41,10 +49,12 @@ def _step_rows(run_name: str) -> list:
 	"""
 	from processa.ai_agent_observability.observability import parse_sub_call
 
+	step_meta = frappe.get_meta("AI Agent Step")
+	call_meta = frappe.get_meta("AI Agent Tool Call")
 	steps = frappe.get_list(
 		"AI Agent Step",
 		filters={"run": run_name},
-		fields=_STEP_FIELDS,
+		fields=_STEP_FIELDS + [f for f in _RECORDED_STEP_FIELDS if step_meta.has_field(f)],
 		order_by="step_index asc, creation asc",
 		limit_page_length=200,
 	)
@@ -55,10 +65,7 @@ def _step_rows(run_name: str) -> list:
 		for call in frappe.get_all(
 			"AI Agent Tool Call",
 			filters={"parent": ["in", step_names], "parenttype": "AI Agent Step"},
-			fields=[
-				"parent", "tool_name", "tool_source", "tool_args", "tool_result", "status",
-				"outcome", "tool_artifact", "artifact_file",
-			],
+			fields=_TOOL_CALL_FIELDS + (["tool_call_id"] if call_meta.has_field("tool_call_id") else []),
 			order_by="idx asc",
 		):
 			calls_by_step.setdefault(call.pop("parent"), []).append(call)
@@ -276,6 +283,7 @@ _DETAIL_RUN_FIELDS = _LIST_RUN_FIELDS + (
 	"total_cache_write_tokens", "total_input_cost", "total_output_cost", "total_cache_read_cost",
 	"total_cache_write_cost", "completion_basis", "final_output", "no_terminal_tool",
 	"correlation_id", "recall_query", "memory_injected_tokens", "pending_human_task",
+	"effort", "queue_wait_ms",
 )
 
 _RUN_ORDERS = {
@@ -285,13 +293,6 @@ _RUN_ORDERS = {
 	"cost": ("estimated_cost", "desc"),
 	"tokens": ("total_tokens", "desc"),
 }
-
-
-def percentile(values: list, share: float) -> int:
-	if not values:
-		return 0
-	values = sorted(values)
-	return cint(values[min(len(values) - 1, int(len(values) * share))])
 
 
 def _runs_conditions(Run, Inst, Step, Call, *, agent_configuration=None, status=None, origin="production",
@@ -316,10 +317,7 @@ def _runs_conditions(Run, Inst, Step, Call, *, agent_configuration=None, status=
 		conditions.append(fn.Date(Run.started_at) <= getdate(to_date))
 	if cint(errors_only):
 		failed_steps = frappe.qb.from_(Step).select(Step.run).where(Step.error_code.isnotnull()).distinct()
-		failed_calls = (
-			frappe.qb.from_(Call).join(Step).on(Call.parent == Step.name)
-			.select(Step.run).where(Call.status == "Error").distinct()
-		)
+		failed_calls = _failed_calls(Step, Call).select(Step.run).distinct()
 		conditions.append(
 			(Run.status == "Error") | Run.name.isin(failed_steps) | Run.name.isin(failed_calls)
 		)
@@ -349,7 +347,7 @@ def list_runs(
 	page_length: int = 25,
 ) -> dict:
 	"""A page of top-level runs for /processa/runs, with the runs per day for the same filter.
-	Each run carries its step, tool call, failed step and failed tool call counts, the person
+	Each run carries its step, failed step and failed tool call counts, the person
 	who started its instance, and the tokens and cost of the whole tree its tools started."""
 	page_length = min(max(cint(page_length) or 25, 1), RUNS_PAGE_MAX)
 	start = max(cint(start), 0)
@@ -365,18 +363,8 @@ def list_runs(
 	)
 
 	steps_of = frappe.qb.from_(Step).select(fn.Count("*")).where(Step.run == Run.name)
-	failed_of = (
-		frappe.qb.from_(Step).select(fn.Count("*"))
-		.where(Step.run == Run.name).where(Step.error_code.isnotnull())
-	)
-	calls_of = (
-		frappe.qb.from_(Call).join(Step).on(Call.parent == Step.name)
-		.select(fn.Count("*")).where(Step.run == Run.name)
-	)
-	failed_calls_of = (
-		frappe.qb.from_(Call).join(Step).on(Call.parent == Step.name)
-		.select(fn.Count("*")).where(Step.run == Run.name).where(Call.status == "Error")
-	)
+	failed_of = steps_of.where(Step.error_code.isnotnull())
+	failed_calls_of = _failed_calls(Step, Call).select(fn.Count("*")).where(Step.run == Run.name)
 	from pypika import Order
 
 	query = (
@@ -385,8 +373,7 @@ def list_runs(
 			*[Run[f] for f in _LIST_RUN_FIELDS],
 			Inst.initiated_by.as_("user"),
 			Inst.context_doctype, Inst.context_docname,
-			steps_of.as_("steps"), failed_of.as_("failed_steps"), calls_of.as_("tool_calls"),
-			failed_calls_of.as_("tool_errors"),
+			steps_of.as_("steps"), failed_of.as_("failed_steps"), failed_calls_of.as_("tool_errors"),
 		)
 	)
 	if order == "steps":
@@ -413,9 +400,11 @@ def list_runs(
 		"total": sum(d["success"] + d["error"] + d["other"] for d in days),
 		"errors": sum(d["error"] for d in days),
 		"days": days,
-		"start": start,
-		"page_length": page_length,
 	}
+
+
+def _failed_calls(Step, Call):
+	return frappe.qb.from_(Call).join(Step).on(Call.parent == Step.name).where(Call.status == "Error")
 
 
 def _runs_per_day(Run, Inst, conditions: list) -> list:
@@ -506,6 +495,12 @@ def get_run_detail(run_name: str) -> dict:
 		for sibling in siblings:
 			sibling["final_output"] = cstr(sibling.get("final_output"))[:600]
 
+	parent = None
+	if run.parent_run:
+		parent = frappe.db.get_value(
+			"AI Agent Run", run.parent_run, ["name", "agent_configuration", "bpmn_label"], as_dict=True
+		)
+
 	agent_model = None
 	if run.agent_configuration:
 		agent_model = frappe.db.get_value("AI Agent Configuration", run.agent_configuration, "ai_model")
@@ -515,6 +510,7 @@ def get_run_detail(run_name: str) -> dict:
 		"agent_model": agent_model,
 		"instance": instance,
 		"conversation": conversation,
+		"parent": parent,
 		"tree": tree,
 		"system_prompt": system_prompt,
 		"siblings": siblings,

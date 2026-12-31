@@ -1,13 +1,16 @@
 import { dayjs } from "../dayjs.js";
-import { fmtCompact, fmtCurrency, fmtDuration, fmtInt } from "./formatters.js";
+import { fmtCurrency, fmtDuration, fmtInt } from "./formatters.js";
+import {
+	GOALS,
+	NOT_RECORDED,
+	STATUS_THEMES,
+	agentLabel,
+	fmtK,
+	fmtStarted,
+	plural,
+} from "./runFormat.js";
 
 export const DAY = "YYYY-MM-DD";
-const STATUS_THEMES = { Success: "green", Error: "red", Running: "blue", Suspended: "orange" };
-const GOALS = { Achieved: "Achieved", "Not Achieved": "Not achieved" };
-
-function plural(count, word) {
-	return `${fmtInt(count)} ${word}${count === 1 ? "" : "s"}`;
-}
 
 export function runTrouble(run) {
 	if (run.error_code) return { text: run.error_code, isCode: true };
@@ -19,21 +22,22 @@ export function runTrouble(run) {
 export function toRunRow(run) {
 	const hasChildren = run.child_runs > 0;
 	const cost = (run.estimated_cost ?? null) === null ? "" : fmtCurrency(run.tree_estimated_cost);
-	const tokens = fmtCompact(run.tree_total_tokens).replace("K", "k");
+	const tokens = fmtK(run.tree_total_tokens);
+	const steps = fmtInt(run.steps);
 	const duration = run.duration_ms ? fmtDuration(run.duration_ms) : "";
 	return {
 		name: run.name,
 		title: run.bpmn_label || "",
 		instance: run.instance || "",
 		user: run.user || "",
-		agent: run.agent_configuration || run.bpmn_label || run.bpmn_id || "",
+		agent: agentLabel(run),
 		model: run.model || "",
-		started: run.started_at ? dayjs(run.started_at).format("D MMM, HH:mm") : "",
+		started: fmtStarted(run.started_at),
 		status: run.status,
 		statusTheme: STATUS_THEMES[run.status] || "gray",
 		trouble: runTrouble(run),
 		goal: GOALS[run.goal_completion] || "Unknown",
-		steps: fmtInt(run.steps),
+		steps,
 		childRuns: hasChildren ? `+${plural(run.child_runs, "run")}` : "",
 		tokens,
 		ownTokens: hasChildren ? `This run alone: ${fmtInt(run.total_tokens)}` : "",
@@ -41,9 +45,9 @@ export function toRunRow(run) {
 		ownCost: hasChildren ? `This run alone: ${fmtCurrency(run.estimated_cost)}` : "",
 		duration,
 		figures: [
-			{ label: "Steps", value: fmtInt(run.steps) },
+			{ label: "Steps", value: steps },
 			{ label: "Tokens", value: tokens },
-			{ label: "Cost", value: cost || "n/a", muted: !cost },
+			{ label: "Cost", value: cost || NOT_RECORDED, muted: !cost },
 			{ label: "Time", value: duration },
 		],
 		agentTime: run.agent_latency_ms ? `Agent time: ${fmtDuration(run.agent_latency_ms)}` : "",

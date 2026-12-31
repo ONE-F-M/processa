@@ -74,8 +74,8 @@
 				</div>
 			</div>
 			<p class="text-xs leading-[18px] text-gray-500">
-				Cost shows "Not recorded" when the model has no price. Trouble shows the run error
-				code, or how many tool calls failed.
+				Cost shows "{{ NOT_RECORDED }}" when the model has no price. Trouble shows the run
+				error code, or how many tool calls failed.
 			</p>
 		</main>
 	</div>
@@ -90,6 +90,7 @@ import RunsDayChart from "@/components/Runs/RunsDayChart/RunsDayChart.vue";
 import RunsFilterBar from "@/components/Runs/RunsFilterBar/RunsFilterBar.vue";
 import RunsTable from "@/components/Runs/RunsTable/RunsTable.vue";
 import { useRunsList } from "@/composables/useRunsList";
+import { NOT_RECORDED } from "@/utils/runFormat";
 
 const {
 	filters,
