@@ -234,7 +234,6 @@ src/pages/Instances.vue
 src/stores/instanceList.js
 src/pages/Memory.vue
 src/pages/Run.vue
-src/pages/Runs.vue
 src/pages/Security.vue
 src/pages/Sessions.vue
 src/pages/Skills.vue
