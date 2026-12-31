@@ -199,6 +199,7 @@ watch(
 	() => props.saveStatus,
 	(status) => {
 		if (!planAfterSave.value || status !== "Saved") return;
+		planAfterSave.value = false;
 		chat.value?.send(__("Plan the work for every step"), { confirmed_action: "BUILD_ALL" });
 	},
 );

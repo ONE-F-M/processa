@@ -122,7 +122,8 @@ class TestWorkPlan(FrappeTestCase):
 		).insert()
 		output = import_script(LIBRARY).work_plan_output(conversation.name, {"user_text": "Dates"}, "")
 		self.assertEqual(output["response"].split("\n\n")[0], "Submit Leave Form is queued.")
-		self.assertIn("what should Validate Leave do?", output["response"])
+		self.assertNotIn("One question first", output["response"])
+		self.assertEqual({s["status"] for s in output["work_plan"]["steps"]}, {"Queued", "Waits for forms"})
 
 	def test_more_than_twenty_steps_are_capped_and_the_rest_counted(self):
 		tasks = "".join(f'<bpmn:scriptTask id="t{n}" name="Step {n}" />' for n in range(23))

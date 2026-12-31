@@ -16,8 +16,8 @@
 						<td v-for="col in columns" :key="col.key" :style="{ textAlign: col.align || 'left' }">
 							<Badge
 								v-if="col.badge"
-								:label="String(row[col.key])"
-								:theme="row[`${col.key}_theme`] || 'gray'"
+								:label="row[col.key]"
+								:theme="badgeTheme(row, col)"
 							/>
 							<template v-else>{{ row[col.key] }}</template>
 						</td>
@@ -40,6 +40,10 @@ defineProps({
 	rowAction: { type: Object, default: null }, // {label, action}
 });
 defineEmits(["row-action"]);
+
+function badgeTheme(row, col) {
+	return row[`${col.key}_theme`] || "gray";
+}
 import { Badge } from "frappe-ui";
 import ActionButton from "../ActionButton/ActionButton.vue";
 </script>

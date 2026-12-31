@@ -114,8 +114,10 @@ def _new_plan(conversation, turn):
 		step["brief"] = _step_brief(root, element, needs, said, turn, [s["step"] for s in steps])
 		steps.append(step)
 	for step in steps:
-		clear = _is_said(step["step"], said)
-		step["status"] = _first_status(step["needs"], steps) if clear else "Needs your answer"
+		step["status"] = _first_status(step["needs"], steps)
+	unclear = next((s for s in steps if not _is_said(s["step"], said)), None)
+	if unclear:
+		unclear["status"] = "Needs your answer"
 	process = next((e.get("name") for e in root.iter(_ns()["bpmn"] + "process") if e.get("name")), "")
 	return {"process": turn.get("process_name") or process, "steps": steps, "left": len(found) - len(steps)}
 
@@ -166,7 +168,6 @@ def _is_said(name, said):
 	"""True when every word of the step name longer than three letters is in what was said."""
 	import re
 
-	# ponytail: word match on the step name; ask the classifier model if this asks too often or too rarely.
 	words = [w for w in re.findall(r"[a-z]+", name.lower()) if len(w) > 3]
 	return bool(words) and all(w in said.lower() for w in words)
 
@@ -202,6 +203,8 @@ def _plan_reply(plan, answered):
 	lines = [
 		_("{0} is queued.").format(answered)
 		if answered
+		else _("The map is saved. 1 step needs a form or a script. I am sending it to Docu and Logix now.")
+		if len(steps) == 1
 		else _(
 			"The map is saved. {0} steps need a form or a script. I am sending them to Docu and Logix now."
 		).format(len(steps))
@@ -230,6 +233,13 @@ def _plan_table(plan):
 	from frappe import _
 
 	themes = {"Needs your answer": "orange"}
+	labels = {
+		"Form": _("Form"),
+		"Script": _("Script"),
+		"Queued": _("Queued"),
+		"Waits for forms": _("Waits for forms"),
+		"Needs your answer": _("Needs your answer"),
+	}
 	columns = [("step", _("Step")), ("needs", _("Needs")), ("agent", _("Agent")), ("status", _("Status"))]
 	return {
 		"title": _("Work plan: {0}").format(plan["process"]),
@@ -237,9 +247,9 @@ def _plan_table(plan):
 		"rows": [
 			{
 				"step": s["step"],
-				"needs": _(s["needs"]),
+				"needs": labels[s["needs"]],
 				"agent": s["agent"],
-				"status": _(s["status"]),
+				"status": labels[s["status"]],
 				"status_theme": themes.get(s["status"], "gray"),
 			}
 			for s in plan["steps"]
