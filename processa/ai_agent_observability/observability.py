@@ -362,7 +362,7 @@ def create_ai_run(
 	job = get_current_job()
 	queue_wait = job.started_at - job.enqueued_at if job and job.started_at and job.enqueued_at else None
 
-	parent_run, parent_call_id = current_run_name(), current_call_id()
+	parent_run, parent_call_id = current_run_name(), frappe.flags.get(CURRENT_CALL_FLAG) or None
 	if not parent_run:
 		parent_run, parent_call_id = _delegating_run(instance)
 	run = frappe.get_doc({
@@ -718,11 +718,6 @@ def _delegating_run(instance) -> tuple:
 def current_run_name() -> str | None:
 	"""The AI Agent Run this request is executing, if any."""
 	return frappe.flags.get(CURRENT_RUN_FLAG) or None
-
-
-def current_call_id() -> str | None:
-	"""The id of the tool call this request is running, if any."""
-	return frappe.flags.get(CURRENT_CALL_FLAG) or None
 
 
 @contextmanager
