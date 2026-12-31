@@ -29,9 +29,9 @@ def routing_check(previous_xml: str, xml: str) -> tuple[str, list[str]]:
 		if elem_id not in old_ids:
 			xml, path = _default_last_path(xml, elem_id)
 			if path is not None:
-				line += " " + frappe._("I made the path to {0} the default until a step or field sets it.").format(
-					names.get(path) or frappe._("the next step")
-				)
+				line += " " + frappe._(
+					"I made the path to {0} the default until a step or field sets it."
+				).format(names.get(path) or frappe._("the next step"))
 		problems.append(line)
 	empty = [
 		names.get(el.get("id")) or el.get("id")
@@ -41,7 +41,11 @@ def routing_check(previous_xml: str, xml: str) -> tuple[str, list[str]]:
 		and not any(key.split("}")[-1].startswith("assignee") and value for key, value in el.attrib.items())
 	]
 	if empty:
-		problems.append(frappe._("Nobody is assigned to these new steps: {0}. Set who does each.").format(", ".join(empty)))
+		problems.append(
+			frappe._("Nobody is assigned to these new steps: {0}. Set who does each.").format(
+				", ".join(empty)
+			)
+		)
 	return xml, problems + _open_loops(previous_xml, xml, names)
 
 
@@ -60,7 +64,9 @@ def _default_last_path(xml: str, gateway: str) -> tuple[str, str | None]:
 	last = paths[-1]
 	target = re.search(r'targetRef="([^"]+)"', last).group(1)
 	path_id = re.search(r'\bid="([^"]+)"', last).group(1)
-	bare = re.sub(r"\s*<(?:\w+:)?conditionExpression\b.*?</(?:\w+:)?conditionExpression>", "", last, flags=re.S)
+	bare = re.sub(
+		r"\s*<(?:\w+:)?conditionExpression\b.*?</(?:\w+:)?conditionExpression>", "", last, flags=re.S
+	)
 	xml = xml.replace(last, bare)
 	return xml.replace(tag.group(0), tag.group(0) + f' default="{path_id}"'), target
 
@@ -103,7 +109,11 @@ def _open_loops(previous_xml: str, xml: str, names: dict) -> list[str]:
 			continue
 		# A join only passes the path on; the decision is the first gateway that splits.
 		gateway, passed = entry, set()
-		while kinds.get(gateway, "").endswith("Gateway") and len(out.get(gateway, [])) == 1 and gateway not in passed:
+		while (
+			kinds.get(gateway, "").endswith("Gateway")
+			and len(out.get(gateway, [])) == 1
+			and gateway not in passed
+		):
 			passed.add(gateway)
 			gateway = out[gateway][0]
 		if not kinds.get(gateway, "").endswith("Gateway") or len(out.get(gateway, [])) < 2:
@@ -116,8 +126,8 @@ def _open_loops(previous_xml: str, xml: str, names: dict) -> list[str]:
 			continue
 		if any(t == entry and s not in loop for s, t, _c in edges):
 			lines.append(
-				frappe._("{0} returns straight to {1}, and nothing in that loop makes the decision again.").format(
-					names.get(source) or source, names.get(gateway) or frappe._("a decision")
-				)
+				frappe._(
+					"{0} returns straight to {1}, and nothing in that loop makes the decision again."
+				).format(names.get(source) or source, names.get(gateway) or frappe._("a decision"))
 			)
 	return lines

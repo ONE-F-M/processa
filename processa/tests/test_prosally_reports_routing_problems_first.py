@@ -40,7 +40,8 @@ class TestProsallyReportsRoutingProblemsFirst(FrappeTestCase):
 	def setUp(self):
 		self.maps = import_script("ProsAlly: Lib Map XML")
 		functions = (DATA / fix.FUNCTIONS).read_text()
-		exec(functions, self.maps.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(functions, self.maps.__dict__)
 
 	def test_an_unset_variable_gets_a_default_path_and_is_reported(self):
 		xml, problems = self.maps.routing_check(BEFORE, AFTER)
@@ -64,10 +65,15 @@ class TestProsallyReportsRoutingProblemsFirst(FrappeTestCase):
 	def test_a_loop_through_a_join_back_to_the_deciding_step_is_not_reported(self):
 		joined = HEAD + '<bpmn:exclusiveGateway id="j"/><bpmn:userTask id="more" name="More"/>'
 		joined += '<bpmn:exclusiveGateway id="g" name="Outcome?"/><bpmn:endEvent id="e"/>'
-		for flow, source, target in (("a", "triage", "j"), ("b", "j", "g"), ("c", "g", "more"), ("d", "g", "e")):
+		for flow, source, target in (
+			("a", "triage", "j"),
+			("b", "j", "g"),
+			("c", "g", "more"),
+			("d", "g", "e"),
+		):
 			joined += f'<bpmn:sequenceFlow id="{flow}" sourceRef="{source}" targetRef="{target}"/>'
 		back = '<bpmn:sequenceFlow id="r" sourceRef="more" targetRef="{}"/>' + TAIL
-		
+
 		merge = '<bpmn:exclusiveGateway id="k"/>'
 		for flow, source, target in (("m", "s", "k"), ("n", "k", "triage")):
 			merge += f'<bpmn:sequenceFlow id="{flow}" sourceRef="{source}" targetRef="{target}"/>'
@@ -82,7 +88,8 @@ class TestProsallyReportsRoutingProblemsFirst(FrappeTestCase):
 
 	def test_the_reply_leads_with_the_problems_and_claims_nothing_kept(self):
 		replies = import_script("ProsAlly: Lib Replies")
-		exec(fix.REPLY, replies.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(fix.REPLY, replies.__dict__)
 		reply = "Done. All existing configurations have been preserved.\n\nThese decisions need your attention:\n- x"
 
 		text = replies.with_open_problems(reply, ["Outcome?: not set"])

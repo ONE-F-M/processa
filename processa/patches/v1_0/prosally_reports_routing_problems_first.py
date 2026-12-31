@@ -8,7 +8,7 @@ from processa.patches.v1_0.prosally_scope_modify_to_subprocess import apply_edit
 from processa.patches.v1_0.prosally_turns_a_step_into_a_subprocess import AGENT_ID, edit_prompt
 
 FUNCTIONS = "prosally_routing_check.py"
-TOOL = "ProsAlly – Tool Modify Process v2"
+TOOL = "ProsAlly \u2013 Tool Modify Process v2"
 
 # Wraps the tool's own update_turn, since a turn refuses a second output once it is answered.
 CHECK = """def _routed_write(conversation, write=update_turn, before=current_xml, load=import_script, outcome=result, **kwargs):
@@ -46,7 +46,7 @@ REPLY = '''def with_open_problems(response: str, problems: list) -> str:
 
 WRITER_RULES = (
 	"\nHow removing works:",
-	'- A new decision tests only action from a user task before it, a value an earlier script sets, or a document field. '
+	"- A new decision tests only action from a user task before it, a value an earlier script sets, or a document field. "
 	"Otherwise add the step that sets it, or make one path the default.\n"
 	"- A path that loops back goes to the step that makes the decision again, never straight to the decision.\n"
 	"- Never write a hidden value such as [EMAIL_1] into a step. Assign a role instead.\n"
@@ -61,9 +61,21 @@ def execute():
 		return
 	functions = (DATA / FUNCTIONS).read_text().lstrip()
 	anchor = "def _condition_text("
-	apply_edits("Server Script", "ProsAlly: Lib Map XML", "script", ((anchor, functions + anchor),), "def routing_check(")
+	apply_edits(
+		"Server Script",
+		"ProsAlly: Lib Map XML",
+		"script",
+		((anchor, functions + anchor),),
+		"def routing_check(",
+	)
 	anchor = "def join_confirmation("
-	apply_edits("Server Script", "ProsAlly: Lib Replies", "script", ((anchor, REPLY + anchor),), "def with_open_problems(")
+	apply_edits(
+		"Server Script",
+		"ProsAlly: Lib Replies",
+		"script",
+		((anchor, REPLY + anchor),),
+		"def with_open_problems(",
+	)
 	apply_edits("Server Script", TOOL, "script", TOOL_EDITS, "_routed_write")
 	edit_prompt(agent, "operation_writer", (WRITER_RULES,), "never straight to the decision")
 	frappe.cache.delete_value(f"agent_config:{AGENT_ID}")
