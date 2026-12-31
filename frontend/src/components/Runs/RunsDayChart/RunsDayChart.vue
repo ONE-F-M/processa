@@ -5,11 +5,11 @@
 	>
 		<div class="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
 			<div>
-				<span class="text-2xl tabular-nums text-gray-900">{{ fmtInt(total) }}</span>
+				<span class="text-2xl tabular-nums text-gray-900">{{ totalLabel }}</span>
 				<span class="text-gray-500"> runs</span>
 			</div>
 			<div>
-				<span class="text-2xl tabular-nums text-red-700">{{ fmtInt(errors) }}</span>
+				<span class="text-2xl tabular-nums text-red-700">{{ errorsLabel }}</span>
 				<span class="text-gray-500"> ended in error</span>
 			</div>
 			<div class="min-h-5 grow text-sm text-gray-600 md:text-right">{{ hoverLabel }}</div>
@@ -95,6 +95,8 @@ const props = defineProps({
 
 const hovered = ref(null);
 const chart = computed(() => buildDayBars(props.days, props.fromDate, props.toDate));
+const totalLabel = computed(() => fmtInt(props.total));
+const errorsLabel = computed(() => fmtInt(props.errors));
 const hoverLabel = computed(() => {
 	const bar = hovered.value === null ? null : chart.value.bars[hovered.value];
 	if (bar) return bar.text;
