@@ -183,6 +183,12 @@ describe("buildRunModel", () => {
 			text: "Marked Success, but 1 of 2 tool calls failed and the goal was not achieved.",
 		});
 		expect(firstSelection(model)).toBe("t5_0");
+		const failedTool = model.tools.find((t) => t.failed);
+		expect([failedTool.id, failedTool.label, failedTool.theme]).toEqual([
+			"t5_0",
+			"Failed",
+			"red",
+		]);
 	});
 
 	it("puts a linked run under the tool call that started it", () => {
