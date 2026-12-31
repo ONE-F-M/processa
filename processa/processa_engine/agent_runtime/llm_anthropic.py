@@ -223,6 +223,8 @@ class AnthropicAdapter(BaseLLMAdapter):
 			thinking=[
 				_thinking_block(b) for b in response.content if b.type in ("thinking", "redacted_thinking")
 			],
+			response_id=getattr(response, "id", None) or "",
+			stop_reason=response.stop_reason or "",
 		)
 
 
