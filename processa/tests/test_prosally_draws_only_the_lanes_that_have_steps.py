@@ -3,6 +3,7 @@
 
 import pathlib
 from types import ModuleType
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -109,3 +110,16 @@ class TestSiteTextPatches(FrappeTestCase):
 		patched = fix.patched_ir_library(original)
 		self.assertNotEqual(patched, original)
 		self.assertEqual(fix.patched_ir_library(patched), patched)
+
+	def test_the_prompt_is_looked_up_by_the_agents_id(self):
+		def lookup(doctype, filters, *args, **kwargs):
+			return "prosally" if filters == {"agent_id": "prosally_agent"} else None
+
+		with (
+			patch.object(frappe.db, "get_value", side_effect=lookup),
+			patch.object(frappe, "get_all", return_value=[]),
+			patch.object(fix, "_patch_prompt") as edit,
+		):
+			fix.execute()
+
+		edit.assert_called_once_with("prosally")
