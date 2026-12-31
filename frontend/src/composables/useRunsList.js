@@ -2,11 +2,14 @@ import { frappeRequest } from "frappe-ui";
 import { computed, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dayjs } from "@/dayjs";
+import { errorText } from "@/utils/evalFormat";
+import { fmtInt } from "@/utils/formatters";
 import { DAY, toRunRow } from "@/utils/runsList";
 
 const API = "/api/method/processa.api.insights.";
 const PAGE_LENGTH = 25;
 const DEFAULTS = { origin: "production", sort: "newest" };
+const defaultStarted = (instance) => (instance ? "all" : "90");
 
 // The Runs list: filters kept in the page link, one page of runs, and the runs per day for the same filters.
 export function useRunsList() {
@@ -23,7 +26,7 @@ export function useRunsList() {
 		model: query.model || "",
 		instance: query.instance || "",
 		errorsOnly: query.errors === "1",
-		started: query.started || (query.instance ? "all" : "90"),
+		started: query.started || defaultStarted(query.instance),
 		sort: query.sort || DEFAULTS.sort,
 	});
 	const page = ref(Math.max(Number(query.page) || 1, 1));
@@ -36,7 +39,7 @@ export function useRunsList() {
 	const options = ref({ agents: [], users: [], models: [], statuses: [] });
 	const selected = ref([]);
 
-	const toDate = computed(() => dayjs().format(DAY));
+	const toDate = dayjs().format(DAY);
 	const fromDate = computed(() =>
 		filters.started === "all"
 			? ""
@@ -46,11 +49,11 @@ export function useRunsList() {
 	);
 	const rows = computed(() => runs.value.map(toRunRow));
 	const pageCount = computed(() => Math.max(Math.ceil(total.value / PAGE_LENGTH), 1));
+	const offset = computed(() => (page.value - 1) * PAGE_LENGTH);
 	const rangeLabel = computed(() => {
 		if (!total.value) return "No runs";
-		const first = (page.value - 1) * PAGE_LENGTH;
-		const last = Math.min(first + runs.value.length, total.value);
-		return `${first + 1} to ${last} of ${total.value.toLocaleString("en-US")} runs`;
+		const last = Math.min(offset.value + runs.value.length, total.value);
+		return `${offset.value + 1} to ${last} of ${fmtInt(total.value)} runs`;
 	});
 	const allSelected = computed(
 		() => runs.value.length > 0 && runs.value.every((r) => selected.value.includes(r.name)),
@@ -66,7 +69,7 @@ export function useRunsList() {
 			model: filters.model,
 			instance: filters.instance,
 			errors: filters.errorsOnly ? "1" : "",
-			started: filters.started === (filters.instance ? "all" : "90") ? "" : filters.started,
+			started: filters.started === defaultStarted(filters.instance) ? "" : filters.started,
 			sort: filters.sort === DEFAULTS.sort ? "" : filters.sort,
 			page: page.value > 1 ? String(page.value) : "",
 		};
@@ -82,11 +85,11 @@ export function useRunsList() {
 			model: filters.model,
 			instance: filters.instance,
 			from_date: fromDate.value,
-			to_date: toDate.value,
+			to_date: toDate,
 			errors_only: filters.errorsOnly ? 1 : 0,
 			search: filters.search,
 			order: filters.sort,
-			start: (page.value - 1) * PAGE_LENGTH,
+			start: offset.value,
 			page_length: PAGE_LENGTH,
 		};
 	}
@@ -107,7 +110,7 @@ export function useRunsList() {
 			days.value = result.days;
 			if (!runs.value.length && total.value && page.value > 1) return await goToPage(1);
 		} catch (e) {
-			error.value = e.message || String(e);
+			error.value = errorText(e, String(e));
 		} finally {
 			loading.value = false;
 		}
@@ -121,7 +124,7 @@ export function useRunsList() {
 				params: { origin: filters.origin },
 			});
 		} catch (e) {
-			error.value = e.message || String(e);
+			error.value = errorText(e, String(e));
 		}
 	}
 

@@ -164,7 +164,7 @@ class TestListRuns(RunsPageFixture):
 		self.assertNotIn(child.name, names)
 		row = next(r for r in page["runs"] if r.name == parent.name)
 		self.assertEqual(row.steps, 2)
-		self.assertEqual(row.tool_calls, 2)
+		self.assertEqual(row.agent_latency_ms, 5000)
 		self.assertEqual(row.failed_steps, 1)
 		self.assertEqual(row.tool_errors, 1)
 		self.assertEqual(row.child_runs, 1)
