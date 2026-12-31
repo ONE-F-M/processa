@@ -19,7 +19,7 @@ MAP = (
 class TestProsallyReportsWhatItDropped(FrappeTestCase):
 	def setUp(self):
 		self.lib = import_script("ProsAlly: Lib Replies")
-		source = with_edits((DATA / "prosally_lib_replies.py").read_text(), fix.REPLY_EDITS)
+		source = with_edits((DATA / "prosally_lib_replies.py").read_text(), fix.reply_edits())
 		exec(source, self.lib.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 
 	def test_it_says_preserved_only_when_nothing_was_dropped(self):
@@ -31,6 +31,7 @@ class TestProsallyReportsWhatItDropped(FrappeTestCase):
 		for note in (removed, unset):
 			self.assertNotIn("preserved", note)
 		self.assertIn("done", removed)
+		self.assertIn("Settings were kept on the step", removed)
 		self.assertIn("dropped settings of the step", unset)
 
 	def test_a_removed_element_without_a_name_is_named_by_type_and_id(self):
@@ -38,3 +39,25 @@ class TestProsallyReportsWhatItDropped(FrappeTestCase):
 
 		self.assertIn("done", lines)
 		self.assertNotIn("the element", lines)
+
+	def test_each_removal_gives_a_reason_and_skips_what_is_not_a_shape(self):
+		before = MAP.replace("<bpmn:process", '<bpmn:message id="m1" name="Loan_Left"/><bpmn:process')
+		changes = self.lib.describe_changes(before, MAP.replace('<bpmn:endEvent id="done"/>', ""))
+
+		lines = self.lib.explain_changes(changes, before, "remove the done step")
+
+		self.assertNotIn("Loan_Left", lines)
+		self.assertIn("Reason:", lines)
+
+	def test_an_unasked_parallel_split_or_second_step_is_held(self):
+		after = MAP.replace(
+			'<bpmn:endEvent id="done"/>',
+			'<bpmn:endEvent id="done"/><bpmn:parallelGateway id="split"/><bpmn:userTask id="again" name="Review"/>',
+		)
+
+		self.assertEqual(len(self.lib.parallel_beside(MAP, after, "add a decision")), 2)
+		self.assertEqual(len(self.lib.parallel_beside(MAP, after, "run a second review in parallel")), 1)
+
+	def test_a_request_outside_the_map_is_said_to_be_so(self):
+		self.assertIn("System Manager", self.lib.limit_note("Also create the Frappe Workflow record"))
+		self.assertEqual(self.lib.limit_note("Add a step to the workflow"), "")
