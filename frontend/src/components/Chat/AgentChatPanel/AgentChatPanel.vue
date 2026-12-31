@@ -782,7 +782,7 @@ function handleCustom(name, value) {
 		items.value.push({ kind: "choice", value, answered: "", ts: stampNow() });
 	} else if (name === "onefm.message_persisted") {
 		adoptPersistedName(items.value, value);
-	} else if (!HOST_ONLY_EVENTS.has(name)) {
+	} else if (!HOST_ONLY_EVENTS.has(name) && (name.startsWith("onefm.") || props.cards[name])) {
 		items.value.push({ kind: "custom", name, value, ts: stampNow() });
 	}
 	scrollDown();
