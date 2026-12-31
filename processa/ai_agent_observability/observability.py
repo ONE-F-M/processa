@@ -26,7 +26,6 @@ from rq import get_current_job
 
 from processa.processa_engine.agent_runtime.executor import ErrorCode, ExecutorConfig, ExecutorResult
 from processa.processa_engine.agent_runtime.llm_types import effort_label
-from processa.processa_engine.agent_runtime.structured_output import _LENGTH_STOPS, SAFETY_STOPS
 from processa.ai_agent_observability.pricing import compute_token_cost
 
 # Max size for final_output stored on the Run (64 KB)
@@ -58,10 +57,16 @@ _ATIF_STOP_REASONS = {
 	"tool_use": "tools",
 	"tool_calls": "tools",
 	"function_call": "tools",
+	"max_tokens": "max_tokens",
+	"length": "max_tokens",
+	"refusal": "refused",
+	"content_filter": "refused",
+	"safety": "refused",
+	"recitation": "refused",
+	"prohibited_content": "refused",
 	"spii": "refused",
+	"blocklist": "refused",
 	"model_context_window_exceeded": "context_limit",
-	**{stop.lower(): "max_tokens" for stop in _LENGTH_STOPS},
-	**{stop.lower(): "refused" for stop in SAFETY_STOPS},
 }
 
 # Artifacts stashed by the tool that produced them, drained when the call's row
@@ -1240,9 +1245,9 @@ def record_selector_turns(
 			error_message=error_message,
 			started_at=turn.get("started_at") or None,
 			ended_at=turn.get("ended_at") or None,
-			response_id=turn.get("response_id"),
-			stop_reason=turn.get("stop_reason"),
-			thinking=turn.get("thinking"),
+			response_id=turn.get("response_id") or None,
+			stop_reason=turn.get("stop_reason") or None,
+			thinking=turn.get("thinking") or None,
 			thinking_tokens=turn.get("thinking_tokens"),
 		)
 		next_index += 1
