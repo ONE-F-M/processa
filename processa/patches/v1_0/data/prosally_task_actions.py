@@ -1,3 +1,6 @@
+# ruff: noqa: F821 - import_script gives a library frappe; it has no imports at the top level.
+
+
 def task_actions_note(xml: str) -> str:
 	"""The buttons each user task has now, for the request to be read against."""
 	import json
