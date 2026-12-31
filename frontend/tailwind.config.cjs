@@ -10,6 +10,9 @@ module.exports = {
 	],
 	theme: {
 		extend: {
+			fontFamily: {
+				display: ['Alexandria', 'sans-serif'],
+			},
 			colors: {
 				gray: {
 					50: '#f9fafb',

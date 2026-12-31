@@ -15,6 +15,7 @@ from processa.ai_agent_observability.reports.errors import (
 	COUNTED_EXCLUDED_STATUSES,
 	ISSUE_RUNS_MAX_LIMIT,
 	p95,
+	percentile,
 	scoped,
 	series_field,
 )
@@ -25,7 +26,6 @@ from processa.ai_agent_observability.reports.periods import (
 	list_bucket_labels,
 	previous_period,
 )
-from processa.ai_agent_observability.reports.runs import percentile
 
 SUB_CALL_CHARS = 200
 
