@@ -115,7 +115,9 @@ def execute():
 	apply_edits("Server Script", "ProsAlly: Lib Map XML", "script", map_edits(), "def _set_timer(")
 	apply_edits("Server Script", "ProsAlly: Lib IR", "script", IR_EDITS, "def _add_timer(")
 	apply_edits("Server Script", "ProsAlly: Lib Replies", "script", REPLY_EDITS, 'op == "add_timer"')
-	apply_edits("Server Script", "ProsAlly – Tool Modify Process v2", "script", TOOL_EDITS, '"add_timer"')
+	apply_edits(
+		"Server Script", "ProsAlly \u2013 Tool Modify Process v2", "script", TOOL_EDITS, '"add_timer"'
+	)
 	_edit_prompt(name)
 	frappe.cache.delete_value(f"agent_config:{AGENT_ID}")
 

@@ -30,12 +30,10 @@ class TestProsallyAddsABoundaryTimer(FrappeTestCase):
 		# The writer is rebuilt from its file, so the test does not depend on what the site has applied.
 		source = "def write_edit(" + (DATA / in_place.FUNCTIONS).read_text().split("def write_edit(", 1)[1]
 		writer = with_edits(source, fix.map_edits())
-		exec(
-			(DATA / in_place.FUNCTIONS).read_text(), self.lib.__dict__
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
-		exec(
-			writer, self.lib.__dict__
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec((DATA / in_place.FUNCTIONS).read_text(), self.lib.__dict__)
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(writer, self.lib.__dict__)
 		self.before = self.lib.ir_beside_fixed_elements(MAP)
 
 	def test_a_timer_is_attached_with_its_duration_and_path(self):
@@ -68,9 +66,8 @@ class TestProsallyAddsABoundaryTimer(FrappeTestCase):
 
 	def test_only_a_task_takes_a_timer_and_it_needs_a_duration(self):
 		ir_lib = import_script("ProsAlly: Lib IR")
-		exec(
-			fix.IR_HANDLER, ir_lib.__dict__
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(fix.IR_HANDLER, ir_lib.__dict__)
 		nodes = [{"id": "pay", "type": "userTask"}, {"id": "gate", "type": "exclusiveGateway"}]
 		ir = {"nodes": nodes, "flows": [], "lanes": []}
 
