@@ -27,8 +27,12 @@ class TestProsallyChecksTheChangeIsComplete(FrappeTestCase):
 	def setUp(self):
 		self.lib = import_script("ProsAlly: Lib Replies")
 		functions = (DATA / fix.FUNCTIONS).read_text().lstrip()
-		source = with_edits((DATA / "prosally_lib_replies.py").read_text(), ((fix.ANCHOR, functions + fix.ANCHOR),))
-		exec(source, self.lib.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		source = with_edits(
+			(DATA / "prosally_lib_replies.py").read_text(), ((fix.ANCHOR, functions + fix.ANCHOR),)
+		)
+		exec(
+			source, self.lib.__dict__
+		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 
 	def reply(self, added: str, links_checked: bool = True) -> str:
 		after = MAP.replace("</bpmn:process>", added + "</bpmn:process>")
@@ -52,7 +56,9 @@ class TestProsallyChecksTheChangeIsComplete(FrappeTestCase):
 		self.assertNotIn("Save the map", self.reply(BRANCH + JOINED))
 
 	def test_a_path_name_used_elsewhere_does_not_count_for_the_new_path(self):
-		after = MAP.replace("</bpmn:process>", BRANCH.replace(' name="Reject"', "") + JOINED + "</bpmn:process>")
+		after = MAP.replace(
+			"</bpmn:process>", BRANCH.replace(' name="Reject"', "") + JOINED + "</bpmn:process>"
+		)
 
 		reply = self.lib.checked_reply("Done.", MAP, after, True, "on a path called 'Approve'")
 

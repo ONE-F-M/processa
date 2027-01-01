@@ -23,7 +23,9 @@ def _unused_names(previous_xml: str, xml: str, asked: str) -> list[str]:
 
 	before, after = element_names(previous_xml), element_names(xml)
 	anywhere = {name.strip().lower() for _, name in after.values() if name}
-	paths = {n.strip().lower() for i, (k, n) in after.items() if k == "sequenceFlow" and before.get(i) != (k, n)}
+	paths = {
+		n.strip().lower() for i, (k, n) in after.items() if k == "sequenceFlow" and before.get(i) != (k, n)
+	}
 	pattern = r"(path|branch|arrow)?\s*\b(?:called|named|labell?ed)\s+['\"\u2018\u201c](.+?)['\"\u2019\u201d]"
 	return [
 		frappe._("You asked for the name {0}, and the change does not use it.").format(quoted(name))
@@ -63,7 +65,10 @@ def _branch_starts(previous_xml: str, xml: str) -> list[str]:
 			quoted(name), _element_label(nodes[source][0], nodes[source][1] or source)
 		)
 		for source, target, name in flows
-		if name and (source, target, name) not in old and source in nodes and nodes[source][0].endswith("Gateway")
+		if name
+		and (source, target, name) not in old
+		and source in nodes
+		and nodes[source][0].endswith("Gateway")
 	]
 
 
@@ -73,7 +78,9 @@ def _graph(xml: str) -> tuple[dict, list]:
 
 	names = element_names(xml)
 	# An event sub-process is started by its own event, not by a path.
-	by_event = set(re.findall(r'<(?:\w+:)?subProcess\b[^>]*?\bid="([^"]+)"[^>]*?triggeredByEvent="true"', xml))
+	by_event = set(
+		re.findall(r'<(?:\w+:)?subProcess\b[^>]*?\bid="([^"]+)"[^>]*?triggeredByEvent="true"', xml)
+	)
 	nodes = {
 		i: (kind, name)
 		for i, (kind, name) in names.items()
@@ -82,5 +89,3 @@ def _graph(xml: str) -> tuple[dict, list]:
 	}
 	flows = [(*ends, names.get(i, ("", ""))[1]) for i, ends in _flow_facts(xml)[0].items()]
 	return nodes, flows
-
-
