@@ -43,7 +43,9 @@ def _draw_branch(plane, shapes: dict, box, node: dict, source: str | None) -> No
 		if node.get("lane") in shapes:
 			top = max(top, box(node["lane"])[1] + 20)
 		others = [box(i) for i, s in shapes.items() if s.get("isHorizontal") is None]
-		while any(left < a + c and a < left + width and top < b + d and b < top + height for a, b, c, d in others):
+		while any(
+			left < a + c and a < left + width and top < b + d and b < top + height for a, b, c, d in others
+		):
 			top += height + 30
 	shape = ET.SubElement(plane, di + "BPMNShape", {"id": node["id"] + "_di", "bpmnElement": node["id"]})
 	ET.SubElement(shape, dc + "Bounds", x=str(left), y=str(top), width=str(width), height=str(height))

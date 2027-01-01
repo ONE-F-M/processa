@@ -10,7 +10,7 @@ from processa.patches.v1_0.prosally_turns_a_step_into_a_subprocess import AGENT_
 FUNCTIONS = "prosally_boundary_timer.py"
 MAP_ANCHOR = "def write_edit("
 
-IR_HANDLER = '''def _add_timer(ir: dict, operation: dict) -> str:
+IR_HANDLER = """def _add_timer(ir: dict, operation: dict) -> str:
 	import re
 
 	new_id, host = operation.get("id"), _by_id(ir["nodes"], operation.get("on"))
@@ -34,7 +34,7 @@ IR_HANDLER = '''def _add_timer(ir: dict, operation: dict) -> str:
 	return ""
 
 
-'''
+"""
 
 IR_EDITS = (
 	(
@@ -133,4 +133,4 @@ def _edit_prompt(name: str) -> None:
 			)
 			continue
 		row.prompt_text = edited
-		doc.save(ignore_permissions=True)
+		doc.save(ignore_permissions=True)  # a patch runs as Administrator with no request user to check
