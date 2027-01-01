@@ -45,9 +45,8 @@ class TestProsallyEditsBesideBoundaryEvents(FrappeTestCase):
 	def setUp(self):
 		self.lib = import_script("ProsAlly: Lib Map XML")
 		source = (DATA / fix.FUNCTIONS).read_text()
-		exec(
-			source, self.lib.__dict__
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(source, self.lib.__dict__)
 		self.before = self.lib.ir_beside_fixed_elements(MAP)
 
 	def test_a_new_step_leaves_boundary_events_data_stores_and_ids_as_they_are(self):

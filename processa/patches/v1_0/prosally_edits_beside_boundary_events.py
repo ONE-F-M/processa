@@ -65,5 +65,7 @@ def execute():
 		return
 	# The tool calls the library functions, so the library is edited first.
 	apply_edits("Server Script", "ProsAlly: Lib Map XML", "script", map_edits(), "def write_edit(")
-	apply_edits("Server Script", "ProsAlly – Tool Modify Process v2", "script", TOOL_EDITS, "_held = None")
+	apply_edits(
+		"Server Script", "ProsAlly \u2013 Tool Modify Process v2", "script", TOOL_EDITS, "_held = None"
+	)
 	frappe.cache.delete_value(f"agent_config:{AGENT_ID}")
