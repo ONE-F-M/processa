@@ -65,6 +65,6 @@ def execute():
 	apply_edits("Server Script", "ProsAlly: Lib Map XML", "script", MAP_EDITS, "|textAnnotation|")
 	apply_edits("Server Script", "ProsAlly: Lib Replies", "script", REPLY_EDITS, "name or elem_id")
 	apply_edits(
-		"Server Script", "ProsAlly – Tool Modify Process v2", "script", TOOL_EDITS, "say to leave it out"
+		"Server Script", "ProsAlly \u2013 Tool Modify Process v2", "script", TOOL_EDITS, "say to leave it out"
 	)
 	frappe.cache.delete_value(f"agent_config:{AGENT_ID}")
