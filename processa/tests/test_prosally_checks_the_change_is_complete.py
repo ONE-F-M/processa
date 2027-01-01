@@ -30,9 +30,8 @@ class TestProsallyChecksTheChangeIsComplete(FrappeTestCase):
 		source = with_edits(
 			(DATA / "prosally_lib_replies.py").read_text(), ((fix.ANCHOR, functions + fix.ANCHOR),)
 		)
-		exec(
-			source, self.lib.__dict__
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(source, self.lib.__dict__)
 
 	def reply(self, added: str, links_checked: bool = True) -> str:
 		after = MAP.replace("</bpmn:process>", added + "</bpmn:process>")
