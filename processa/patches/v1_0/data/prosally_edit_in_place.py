@@ -12,9 +12,7 @@ def ir_beside_fixed_elements(xml: str) -> dict | None:
 	root = ET.fromstring(xml)
 	bpmn = "{" + _ns()["bpmn"] + "}"
 	for process in root.iter(bpmn + "process"):
-		fixed = {
-			e.get("id") for e in process if e.tag in (bpmn + "boundaryEvent", bpmn + "dataStoreReference")
-		}
+		fixed = {e.get("id") for e in process if e.tag in (bpmn + "boundaryEvent", bpmn + "dataStoreReference")}  # fmt: skip
 		for child in list(process):
 			if child.get("id") in fixed or child.get("sourceRef") in fixed:
 				process.remove(child)
