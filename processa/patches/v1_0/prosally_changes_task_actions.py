@@ -10,7 +10,7 @@ from processa.patches.v1_0.prosally_turns_a_step_into_a_subprocess import AGENT_
 FUNCTIONS = "prosally_task_actions.py"
 MAP_ANCHOR = "def apply_documentation("
 
-IR_HANDLER = '''def _set_actions(ir: dict, operation: dict) -> str:
+IR_HANDLER = """def _set_actions(ir: dict, operation: dict) -> str:
 	node = _by_id(ir["nodes"], operation.get("id"))
 	if not node or node.get("type") != "userTask":
 		return frappe._("only a user task has action buttons")
@@ -19,7 +19,7 @@ IR_HANDLER = '''def _set_actions(ir: dict, operation: dict) -> str:
 	return ""
 
 
-'''
+"""
 
 IR_EDITS = (
 	(
@@ -103,4 +103,4 @@ def _edit_prompt(name: str) -> None:
 			)
 			continue
 		row.prompt_text = edited
-		doc.save(ignore_permissions=True)
+		doc.save(ignore_permissions=True)  # a patch runs as Administrator with no request user to check

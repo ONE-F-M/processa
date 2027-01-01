@@ -14,7 +14,9 @@ def task_actions_note(xml: str) -> str:
 	}
 	if not now:
 		return ""
-	return "Action buttons now (set_actions takes the full list, so repeat those that stay): " + json.dumps(now)
+	return "Action buttons now (set_actions takes the full list, so repeat those that stay): " + json.dumps(
+		now
+	)
 
 
 def apply_task_actions(xml: str, operations: list) -> str:
@@ -39,7 +41,9 @@ def apply_task_actions(xml: str, operations: list) -> str:
 		rows = []
 		for position, action in enumerate(names):
 			# A renamed button takes the flags of the one in its place.
-			replaced = old[position] if position < len(old) and old[position].get("action") not in names else {}
+			replaced = (
+				old[position] if position < len(old) and old[position].get("action") not in names else {}
+			)
 			row = dict(kept.get(action) or replaced)
 			rows.append({**row, "action": action})
 		element.set(attribute, json.dumps(rows, separators=(",", ":")))

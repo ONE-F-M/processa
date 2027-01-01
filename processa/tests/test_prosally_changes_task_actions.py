@@ -48,13 +48,19 @@ class TestProsallyChangesTaskActions(FrappeTestCase):
 		task = next(e for e in written.iter() if e.get("id") == "review")
 		self.assertEqual(
 			json.loads(task.get(SPIFF + "taskActions")),
-			[{"action": "Escalate"}, {"action": "Approve", "confirmTransition": "true"}, {"action": "Reject"}],
+			[
+				{"action": "Escalate"},
+				{"action": "Approve", "confirmTransition": "true"},
+				{"action": "Reject"},
+			],
 		)
 		self.assertIn('"review": ["Approve", "Reject"]', lib.task_actions_note(MAP))
 
 	def test_only_a_user_task_takes_buttons(self):
 		lib = import_script("ProsAlly: Lib IR")
-		exec(fix.IR_HANDLER, lib.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(
+			fix.IR_HANDLER, lib.__dict__
+		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 		ir = {"nodes": [{"id": "send", "type": "serviceTask"}, {"id": "review", "type": "userTask"}]}
 
 		self.assertIn("only a user task", lib._set_actions(ir, {"id": "send", "actions": ["Go"]}))
