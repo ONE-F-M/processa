@@ -7,7 +7,9 @@ def _elsewhere_text(parts: dict) -> str:
 	if not items:
 		return ""
 	return (
-		frappe._("I can't do these on the diagram. They need setting up elsewhere, and you can copy this list:")
+		frappe._(
+			"I can't do these on the diagram. They need setting up elsewhere, and you can copy this list:"
+		)
 		+ "\n"
 		+ "\n".join("- " + item for item in items)
 	)
@@ -22,5 +24,3 @@ def _related_documents(documents: list, turn: dict) -> list:
 		if (entry.get("role") or entry.get("type", "user")) == "user"
 	]
 	return [d for d in documents if _named_in(d.get("title"), " ".join(said))]
-
-

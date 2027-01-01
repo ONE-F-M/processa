@@ -16,7 +16,9 @@ class TestProsallySaysTheLimitsBeforeApproval(FrappeTestCase):
 	def setUp(self):
 		self.lib = import_script("ProsAlly: Lib Replies")
 		functions = (DATA / fix.FUNCTIONS).read_text()
-		exec(functions, self.lib.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(
+			functions, self.lib.__dict__
+		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 
 	def test_what_a_diagram_cannot_hold_is_listed_to_copy(self):
 		text = self.lib._elsewhere_text({"elsewhere": ["Closing Note: make it mandatory"]})
@@ -27,7 +29,10 @@ class TestProsallySaysTheLimitsBeforeApproval(FrappeTestCase):
 
 	def test_a_document_unrelated_to_the_request_is_left_out(self):
 		documents = [{"title": "Complaint Handling"}, {"title": "Annual Leave"}]
-		turn = {"user_text": "Yes, proceed", "chat_history": [{"role": "user", "content": "close the complaint"}]}
+		turn = {
+			"user_text": "Yes, proceed",
+			"chat_history": [{"role": "user", "content": "close the complaint"}],
+		}
 
 		self.assertEqual(self.lib._related_documents(documents, turn), documents[:1])
 
@@ -48,7 +53,9 @@ class TestProsallySaysTheLimitsBeforeApproval(FrappeTestCase):
 
 	def test_a_path_between_unnamed_decisions_shows_no_internal_id(self):
 		source = with_edits((DATA / "prosally_lib_replies.py").read_text(), fix.REPLY_EDITS[1:3])
-		exec(source, self.lib.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(
+			source, self.lib.__dict__
+		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 		xml = (
 			'<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"><bpmn:process id="p">'
 			'<bpmn:exclusiveGateway id="GW_Merge"/><bpmn:parallelGateway id="GW_Join"/>'

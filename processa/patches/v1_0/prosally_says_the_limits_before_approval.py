@@ -17,7 +17,10 @@ A diagram change can add, remove, rename and move steps, decisions, events, lane
 It cannot create form fields, make a field mandatory, fill a field automatically, change who may read, write or delete records, or create a DocType, a Frappe Workflow record or a report.
 Never put any of those in "intro", "steps" or "settings". List each in "summary" under "elsewhere" as one short line a person can copy, saying what to set up and where, for example "Closing Note: make it mandatory on the form (Customize Form)".
 """
-ELSEWHERE_KEY = ('"settings": [', '"elsewhere": ["what must be set up outside the diagram, or empty"], "settings": [')
+ELSEWHERE_KEY = (
+	'"settings": [',
+	'"elsewhere": ["what must be set up outside the diagram, or empty"], "settings": [',
+)
 
 WRITER_RULES = (
 	"\nHow removing works:",
