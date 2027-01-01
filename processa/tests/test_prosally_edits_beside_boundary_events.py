@@ -33,7 +33,10 @@ MAP = (
 	'<bpmn:sequenceFlow id="f1" sourceRef="review" targetRef="pay"/>'
 	'<bpmn:sequenceFlow id="f2" sourceRef="late" targetRef="closed"/>'
 	'</bpmn:process><bpmndi:BPMNDiagram id="d"><bpmndi:BPMNPlane id="p" bpmnElement="proc">'
-	+ _shape("review", 100) + _shape("pay", 300) + _shape("late", 150, 160) + _shape("closed", 150, 300)
+	+ _shape("review", 100)
+	+ _shape("pay", 300)
+	+ _shape("late", 150, 160)
+	+ _shape("closed", 150, 300)
 	+ "</bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>"
 )
 
@@ -42,7 +45,9 @@ class TestProsallyEditsBesideBoundaryEvents(FrappeTestCase):
 	def setUp(self):
 		self.lib = import_script("ProsAlly: Lib Map XML")
 		source = (DATA / fix.FUNCTIONS).read_text()
-		exec(source, self.lib.__dict__)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(
+			source, self.lib.__dict__
+		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 		self.before = self.lib.ir_beside_fixed_elements(MAP)
 
 	def test_a_new_step_leaves_boundary_events_data_stores_and_ids_as_they_are(self):

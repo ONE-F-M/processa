@@ -12,7 +12,9 @@ def ir_beside_fixed_elements(xml: str) -> dict | None:
 	root = ET.fromstring(xml)
 	bpmn = "{" + _ns()["bpmn"] + "}"
 	for process in root.iter(bpmn + "process"):
-		fixed = {e.get("id") for e in process if e.tag in (bpmn + "boundaryEvent", bpmn + "dataStoreReference")}
+		fixed = {
+			e.get("id") for e in process if e.tag in (bpmn + "boundaryEvent", bpmn + "dataStoreReference")
+		}
 		for child in list(process):
 			if child.get("id") in fixed or child.get("sourceRef") in fixed:
 				process.remove(child)
@@ -32,7 +34,9 @@ def write_edit(xml: str, before: dict, after: dict) -> tuple[str | None, str]:
 		{f.get("id") or f"flow_{f['from']}_{f['to']}": f for f in ir["flows"]} for ir in (before, after)
 	)
 	if [lane["id"] for lane in before["lanes"]] != [lane["id"] for lane in after["lanes"]]:
-		return None, frappe._("Adding or removing a lane is not possible on this map without drawing it again.")
+		return None, frappe._(
+			"Adding or removing a lane is not possible on this map without drawing it again."
+		)
 	if any(old_nodes[i].get("children") != n.get("children") for i, n in new_nodes.items() if i in old_nodes):
 		return None, frappe._("Changing the inside of a sub-process is not possible on this map.")
 	gone = (set(old_nodes) - set(new_nodes)) | (set(old_flows) - set(new_flows))
@@ -70,7 +74,9 @@ def write_edit(xml: str, before: dict, after: dict) -> tuple[str | None, str]:
 		if element.tag in (bpmn + "sourceRef", bpmn + "targetRef"):
 			refs.append((element.text or "").strip())
 		if gone.intersection(refs):
-			return None, frappe._("A boundary event or data link is still attached to a step this would remove.")
+			return None, frappe._(
+				"A boundary event or data link is still attached to a step this would remove."
+			)
 	return ET.tostring(root, encoding="unicode", xml_declaration=True), ""
 
 
@@ -142,7 +148,9 @@ def _draw(root, added: list, flows: dict, moved: list) -> None:
 	while pending:
 		node = next((n for n in pending if any(t == n["id"] and s in shapes for s, t in links)), pending[0])
 		pending.remove(node)
-		width, height = (50, 50) if "Gateway" in node["type"] else (36, 36) if "Event" in node["type"] else (100, 80)
+		width, height = (
+			(50, 50) if "Gateway" in node["type"] else (36, 36) if "Event" in node["type"] else (100, 80)
+		)
 		before = next((s for s, t in links if t == node["id"] and s in shapes), None)
 		after = next((t for s, t in links if s == node["id"] and t in shapes), None)
 		x, y, w, h = box(before or after or next(iter(shapes)))
@@ -160,7 +168,9 @@ def _draw(root, added: list, flows: dict, moved: list) -> None:
 				point.set("x", str(float(point.get("x")) + gap))
 		left, top = edge + 30, middle - height / 2
 		others = [box(i) for i, s in shapes.items() if s.get("isHorizontal") is None]
-		while any(left < a + c and a < left + width and top < b + d and b < top + height for a, b, c, d in others):
+		while any(
+			left < a + c and a < left + width and top < b + d and b < top + height for a, b, c, d in others
+		):
 			top += height + 30
 		shape = ET.SubElement(plane, di + "BPMNShape", {"id": node["id"] + "_di", "bpmnElement": node["id"]})
 		ET.SubElement(shape, dc + "Bounds", x=str(left), y=str(top), width=str(width), height=str(height))
@@ -177,6 +187,11 @@ def _draw(root, added: list, flows: dict, moved: list) -> None:
 			points = [(sx + sw, start), (mid, start), (mid, end), (tx, end)]
 		else:
 			under = max(sy + sh, ty + th) + 30
-			points = [(sx + sw / 2, sy + sh), (sx + sw / 2, under), (tx + tw / 2, under), (tx + tw / 2, ty + th)]
+			points = [
+				(sx + sw / 2, sy + sh),
+				(sx + sw / 2, under),
+				(tx + tw / 2, under),
+				(tx + tw / 2, ty + th),
+			]
 		for px, py in points:
 			ET.SubElement(edge, way + "waypoint", x=str(px), y=str(py))
