@@ -18,7 +18,9 @@ def kept_note(previous_xml: str, xml: str) -> str:
 	if removed:
 		parts.append(frappe._("removed {0}").format(", ".join(removed)))
 	if lost:
-		parts.append(frappe._("dropped settings of {0}").format(", ".join(_element_label(*before[i]) for i in lost)))
+		parts.append(
+			frappe._("dropped settings of {0}").format(", ".join(_element_label(*before[i]) for i in lost))
+		)
 	note = frappe._("Not everything was kept: {0}.").format("; ".join(parts))
 	kept = [_element_label(*before[i]) for i in shapes if i in after and old.get(i) and i not in lost]
 	if kept:
@@ -34,7 +36,9 @@ def explain_changes(changes: str, previous_xml: str, text: str) -> str:
 	import re
 
 	hidden = [n or i for i, (k, n) in element_names(previous_xml).items() if k in _not_shapes()]
-	starts = tuple("- " + s.split("{0}")[0] for s in (frappe._("Removed {0}."), frappe._("Changed {0} to {1}.")))
+	starts = tuple(
+		"- " + s.split("{0}")[0] for s in (frappe._("Removed {0}."), frappe._("Changed {0} to {1}."))
+	)
 	lines = []
 	for line in changes.split("\n"):
 		if line.startswith("- ") and any(name in line for name in hidden):
@@ -44,7 +48,9 @@ def explain_changes(changes: str, previous_xml: str, text: str) -> str:
 			if name and _named_in(name.group(1), text):
 				line += " " + frappe._("Reason: your request names it.")
 			else:
-				line += " " + frappe._("Reason: it changed with the rest of this edit, not by name, so check it.")
+				line += " " + frappe._(
+					"Reason: it changed with the rest of this edit, not by name, so check it."
+				)
 		lines.append(line)
 	return "\n".join(lines)
 
@@ -58,7 +64,9 @@ def parallel_beside(previous_xml: str, xml: str, text: str) -> list[str]:
 	problems = []
 	if not re.search(r"parallel|same time|simultaneous|concurrent", text or "", re.I):
 		if any(kind == "parallelGateway" for kind, _ in added.values()):
-			problems.append(frappe._("The change runs steps side by side, which the request did not ask for."))
+			problems.append(
+				frappe._("The change runs steps side by side, which the request did not ask for.")
+			)
 	existing = {n.strip().lower() for i, (k, n) in before.items() if i in after and n and k.endswith("Task")}
 	problems += [
 		frappe._("The change adds {0}, and the map already has one.").format(_element_label(kind, name))
@@ -88,5 +96,3 @@ def limit_note(text: str) -> str:
 
 def _not_shapes() -> tuple:
 	return ("message", "signal", "error", "escalation", "laneSet")
-
-

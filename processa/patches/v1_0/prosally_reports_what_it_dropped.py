@@ -29,10 +29,16 @@ NAME_EDITS = (
 
 _FIXED = '" All existing configurations have been preserved. Review the changes on the canvas.") + '
 _CHECKED = '" " + _replies.kept_note(current_xml, merged_xml) + " Review the changes on the canvas.") + '
-_UNASKED = "    for _p in _replies.unrequested_changes(current_xml, merged_xml, _layout_text, _constraints):\n"
+_UNASKED = (
+	"    for _p in _replies.unrequested_changes(current_xml, merged_xml, _layout_text, _constraints):\n"
+)
 _DESCRIBE = "        _changes = _replies.describe_changes(current_xml, merged_xml, _applied_ops if _ops_ir is not None else None)\n"
-_REPLIED = '        update_turn(context_docname, output=output, done=True)\n        result["modified"] = _changed\n'
-_IN_PLACE = "_replies.describe_changes(current_xml, _label_xml, _applied_ops) + _replies.not_done_note(_skipped))"
+_REPLIED = (
+	'        update_turn(context_docname, output=output, done=True)\n        result["modified"] = _changed\n'
+)
+_IN_PLACE = (
+	"_replies.describe_changes(current_xml, _label_xml, _applied_ops) + _replies.not_done_note(_skipped))"
+)
 _IN_PLACE_CHECKED = (
 	'"\\n\\n" + _replies.kept_note(current_xml, _label_xml)'
 	" + _replies.explain_changes(_replies.describe_changes(current_xml, _label_xml, _applied_ops), current_xml, _layout_text)"
@@ -45,7 +51,9 @@ _HOLD_BESIDE = """    _beside = _replies.parallel_beside(current_xml, _label_xml
         _held_reply = frappe._("I did not apply this change:") + "\\n- " + "\\n- ".join(_beside) + "\\n\\n" + _asked
         output = {"intent": "CLARIFY", "action_intent": "MODIFY_EXISTING", "response": _held_reply, "scope_id": "", "options": []}
 """
-_IN_PLACE_SAVED = '    update_turn(context_docname, output=output, done=True)\n    result["modified"] = True\n'
+_IN_PLACE_SAVED = (
+	'    update_turn(context_docname, output=output, done=True)\n    result["modified"] = True\n'
+)
 _IN_PLACE_RECORD = 'json.dumps({"bpmn_xml": output["bpmn_xml"]}'
 TOOL_EDITS = (
 	(_IN_PLACE_SAVED, _IN_PLACE_SAVED.replace("= True", '= "bpmn_xml" in output')),
@@ -53,14 +61,25 @@ TOOL_EDITS = (
 	(_IN_PLACE_END, _IN_PLACE_END + _HOLD_BESIDE),
 	(_IN_PLACE, _IN_PLACE_CHECKED),
 	*((_FIXED + tail, _CHECKED + tail) for tail in ("_changes", "_links", "_refs")),
-	(_UNASKED, "    _new_problems.extend(_replies.parallel_beside(current_xml, merged_xml, _layout_text))\n" + _UNASKED),
-	(_DESCRIBE, _DESCRIBE + "        _changes = _replies.explain_changes(_changes, current_xml, _layout_text)\n"),
+	(
+		_UNASKED,
+		"    _new_problems.extend(_replies.parallel_beside(current_xml, merged_xml, _layout_text))\n"
+		+ _UNASKED,
+	),
+	(
+		_DESCRIBE,
+		_DESCRIBE + "        _changes = _replies.explain_changes(_changes, current_xml, _layout_text)\n",
+	),
 	(_REPLIED, '        output["response"] += _replies.limit_note(_layout_text)\n' + _REPLIED),
 )
 
 
 def reply_edits() -> tuple:
-	return (("def _element_label(", (DATA / FUNCTIONS).read_text().lstrip() + "def _element_label("), ELEMENT_WORDS, *NAME_EDITS)
+	return (
+		("def _element_label(", (DATA / FUNCTIONS).read_text().lstrip() + "def _element_label("),
+		ELEMENT_WORDS,
+		*NAME_EDITS,
+	)
 
 
 def execute():
@@ -68,5 +87,7 @@ def execute():
 		return
 	# The tool calls the new functions, so the library is edited first.
 	apply_edits("Server Script", "ProsAlly: Lib Replies", "script", reply_edits(), "def kept_note(")
-	apply_edits("Server Script", "ProsAlly – Tool Modify Process v2", "script", TOOL_EDITS, "_replies.kept_note(")
+	apply_edits(
+		"Server Script", "ProsAlly – Tool Modify Process v2", "script", TOOL_EDITS, "_replies.kept_note("
+	)
 	frappe.cache.delete_value(f"agent_config:{AGENT_ID}")
