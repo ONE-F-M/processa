@@ -58,9 +58,8 @@ class TestProsallyChangesTaskActions(FrappeTestCase):
 
 	def test_only_a_user_task_takes_buttons(self):
 		lib = import_script("ProsAlly: Lib IR")
-		exec(
-			fix.IR_HANDLER, lib.__dict__
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(fix.IR_HANDLER, lib.__dict__)
 		ir = {"nodes": [{"id": "send", "type": "serviceTask"}, {"id": "review", "type": "userTask"}]}
 
 		self.assertIn("only a user task", lib._set_actions(ir, {"id": "send", "actions": ["Go"]}))
