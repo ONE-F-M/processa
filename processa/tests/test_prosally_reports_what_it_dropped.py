@@ -20,9 +20,8 @@ class TestProsallyReportsWhatItDropped(FrappeTestCase):
 	def setUp(self):
 		self.lib = import_script("ProsAlly: Lib Replies")
 		source = with_edits((DATA / "prosally_lib_replies.py").read_text(), fix.reply_edits())
-		exec(
-			source, self.lib.__dict__
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+		exec(source, self.lib.__dict__)
 
 	def test_it_says_preserved_only_when_nothing_was_dropped(self):
 		self.assertIn("have been preserved", self.lib.kept_note(MAP, MAP))

@@ -88,6 +88,6 @@ def execute():
 	# The tool calls the new functions, so the library is edited first.
 	apply_edits("Server Script", "ProsAlly: Lib Replies", "script", reply_edits(), "def kept_note(")
 	apply_edits(
-		"Server Script", "ProsAlly – Tool Modify Process v2", "script", TOOL_EDITS, "_replies.kept_note("
+		"Server Script", "ProsAlly \u2013 Tool Modify Process v2", "script", TOOL_EDITS, "_replies.kept_note("
 	)
 	frappe.cache.delete_value(f"agent_config:{AGENT_ID}")
